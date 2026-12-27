@@ -1,0 +1,35 @@
+{
+  "feature_name": "20261216-directory-structure-migration",
+  "created_at": "2026-12-17T19:03:23+08:00",
+  "updated_at": "2026-12-18T15:25:33+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只做目录与路径机械迁移（src/host、tests 镜像、包级 .gitignore、路径引用），不改任何屏级界面结构、区块划分或组件构成；按 ui-design-gate §三不触及用户可见界面。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": [
+    "task-back/complete-assertion.md",
+    "task-back/verify-full.md",
+    "task-back/evidence-manifest.md"
+  ]
+}

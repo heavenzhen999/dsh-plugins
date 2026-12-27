@@ -1,0 +1,40 @@
+# 依赖与构建产物（tsdown / tsc 的 outDir 统一是包内 lib/）
+# lib/ 必须在根级兜底：dsh-plugin-shared 没有自己的 .gitignore，新建包时也容易漏。
+node_modules/
+dist/
+lib/
+*.tsbuildinfo
+
+# 测试产物（vitest 默认 coverage 目录，逐包生成）
+coverage/
+
+# 日志
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# 环境变量（可能含密钥，禁止入库；只放行模板）
+.env
+.env.*
+!.env.example
+
+# 编辑器 / IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+
+# pnpm 11 项目级 store（默认落在仓库根）
+/.pnpm-store
+
+# dsh worktree 命名空间（dsh-git-worktree 建于 <仓库>/.dsh/worktree/）
+# ensureIgnored 按「某行 trim 后含 .dsh」判重并追加 `/.dsh`：本行 `.dsh/` 同样会被视为已存在，
+# 因此不会重复追加。（判定为宽松子串匹配，详见 packages/dsh-git-worktree 模块文档 03）
+.dsh/
+
+# plan-3 执行期 ticket worktree 落点
+.worktrees/
+
+# 中间成果（规范维护 §6.6：会话所在工作区根的 tmp/<feature>/）
+/tmp/

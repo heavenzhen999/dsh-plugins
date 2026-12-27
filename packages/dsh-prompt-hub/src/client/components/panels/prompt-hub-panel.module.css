@@ -1,0 +1,202 @@
+/* dsh-prompt-hub — 词库浮层外壳（`packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-panel.tsx` 同源消费）：只放静态面，几何由组件按锚点实测值行内写出；层级 990 高于会话内容、低于设置面板。 */
+
+.panel {
+  position: fixed;
+  z-index: 990;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  /* 外壳自身不滚：滚动交给内容区，外框因此始终停在锚点算出的位置。 */
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(128, 128, 128, 0.35));
+  /* 官方弹层的描边色挂钩：阴影里的 1px 描边跟随主题。 */
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-2, rgba(20, 20, 28, 0.92));
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary, #eee);
+}
+
+.searchBar {
+  display: flex;
+  padding: 8px 8px 0;
+}
+
+/* 搜索框本体：尺寸与输入面走官方 token，不在此发明色值。 */
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.04));
+  color: var(--dsw-alias-label-primary, #eee);
+}
+
+.search:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.search::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+/* 内容区：高度由外壳的 max-height 收口，超出即内部滚动——输入框因此不被遮挡。 */
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 6px;
+}
+
+.item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.04));
+}
+
+/* 标题是这行里唯一可收缩的一段：先让它省略，也不让动作按钮被挤走。 */
+.itemTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--dsw-alias-label-primary, #eee);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.itemActions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 删除排在动作行末位，与其它三个之间多留一段距离：动作贴右后，紧贴会让误点概率上升。 */
+.itemActions .danger {
+  margin-left: 6px;
+}
+
+/* 标签 chip 行：单行里排在标题与动作之间，超宽时自己裁掉，不把动作顶出浮层。 */
+.tagRow {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.35));
+  border-radius: 28px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-dimmed);
+  cursor: pointer;
+}
+
+.tag[aria-pressed='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-primary, #eee);
+}
+
+.degradedPath {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--dsw-alias-label-dimmed);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  padding: 2px 8px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #eee);
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.08));
+}
+
+/** 危险动作（删除）：只取平台真正定义过的语义 token——`--dsw-alias-label-error` 只被引用、主题里并未定义，用它只会永远落兜底色，因此取 state-error（浅色 red-600 / 深色 red-400）。 */
+.danger {
+  color: var(--dsw-alias-state-error-primary, #e5484d);
+  border-color: var(--dsw-alias-state-error-secondary, rgba(229, 72, 77, 0.45));
+}
+
+.danger:hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger, rgba(242, 90, 90, 0.15));
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  text-align: center;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.notice {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.04));
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.confirmText {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-dimmed);
+}

@@ -1,0 +1,35 @@
+{
+  "feature_name": "20261219-open-in-editor-flat-catalog",
+  "created_at": "2026-12-19T18:00:16+08:00",
+  "updated_at": "2026-12-19T23:16:09+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只调整既有会话头/工作区菜单的数据来源与条目呈现（取消分组去重、图标内联）以及既有设置卡的字段增删与工作区开关语义，不新增或改动屏级界面结构、区块划分或组件构成。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": {
+    "validation": "task-back/validate-full.md",
+    "completion": "task-back/verify-completion.md",
+    "recheck": "task-back/evidence-recheck.md"
+  }
+}

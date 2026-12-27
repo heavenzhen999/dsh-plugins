@@ -1,0 +1,118 @@
+/**
+ * 共享字段行 `SettingsFieldRow` 的行布局（组件内部布局，不对消费包暴露哈希键）。
+ *
+ * @module dsh-plugin-shared/client/settings/settings-field-row
+ */
+
+/* 行根是复位键的定位基准；72px 右内衬 = 复位键实测宽 68px + 4px 间隙。 */
+.row {
+  position: relative;
+  padding-right: 72px;
+}
+
+.rowIsBoolean {
+  padding-right: 0;
+}
+
+.rowHead {
+  display: flex;
+  align-items: center;
+  padding-top: 12px;
+}
+
+/* 兜底字段壳：借不到宿主 `.field` 时用，与上游布局壳逐项同值。 */
+.fieldFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 0;
+}
+
+[data-settings-field-row] + [data-settings-field-row] {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* 多行控件：宿主 `.input` 的 34px 定高与零纵向内衬是为单行居中服务的，这里只覆盖这两项。 */
+[data-settings-textarea][data-settings-textarea] {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.reset {
+  position: absolute;
+  top: 12px;
+  right: 0;
+}
+
+.resetInline {
+  margin-left: auto;
+}
+
+/* 堆叠布局下开关贴行末端：右缘与头行末项的复位按钮一致。 */
+.switchEnd {
+  align-self: flex-end;
+}
+
+/* 滑块形态：范围输入与读数用共享层样式（宿主字段表无对应类），容器 / 标签 / 说明仍借宿主字段类；
+   几何与读数档位对齐已定稿稿面 00 底座。 */
+.sliderControl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.slider {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* 轨道 4px 画在伪元素上，命中区保留 24px。 */
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.slider::-moz-range-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.sliderValue {
+  flex: none;
+  min-width: 40px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

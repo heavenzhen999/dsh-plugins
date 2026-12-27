@@ -1,0 +1,4 @@
+#!/bin/sh
+# 全量门禁：清单真源是 scripts/check-all/gates.mjs（STEPS），此处不抄命令。
+set -e
+exec node scripts/check-all/index.mjs

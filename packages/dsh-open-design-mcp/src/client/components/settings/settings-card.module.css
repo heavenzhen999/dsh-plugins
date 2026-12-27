@@ -1,0 +1,15 @@
+/* 配置卡（两段：参数 → 验证）：配置项直接排在页面底上，无外层卡壳与卡级标题；只留布局样式，字段容器 / 动作行 / 按钮与状态点由宿主与共享组件承载。 */
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  line-height: 1.6;
+}

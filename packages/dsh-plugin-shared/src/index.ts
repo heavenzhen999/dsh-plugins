@@ -1,0 +1,43 @@
+/**
+ * `@heavenzhen999/dsh-plugin-shared` —— host 入口（纯 TS，只 re-export）。
+ *
+ * @module dsh-plugin-shared
+ */
+export {
+  isIPv4Loopback,
+  isLoopbackAddress,
+  isLoopbackHostname,
+  isTrustedRequest,
+  JSON_BODY_MAX_BYTES,
+  JSON_HEADERS,
+  readJsonBody,
+  writeBytes,
+  writeEmpty,
+  writeJson,
+  type ResponseSink,
+  fmt,
+  trimmedText,
+  createRouteErrorWriter,
+  guardRoute,
+  readObjectBody,
+  writeErrorEnvelope,
+  type RouteErrorStatusTable,
+  type RouteErrorWriter,
+  type RouteGuardOptions,
+  AtomicWriteError,
+  isDirectoryPath,
+  writeFileAtomic,
+  writeFileAtomicSync,
+  type AtomicWriteOptions,
+  type AtomicWriteStage,
+  DSH_HOME_DIR_NAME,
+  DSH_HOME_ENV,
+  expandTildePath,
+  resolveDshHome,
+  messageOf,
+  openErrorMessage,
+  worktreeErrorMessage,
+  errorHttp,
+  type ErrorLike,
+  type ErrorDetailLike,
+} from './host/index.ts'

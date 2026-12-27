@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261104-spec-shell-path-write",
+  "created_at": "2026-11-04T12:18:15Z",
+  "updated_at": "2026-11-04T13:01:02Z",
+  "language": "zh-CN",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "壳的配置写入能力扩展，设置卡交互语义与布局不变",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

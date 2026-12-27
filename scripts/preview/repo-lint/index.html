@@ -1,0 +1,1891 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>repo-lint 覆盖预览</title>
+<style>
+:root {
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --border: #dbe1ea;
+  --text: #1c2733;
+  --muted: #64748b;
+  --accent: #1f5eff;
+  --bad: #c02c2c;
+  --bad-bg: #fdecec;
+  --warn: #a15c00;
+  --warn-bg: #fff4df;
+  --ok: #1c7a42;
+  --ok-bg: #e9f7ef;
+  --code-bg: #111827;
+  --code-text: #e5e7eb;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+header { background: var(--panel); border-bottom: 1px solid var(--border); }
+.header-inner { max-width: 1600px; margin: 0 auto; padding: 18px 24px 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.header-title { min-width: 0; }
+h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .01em; }
+.sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.sub code { font-family: var(--mono); color: var(--text); }
+.filterbar-wrap { max-width: 1600px; margin: 0 auto; padding: 14px 24px 0; }
+.filterbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+button, input[type="search"] { font: inherit; border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+input[type="search"] { flex: 1; min-width: 220px; max-width: 420px; }
+.package-menu { position: relative; }
+.package-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 300px; max-width: calc(100vw - 48px); max-height: 360px; overflow: auto; padding: 6px 0; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.package-panel[hidden] { display: none; }
+.rule-panel { min-width: 420px; }
+.rule-panel .package-panel-head { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.rule-panel .package-row { grid-template-columns: minmax(0, 1fr) 64px; }
+.rule-panel .package-row[hidden] { display: none; }
+.rule-menu-search { width: 100%; min-width: 0; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: #fff; font-size: 11px; color: var(--text); }
+.package-panel-head, .package-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px; align-items: center; gap: 6px; padding: 5px 10px; }
+.package-panel-head { padding-bottom: 6px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.package-panel-head span:not(:first-child), .package-check { text-align: center; }
+.package-row:hover { background: #f1f6ff; }
+.package-name { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.package-check { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.package-check input { margin: 0; accent-color: var(--accent); }
+.package-check.highlight input { accent-color: #7c3aed; }
+.row.src-highlighted .name { color: #7c3aed; }
+.view-switch { display: flex; gap: 6px; margin-left: auto; align-self: center; }
+.view-switch button { padding: 5px 12px; color: var(--muted); }
+.view-switch button.active { color: var(--accent); border-color: var(--accent); background: #eef4ff; }
+label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); cursor: pointer; font-size: 13px; }
+.stats { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 10px; padding: 14px 24px 0; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.card .num { font-size: 22px; font-weight: 650; line-height: 1.2; }
+.card .label { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.card.bad .num { color: var(--bad); }
+.card.ok .num { color: var(--ok); }
+#banner { max-width: 1600px; margin: 0 auto; padding: 0 24px; }
+.banner { margin: 12px 0 0; padding: 9px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); border: 1px solid #f0d7a8; font-size: 13px; white-space: pre-wrap; }
+main, .src-main { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(360px, .95fr); gap: 14px; padding: 14px 24px 24px; align-items: start; }
+.src-main { grid-template-columns: 720px minmax(0, 1fr); }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: #fbfcfe; }
+.panel-title { font-weight: 650; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.subtle { background: #eef2f7; color: var(--muted); }
+.badge.req { background: #e8f0ff; color: #1f5eff; }
+.badge.opt { background: #eef2f7; color: #475569; }
+.constraint-box { margin: 8px 0 10px; padding: 0; border: 0; background: transparent; }
+.constraint-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.constraint-box .allow-list { margin: 0; }
+.constraint-box .allow-wild:last-child { margin-bottom: 0; }
+.tree-wrap { height: calc(100vh - 300px); min-height: 360px; overflow: auto; padding: 6px 0; }
+.row { display: flex; align-items: center; gap: 4px; padding: 2px 10px 2px 0; cursor: pointer; white-space: nowrap; font-size: 13px; }
+.row:hover { background: #f1f6ff; }
+.row.selected { background: #e6efff; }
+.row .indent { flex: none; }
+.node-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.node-label .dot { flex: none; margin: 0; }
+.row .toggle, .row .toggle-space { flex: none; width: 18px; height: 18px; border: 0; background: transparent; padding: 0; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 18px; text-align: center; }
+.row .name { font-family: var(--mono); font-size: 12.5px; }
+.row .badge { margin-left: 4px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08); vertical-align: middle; }
+.dot.covered { background: #22a06b; }
+.dot.violation { background: #d08a00; }
+.dot.uncovered { background: #d13b3b; }
+.rule-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; background: #eef2f7; color: #334155; font: 11px/1.5 var(--mono); }
+.rule-tag.supplement { background: #f3e8ff; color: #6b21a8; }
+.detail .sub-title { margin-top: 12px; font-weight: 600; font-size: 12px; color: var(--muted); }
+.detail li .rule-line, .violations li .rule-line { margin-bottom: 3px; }
+.tree-empty { padding: 24px; color: var(--muted); }
+.right { display: grid; gap: 14px; position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; padding-right: 2px; }
+.detail { padding: 12px; min-height: 100px; }
+.detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
+.detail .path { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.detail ul, .violations ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.detail li, .violations li { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; background: #fff; }
+.detail li .msg, .violations li .msg { margin-top: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.src-owner-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.src-owner-list li { display: block; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; background: #fff; }
+.src-owner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.owner-name { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.owner-path { color: var(--muted); font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+.src-owner-picker-wrap { position: relative; margin-top: 8px; }
+.src-owner-trigger { padding: 3px 8px; font-size: 12px; }
+.src-owner-picker { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 300px; max-width: 100%; max-height: 320px; overflow: auto; padding: 6px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.src-owner-picker[hidden] { display: none; }
+.src-owner-option { display: block; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 6px; background: #fff; text-align: left; cursor: pointer; }
+.src-owner-option:hover { background: #f1f6ff; }
+.src-owner-option.current { border-color: #9db8ff; background: #eef4ff; }
+.src-owner-option .owner-path { display: block; margin-top: 2px; }
+.src-preview-panel { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--code-bg); }
+.src-preview-nav { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #f8fafc; border-bottom: 1px solid var(--border); }
+.rule-filter-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f5f8ff; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.rule-filter-bar[hidden] { display: none; }
+.rule-filter-bar button { font-size: 11px; padding: 2px 8px; }
+.rule-chip-list { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-height: 360px; overflow: auto; }
+.rule-chip { display: flex; align-items: stretch; width: 100%; border: 1px solid var(--border); border-radius: 6px; background: #fff; font-size: 11px; color: var(--text); }
+.rule-chip:hover { border-color: var(--accent); }
+.rule-chip.active { border-color: var(--accent); background: #e6efff; }
+.rule-chip.previewing { border-color: #7aa2ff; box-shadow: 0 0 0 1px rgba(31, 94, 255, .18); }
+.rule-chip-main { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; padding: 4px 4px 4px 7px; border: 0; border-radius: 6px 0 0 6px; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; white-space: normal; }
+.rule-chip-main:hover { border-color: transparent; color: var(--text); }
+.rule-chip-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rule-chip .rule-id { flex: none; font-family: var(--mono); font-weight: 600; white-space: nowrap; text-align: left; }
+.rule-chip-title { flex: 1; min-width: 0; color: var(--muted); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.rule-chip-actions { display: flex; align-items: center; gap: 2px; flex: none; padding: 2px 3px 2px 0; }
+.rule-chip-action { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); line-height: 0; }
+.rule-chip-action:hover { border-color: var(--border); background: #fff; color: var(--accent); }
+.rule-chip-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rule-chip-action svg { display: block; width: 13px; height: 13px; }
+.rule-chip-action.copied { border-color: #a7d8ba; background: var(--ok-bg); color: var(--ok); }
+.rule-chip-action.copy-failed { border-color: #efc2c2; background: var(--bad-bg); color: var(--bad); }
+.rule-preview { margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #fff; }
+.rule-preview-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: #fbfcfe; font-size: 11px; }
+.rule-preview-id { font-family: var(--mono); font-weight: 600; }
+.rule-preview-title { color: var(--muted); overflow-wrap: anywhere; }
+.rule-preview-tabs { display: flex; gap: 4px; padding: 6px 8px 0; border-bottom: 1px solid var(--border); background: #fbfcfe; }
+.rule-preview-tabs button { padding: 4px 10px; border-radius: 4px 4px 0 0; border-bottom: 0; background: #fff; color: var(--muted); font-size: 11px; }
+.rule-preview-tabs button.active { color: var(--accent); border-color: var(--border); border-bottom: 2px solid var(--panel); margin-bottom: -1px; }
+.rule-preview-body { background: var(--code-bg); }
+.rule-preview-body > .src-preview-state, .rule-preview-body > .rule-preview-meta { background: #fff; }
+.rule-preview-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.rule-preview-path { font-family: var(--mono); overflow-wrap: anywhere; }
+.rule-preview pre.src-preview-code { max-height: 320px; }
+.rule-box .constraint-head { display: flex; align-items: center; gap: 6px; }
+.detail .src-detail-tabs { padding: 0; margin: 8px 0 12px; }
+.src-preview-nav-btn { width: 28px; height: 24px; padding: 0; line-height: 1; font-size: 11px; }
+.src-preview-nav-btn:disabled { opacity: .35; cursor: default; }
+.src-preview-pkg { flex: 1; min-width: 0; text-align: center; font-family: var(--mono); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.src-preview-state { padding: 12px; color: var(--muted); font-size: 12px; background: #fff; }
+.src-preview-state.error { color: var(--bad); }
+pre.src-preview-code { margin: 0; padding: 8px 0; background: var(--code-bg); color: var(--code-text); font: 11.5px/1.55 var(--mono); overflow: auto; max-height: 420px; white-space: pre; }
+.src-code-line { display: flex; width: max-content; min-width: 100%; padding: 0 8px; }
+.src-code-line .ln { flex: none; width: 34px; padding-right: 10px; text-align: right; color: #64748b; user-select: none; }
+.src-code-line .src-code-text { white-space: pre; }
+.tok-comment { color: #7f8c98; font-style: italic; }
+.tok-string { color: #a5d6a7; }
+.tok-keyword { color: #c792ea; }
+.tok-number { color: #f78c6c; }
+.tok-property { color: #82aaff; }
+#layout-view[hidden], #src-view[hidden] { display: none; }
+.violations { padding: 12px; max-height: 320px; overflow: auto; }
+.violations .item { cursor: pointer; }
+.violations .item:hover { border-color: var(--accent); }
+.violations .path { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 6px; padding: 10px 12px 0; border-bottom: 1px solid var(--border); }
+.tabs button { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; padding: 5px 10px; color: var(--muted); }
+.tabs button.active { color: var(--accent); border-color: var(--border); border-bottom: 2px solid var(--panel); margin-bottom: -1px; }
+pre.code { margin: 0; padding: 12px; background: var(--code-bg); color: var(--code-text); font: 12px/1.5 var(--mono); overflow: auto; height: 360px; max-height: 360px; white-space: pre; position: relative; }
+.code-line { display: flex; width: max-content; min-width: 100%; white-space: pre; padding: 0 4px; }
+.code-line .ln { flex: none; width: 42px; padding-right: 12px; text-align: right; color: #64748b; user-select: none; }
+.code-line .src { white-space: pre; }
+.code-line.active { background: rgba(255, 214, 102, .18); }
+.allowances { padding: 10px 12px; max-height: 300px; overflow: auto; }
+.allow-section-title { margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.allow-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.allow-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 0; border-bottom: 1px dashed #e8edf3; font-size: 12px; }
+.allow-list li:last-child { border-bottom: 0; }
+.detail .constraint-box .allow-list li { margin: 0; padding: 4px 0; border: 0; border-bottom: 1px dashed #e8edf3; border-radius: 0; background: transparent; }
+.detail .constraint-box .allow-list li:last-child { border-bottom: 0; }
+.allow-name { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.allow-list li[data-line], .allow-wild[data-line] { cursor: pointer; }
+.allow-list li[data-line]:hover { background: #f1f6ff; }
+.allow-wild { margin-bottom: 8px; padding: 7px 9px; border: 1px solid #f0d7a8; border-radius: 6px; background: #fffbf3; }
+.allow-wild:hover { border-color: var(--accent); }
+.allow-wild-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.allow-wild-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 4px; }
+.allow-line { font-size: 11px; }
+.allow-pattern { margin-top: 4px; font-family: var(--mono); font-size: 11px; line-height: 1.5; color: #334155; overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+.allow-pattern .pattern-key { color: var(--muted); }
+.allow-wild-desc { margin-top: 4px; color: var(--warn); font-size: 12px; }
+.allow-empty { color: var(--muted); font-size: 12px; }
+.muted { color: var(--muted); }
+.ops { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+@media (max-width: 960px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main, .src-main { grid-template-columns: 1fr; }
+  .tree-wrap { height: 52vh; }
+  .right { position: static; max-height: none; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="header-title">
+      <h1>repo-lint 覆盖预览</h1>
+      <div class="sub">当前仓库的目录结构、布局覆盖情况与违规清单</div>
+    </div>
+    <div class="view-switch" id="view-switch" aria-label="预览视图">
+      <button type="button" data-view="layout" class="active">目录结构</button>
+      <button type="button" data-view="src">包源码合并</button>
+    </div>
+  </div>
+</header>
+<div id="banner"></div>
+<div id="layout-view">
+<div class="filterbar-wrap">
+  <div class="filterbar">
+    <input id="search" type="search" placeholder="搜索路径（如 behaviors / package.json / src/client）">
+    <label class="check"><input id="only" type="checkbox"> 只看违规/未覆盖路径</label>
+    <div class="package-menu" id="layout-rule-menu">
+      <button id="layout-rules-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="layout-rules">规则筛选</button>
+      <div class="package-panel rule-panel" id="layout-rules" role="group" aria-label="按规则显示" hidden></div>
+    </div>
+    <span class="ops"><span class="muted" id="scan-meta"></span><button id="refresh" type="button">重新扫描</button></span>
+  </div>
+</div>
+<section class="stats" id="stats"></section>
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <span class="panel-title">项目目录结构 <span class="muted" id="tree-count"></span></span>
+      <span class="legend">
+        <span><span class="dot covered"></span> 已覆盖</span>
+        <span><span class="dot violation"></span> 违规</span>
+        <span><span class="dot uncovered"></span> 未覆盖</span>
+        <span class="muted">目录状态点取自身或下级的最高状态</span>
+      </span>
+    </div>
+    <div class="rule-filter-bar" id="layout-rule-filter" hidden></div>
+    <div class="tree-wrap" id="tree"></div>
+  </section>
+  <section class="right">
+    <section class="panel">
+      <div class="panel-head"><span class="panel-title">选中节点</span></div>
+      <div class="detail" id="detail"></div>
+    </section>
+    <section class="panel" id="allowance-panel" hidden>
+      <div class="panel-head">
+        <span class="panel-title">目录允许项 <span class="muted" id="allowance-summary"></span></span>
+      </div>
+      <div class="allowances" id="allowances"></div>
+    </section>
+    <section class="panel">
+      <div class="tabs" id="tabs">
+        <button type="button" data-tab="config" class="active">.repo-lint.yaml</button>
+        <button type="button" data-tab="layout">inspect layout</button>
+      </div>
+      <pre class="code" id="code"></pre>
+    </section>
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">违规清单 <span class="muted" id="violation-count"></span></span>
+      </div>
+      <div class="violations" id="violations"></div>
+    </section>
+  </section>
+</main>
+</div>
+<section id="src-view" hidden>
+  <div class="filterbar-wrap">
+    <div class="filterbar">
+      <input id="src-search" type="search" placeholder="搜索 package 内路径（如 src/client/index.ts）">
+      <div class="package-menu" id="src-package-menu">
+        <button id="src-packages-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="src-packages">包筛选</button>
+        <div class="package-panel" id="src-packages" role="group" aria-label="按包筛选" hidden></div>
+      </div>
+      <div class="package-menu" id="src-rule-menu">
+        <button id="src-rules-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="src-rules">规则筛选</button>
+        <div class="package-panel rule-panel" id="src-rules" role="group" aria-label="按规则显示" hidden></div>
+      </div>
+      <span class="ops"><span class="muted" id="src-meta"></span><button id="src-refresh" type="button">重新扫描</button></span>
+    </div>
+  </div>
+  <div class="src-main">
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">包源码合并 <span class="muted" id="src-tree-count"></span></span>
+        <span class="legend"><span class="muted">根节点 package · 选中文件查看所在包与规则限制</span></span>
+      </div>
+      <div class="rule-filter-bar" id="src-rule-filter" hidden></div>
+      <div class="tree-wrap" id="src-tree"></div>
+    </section>
+    <section class="right">
+      <section class="panel">
+        <div class="panel-head"><span class="panel-title">选中节点</span></div>
+        <div class="detail" id="src-detail"></div>
+      </section>
+    </section>
+  </div>
+</section>
+<script>
+let DATA = null;
+const state = {
+  query: '',
+  only: false,
+  selected: null,
+  open: new Set(),
+  tab: 'config',
+  activeLines: new Set(),
+  view: 'layout',
+  srcQuery: '',
+  srcChecked: new Set(),
+  srcHighlighted: new Set(),
+  srcCheckedInitialized: false,
+  srcSelected: null,
+  srcOpen: new Set(['package']),
+  srcPreviewPackage: null,
+  srcOwnerPickerOpen: false,
+  srcPreviewCache: new Map(),
+  srcDetailTab: 'rules',
+  ruleFilterId: null,
+  hiddenRules: new Set(),
+  ruleMenuQuery: '',
+  ruleMenuQueryInitialized: false,
+  rulePreviewId: null,
+  rulePreviewTab: 'doc',
+  rulePreviewCache: new Map(),
+};
+const SRC_ROOT_PATH = 'package';
+const SRC_PACKAGE_STORAGE_KEY = 'repo-lint.srcPackages.v1';
+const SRC_HIGHLIGHT_STORAGE_KEY = 'repo-lint.srcPkgHighlights.v1';
+const RULE_HIDDEN_STORAGE_KEY = 'repo-lint.hiddenRules.v1';
+const RULE_MENU_QUERY_STORAGE_KEY = 'repo-lint.ruleMenuQuery.v1';
+const ONLY_STORAGE_KEY = 'repo-lint.only.v1';
+const SRC_DETAIL_TAB_STORAGE_KEY = 'repo-lint.srcDetailTab.v1';
+const VIEW_STORAGE_KEY = 'repo-lint.view.v1';
+const violationMap = new Map();
+const nodeMap = new Map();
+const srcNodeMap = new Map();
+const srcEls = {
+  viewSwitch: document.getElementById('view-switch'),
+  layoutView: document.getElementById('layout-view'),
+  srcView: document.getElementById('src-view'),
+  search: document.getElementById('src-search'),
+  packageMenu: document.getElementById('src-package-menu'),
+  packagesToggle: document.getElementById('src-packages-toggle'),
+  packages: document.getElementById('src-packages'),
+  tree: document.getElementById('src-tree'),
+  detail: document.getElementById('src-detail'),
+  meta: document.getElementById('src-meta'),
+  refresh: document.getElementById('src-refresh'),
+  treeCount: document.getElementById('src-tree-count'),
+};
+const ruleMenuEls = [
+  {
+    menu: document.getElementById('layout-rule-menu'),
+    toggle: document.getElementById('layout-rules-toggle'),
+    panel: document.getElementById('layout-rules'),
+  },
+  {
+    menu: document.getElementById('src-rule-menu'),
+    toggle: document.getElementById('src-rules-toggle'),
+    panel: document.getElementById('src-rules'),
+  },
+];
+function decorate(node) {
+  const own = violationMap.get(node.path) || [];
+  node.own = own;
+  nodeMap.set(node.path, node);
+  let total = own.length;
+  let uncovered = own.some(v => v.kind === 'uncovered');
+  let violation = own.length > 0;
+  let childCount = 0;
+  if (node.children) {
+    for (const child of node.children) {
+      const result = decorate(child);
+      total += result.total;
+      childCount += result.total;
+      if (result.uncovered) uncovered = true;
+      if (result.hasViolation) violation = true;
+    }
+  }
+  node.totalCount = total;
+  node.childViolationCount = childCount;
+  node.hasUncovered = uncovered;
+  node.hasViolation = violation;
+  node.status = uncovered ? 'uncovered' : violation ? 'violation' : 'covered';
+  return { total, uncovered, hasViolation: violation };
+}
+function esc(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function ruleTag(rule) {
+  const supplement = rule === 'R-REPO-LAYOUT 补充检查';
+  return '<span class="rule-tag' + (supplement ? ' supplement' : '') + '">' + esc(supplement ? rule : 'repo-lint: ' + rule) + '</span>';
+}
+function ruleTags(rules) {
+  return (rules || []).map(ruleTag).join(' ');
+}
+const ruleRegexCache = new Map();
+function isNegatedGlob(glob) {
+  return glob.startsWith('!') && !glob.startsWith('!(');
+}
+function globSegmentSource(segment) {
+  if (segment.startsWith('!(') && segment.endsWith(')')) {
+    const alternatives = segment.slice(2, -1).split('|');
+    const inner = alternatives.map(globSegmentSource).join('|');
+    return '(?:(?!(?:' + inner + ')(?:/|$))[^/]*)';
+  }
+  let out = '';
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index];
+    if (char === '{') {
+      const end = segment.indexOf('}', index + 1);
+      if (end !== -1) {
+        const alternatives = segment.slice(index + 1, end).split(',');
+        out += '(?:' + alternatives.map(globSegmentSource).join('|') + ')';
+        index = end;
+      }
+    } else if (char === '[') {
+      const end = segment.indexOf(']', index + 1);
+      if (end !== -1) {
+        const body = segment.slice(index + 1, end);
+        out += '[' + (body.startsWith('!') ? '^' + body.slice(1) : body) + ']';
+        index = end;
+      }
+    } else if (char === '*') {
+      out += '[^/]*';
+    } else if (char === '?') {
+      out += '[^/]';
+    } else {
+      out += char.replace(/[.+^$()|[\]\\]/g, '\\$&');
+    }
+  }
+  return out;
+}
+function globSource(segments, index) {
+  if (index >= segments.length) return '';
+  const segment = segments[index];
+  if (segment === '**') return index === segments.length - 1 ? '.*' : '(?:.*/)?' + globSource(segments, index + 1);
+  const rest = index + 1 < segments.length ? '/' + globSource(segments, index + 1) : '';
+  return globSegmentSource(segment) + rest;
+}
+function regexForGlob(glob) {
+  let regex = ruleRegexCache.get(glob);
+  if (regex === undefined) {
+    regex = new RegExp('^' + globSource(glob.split('/'), 0) + '$');
+    ruleRegexCache.set(glob, regex);
+  }
+  return regex;
+}
+function ruleMatchesPath(rule, path) {
+  if (!rule || !Array.isArray(rule.globs)) return false;
+  const positives = rule.globs.filter((glob) => !isNegatedGlob(glob));
+  if (!positives.some((glob) => regexForGlob(glob).test(path))) return false;
+  return !rule.globs.some((glob) => isNegatedGlob(glob) && regexForGlob(glob.slice(1)).test(path));
+}
+const RULE_FILTER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 3.5h11l-4.2 4.8v3.7l-2.6 1.3V8.3L2.5 3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const RULE_COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.5h-6a1 1 0 0 0-1 1v7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const copyResetTimers = new WeakMap();
+function fallbackCopyText(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.top = '-1000px';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+  } finally {
+    area.remove();
+  }
+  return copied ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+}
+function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+  }
+  return fallbackCopyText(text);
+}
+function showCopyState(button, copied) {
+  const id = button.dataset.copyRule || '';
+  window.clearTimeout(copyResetTimers.get(button));
+  button.classList.toggle('copied', copied);
+  button.classList.toggle('copy-failed', !copied);
+  button.title = copied ? '已复制规则编号' : '复制失败';
+  button.setAttribute('aria-label', (copied ? '已复制' : '复制失败') + '规则编号 ' + id);
+  const timer = window.setTimeout(() => {
+    button.classList.remove('copied', 'copy-failed');
+    button.title = '复制规则编号';
+    button.setAttribute('aria-label', '复制规则编号 ' + id);
+  }, copied ? 1400 : 1800);
+  copyResetTimers.set(button, timer);
+}
+function activeRule() {
+  if (!state.ruleFilterId || !DATA || !Array.isArray(DATA.rules)) return null;
+  return DATA.rules.find((rule) => rule.id === state.ruleFilterId) || null;
+}
+function isRuleHidden(id) {
+  return state.hiddenRules.has(id);
+}
+function matchedRulesForPath(actualPath) {
+  if (!DATA || !Array.isArray(DATA.rules)) return [];
+  return DATA.rules.filter((rule) => !isRuleHidden(rule.id) && ruleMatchesPath(rule, actualPath));
+}
+function renderRuleList(actualPath) {
+  let html = '<div class="constraint-box rule-box">';
+  const allMatched = (DATA && Array.isArray(DATA.rules) ? DATA.rules : []).filter((rule) => ruleMatchesPath(rule, actualPath));
+  const matched = allMatched.filter((rule) => !isRuleHidden(rule.id));
+  const hiddenCount = allMatched.length - matched.length;
+  html += '<div class="constraint-head">适用规则 <span class="badge subtle">按范围匹配 ' + matched.length + (hiddenCount > 0 ? ' · 已隐藏 ' + hiddenCount : '') + '</span><span class="muted">点击规则查看原文与规则文件，右侧按钮反向筛选匹配文件</span></div>';
+  if (DATA.rulesError) {
+    html += '<p class="muted">规则范围解析失败：' + esc(DATA.rulesError) + '</p>';
+  } else if (matched.length === 0) {
+    html += '<p class="muted">' + (hiddenCount > 0 ? '命中的规则已全部隐藏。' : '没有规则的范围包含该文件。') + '</p>';
+  } else {
+    html += '<div class="rule-chip-list">';
+    for (const rule of matched) {
+      const id = esc(rule.id);
+      const active = state.ruleFilterId === rule.id;
+      const previewing = state.rulePreviewId === rule.id;
+      const activeClass = active ? ' active' : '';
+      const previewClass = previewing ? ' previewing' : '';
+      const previewAttr = previewing ? 'true' : 'false';
+      const activeAttr = active ? 'true' : 'false';
+      const filterTitle = active ? '取消此规则筛选' : '按此规则筛选匹配文件';
+      html += '<div class="rule-chip' + activeClass + previewClass + '">';
+      html += '<button type="button" class="rule-chip-main" data-rule-preview="' + id + '" aria-expanded="' + previewAttr + '" title="' + esc('范围：' + (rule.scope || (rule.globs || []).join('、'))) + '">';
+      html += '<span class="rule-id">' + id + '</span><span class="rule-chip-title">' + esc(rule.title || '') + '</span></button>';
+      html += '<span class="rule-chip-actions">';
+      html += '<button type="button" class="rule-chip-action" data-rule-filter="' + id + '" title="' + filterTitle + '" aria-label="' + filterTitle + ' ' + id + '" aria-pressed="' + activeAttr + '">' + RULE_FILTER_ICON + '</button>';
+      html += '<button type="button" class="rule-chip-action" data-copy-rule="' + id + '" title="复制规则编号" aria-label="复制规则编号 ' + id + '">' + RULE_COPY_ICON + '</button>';
+      html += '</span></div>';
+    }
+    html += '</div>';
+  }
+  if (state.rulePreviewId !== null && matched.some((rule) => rule.id === state.rulePreviewId)) html += renderRulePreview(state.rulePreviewId);
+  html += '</div>';
+  return html;
+}
+function ensureRulePreview(ruleId) {
+  if (!ruleId || state.rulePreviewCache.has(ruleId)) return;
+  state.rulePreviewCache.set(ruleId, { loading: true });
+  fetch('/api/rule?id=' + encodeURIComponent(ruleId), { cache: 'no-store' })
+    .then((response) => readJson(response))
+    .then((data) => {
+      state.rulePreviewCache.set(ruleId, data);
+    })
+    .catch((error) => {
+      state.rulePreviewCache.set(ruleId, { error: error && error.message ? error.message : String(error) });
+    })
+    .finally(() => {
+      if (state.rulePreviewId !== ruleId) return;
+      renderDetail();
+      renderSrcDetail();
+    });
+}
+function renderRulePreview(ruleId) {
+  const rule = DATA && Array.isArray(DATA.rules) ? DATA.rules.find((item) => item.id === ruleId) : undefined;
+  if (!rule) return '';
+  ensureRulePreview(ruleId);
+  const preview = state.rulePreviewCache.get(ruleId);
+  const tab = state.rulePreviewTab === 'file' ? 'file' : 'doc';
+  let html = '<div class="rule-preview">';
+  html += '<div class="rule-preview-head"><span class="rule-preview-id">' + esc(rule.id) + '</span><span class="rule-preview-title">' + esc(rule.title || '') + '</span></div>';
+  html += '<div class="rule-preview-tabs" role="tablist" aria-label="规则详情">';
+  for (const [key, label] of [['doc', '规则原文'], ['file', '规则文件']]) {
+    const selected = tab === key;
+    html += '<button type="button" role="tab" aria-selected="' + (selected ? 'true' : 'false') + '" data-rule-preview-tab="' + key + '"' + (selected ? ' class="active"' : '') + '>' + label + '</button>';
+  }
+  html += '</div>';
+  html += '<div class="rule-preview-body">';
+  if (preview === undefined || preview.loading) {
+    html += '<div class="src-preview-state">加载中…</div>';
+  } else if (preview.error) {
+    html += '<div class="src-preview-state error">加载失败：' + esc(preview.error) + '</div>';
+  } else if (tab === 'doc') {
+    html += '<div class="rule-preview-meta"><span>规则文档</span><span class="rule-preview-path">' + esc(preview.doc.file) + ':' + preview.doc.line + '-' + preview.doc.endLine + '</span></div>';
+    html += renderSrcPreview({ content: preview.doc.content, language: 'markdown', startLine: preview.doc.line });
+  } else if (!preview.ruleFile) {
+    html += '<div class="src-preview-state">' + esc(preview.ruleFileError || '该规则没有本地规则文件。') + '</div>';
+  } else {
+    html += '<div class="rule-preview-meta"><span>规则文件</span><span class="rule-preview-path">' + esc(preview.ruleFile.path) + '</span></div>';
+    html += renderSrcPreview({ content: preview.ruleFile.content, language: preview.ruleFile.language });
+  }
+  html += '</div></div>';
+  return html;
+}
+function updateRuleFilterBars() {
+  const rule = activeRule();
+  const count = rule && DATA && Array.isArray(DATA.files) ? DATA.files.filter((path) => ruleMatchesPath(rule, path)).length : 0;
+  for (const id of ['layout-rule-filter', 'src-rule-filter']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (rule === null) {
+      el.hidden = true;
+      el.innerHTML = '';
+      continue;
+    }
+    el.hidden = false;
+    el.innerHTML = '<span>规则范围筛选：<strong>' + esc(rule.id) + '</strong> · 匹配 ' + count + ' 个文件</span><button type="button" data-clear-rule-filter>清除筛选</button>';
+  }
+}
+function filterTreeByRule(node, rule) {
+  if (node.type === 'file') return ruleMatchesPath(rule, node.path) ? node : null;
+  const children = [];
+  for (const child of (node.children || [])) {
+    const filtered = filterTreeByRule(child, rule);
+    if (filtered) children.push(filtered);
+  }
+  return children.length > 0 ? Object.assign({}, node, { children, filteredOpen: true }) : null;
+}
+function filterSrcByRule(node, rule) {
+  if (node.type === 'file') {
+    return (node.owners || []).some((pkg) => ruleMatchesPath(rule, srcActualPath(pkg, node.path))) ? node : null;
+  }
+  const children = [];
+  for (const child of (node.children || [])) {
+    const filtered = filterSrcByRule(child, rule);
+    if (filtered) children.push(filtered);
+  }
+  return children.length > 0 ? Object.assign({}, node, { children, filteredOpen: true }) : null;
+}
+function nodeBadges(node) {
+  let out = '';
+  if (node.own && node.own.length > 0) {
+    const uncovered = node.own.some(v => v.kind === 'uncovered');
+    out += uncovered ? '<span class="badge bad">未覆盖</span>' : '<span class="badge warn">违规</span>';
+  }
+  if (node.type === 'dir' && node.childViolationCount > 0) {
+    out += '<span class="badge subtle">' + node.childViolationCount + ' 处下级</span>';
+  }
+  return out;
+}
+function nodeMatchesQuery(node, q) {
+  if (!q) return true;
+  return node.path.toLowerCase().includes(q) || node.name.toLowerCase().includes(q);
+}
+function filterTree(node, q, only) {
+  const ownOk = (!only || (node.own && node.own.length > 0));
+  const queryOwn = nodeMatchesQuery(node, q);
+  if (node.type === 'file') {
+    return queryOwn && ownOk ? node : null;
+  }
+  if (only && node.totalCount === 0) return null;
+  if (q && queryOwn && !only) {
+    return node;
+  }
+  const kids = [];
+  for (const child of (node.children || [])) {
+    const filtered = filterTree(child, q, only);
+    if (filtered) kids.push(filtered);
+  }
+  if (kids.length > 0) return Object.assign({}, node, { children: kids, filteredOpen: true });
+  if (queryOwn && ownOk) return Object.assign({}, node, { children: [], filteredOpen: true });
+  return null;
+}
+function renderTree() {
+  const q = state.query.trim().toLowerCase();
+  const rule = activeRule();
+  const filtering = q !== '' || state.only || rule !== null;
+  let root = DATA.tree;
+  if (q !== '' || state.only) {
+    root = filterTree(root, q, state.only) || { name: DATA.tree.name, path: '', type: 'dir', children: [] };
+  }
+  if (rule !== null) {
+    root = filterTreeByRule(root, rule) || Object.assign({}, DATA.tree, { children: [] });
+  }
+  function renderNode(node, depth) {
+    const isDir = node.type === 'dir';
+    const isOpen = filtering || state.open.has(node.path);
+    const selected = state.selected === node.path ? ' selected' : '';
+    const statusText = node.status === 'uncovered' ? '未覆盖' : node.status === 'violation' ? '违规' : '已覆盖';
+    let html = '<div class="row' + selected + '" data-path="' + esc(node.path) + '" data-type="' + node.type + '">';
+    html += '<span class="indent" style="width:' + (depth * 14) + 'px"></span>';
+    if (isDir) html += '<button class="toggle" type="button" data-toggle="' + esc(node.path) + '">' + (isOpen ? '▾' : '▸') + '</button>';
+    else html += '<span class="toggle-space"></span>';
+    html += '<span class="node-label"><span class="dot ' + node.status + '" title="' + statusText + '"></span><span class="name" title="' + esc(node.path) + '">' + esc(node.name) + '</span></span>';
+    html += nodeBadges(node);
+    html += '</div>';
+    if (isDir && isOpen) {
+      for (const child of (node.children || [])) html += renderNode(child, depth + 1);
+    }
+    return html;
+  }
+  let html = '';
+  for (const child of (root.children || [])) html += renderNode(child, 0);
+  const treeEl = document.getElementById('tree');
+  treeEl.innerHTML = html || '<div class="tree-empty">没有匹配的路径</div>';
+  const matched = countEntries(root);
+  document.getElementById('tree-count').textContent = filtering ? '（筛选后 ' + matched + ' 项）' : '';
+}
+function countEntries(node) {
+  let count = 0;
+  for (const child of (node.children || [])) {
+    count += 1 + countEntries(child);
+  }
+  return count;
+}
+function selectedFixedRow(item, node, selectedPath) {
+  const rel = node && node.name ? node.name : selectedPath.split('/').filter(Boolean).pop() || selectedPath;
+  return renderExplicitAllowanceItem({
+    rel,
+    type: item.nodeType === 'dir' ? 'dir' : 'file',
+    required: item.required === true,
+    exists: node !== undefined,
+    label: item.label,
+    line: Number.isInteger(item.line) ? item.line : null,
+  });
+}
+function constraintWildcardCard(item) {
+  const targetType =
+    item.kind === 'recursive' || item.nodeType === 'entry' || item.nodeType === 'recursive'
+      ? null
+      : item.nodeType === 'dir' || item.nodeType === 'file'
+        ? item.nodeType
+        : null;
+  return renderWildcard({
+    label: item.label,
+    kind: item.kind,
+    pattern: item.pattern || null,
+    min: Number.isInteger(item.min) ? item.min : null,
+    max: Number.isInteger(item.max) ? item.max : null,
+    targetType,
+    nodeRequired: item.nodeRequired === true,
+    line: Number.isInteger(item.line) ? item.line : null,
+    inherited: false,
+    recursiveInfo: item.recursiveInfo || null,
+  });
+}
+function renderDetail() {
+  const el = document.getElementById('detail');
+  if (!state.selected) {
+    el.innerHTML = '<span class="muted">点击左侧目录或文件查看命中情况。</span>';
+    return;
+  }
+  const node = nodeMap.get(state.selected);
+  const list = violationMap.get(state.selected) || [];
+  const isDir = node !== undefined && node.type === 'dir';
+  const descendants = isDir
+    ? DATA.violations.filter((v) => v.path.indexOf(state.selected + '/') === 0)
+    : [];
+  const constraints = node ? node.layoutConstraints : null;
+  const fixedSelf =
+    constraints !== null &&
+    constraints.length === 1 &&
+    constraints[0].kind === 'fixed' &&
+    constraints[0].label === state.selected;
+  let html = '';
+  if (!fixedSelf) {
+    html +=
+      '<div class="detail-head"><span class="path">' +
+      esc(state.selected) +
+      '</span><span class="badge subtle">' +
+      (node ? (isDir ? '目录' : '文件') : '路径') +
+      '</span></div>';
+  }
+  if (!isRuleHidden('R-REPO-LAYOUT')) {
+    html += '<div class="constraint-box">';
+    html += '<div class="constraint-head">布局约束</div>';
+    if (constraints === null) {
+      html += '<span class="muted">布局树不可用，无法定位规则节点。</span>';
+    } else if (constraints.length === 0) {
+      html += '<span class="muted">布局表没有定义该路径。</span>';
+    } else {
+      for (const item of constraints) {
+        if (item.kind === 'fixed') {
+          html += '<ul class="allow-list">' + selectedFixedRow(item, node, state.selected) + '</ul>';
+        } else {
+          html += constraintWildcardCard(item);
+        }
+      }
+    }
+    html += '</div>';
+  }
+  if (!isDir) html += renderRuleList(state.selected);
+  if (list.length === 0) {
+    html += '<p><span class="dot covered" style="margin-right:5px"></span><span class="badge ok">已覆盖</span> ' + (isRuleHidden('R-REPO-LAYOUT') ? '该路径没有违规。' : '该路径没有 R-REPO-LAYOUT 违规。') + '</p>';
+    if (isDir && descendants.length > 0) {
+      html += '<p class="muted" style="font-size:12px">自身无违规；目录状态点反映下级违规。</p>';
+    }
+  } else {
+    html += '<p>' + list.map(v => '<span class="badge ' + (v.kind === 'uncovered' ? 'bad' : 'warn') + '">' + (v.kind === 'uncovered' ? '未覆盖' : '违规') + '</span>').join(' ') + '</p>';
+    html += '<ul>';
+    for (const v of list) {
+      html += '<li><div class="rule-line">规则：' + ruleTags(v.rules) + '</div><div class="msg">' + esc(v.message) + '</div></li>';
+    }
+    html += '</ul>';
+  }
+  if (isDir && descendants.length > 0) {
+    const groups = new Map();
+    for (const v of descendants) {
+      const key = (v.rules || []).join(' + ');
+      if (!groups.has(key)) groups.set(key, { rules: v.rules || [], count: 0 });
+      groups.get(key).count += 1;
+    }
+    html += '<div class="sub-title">下级违规（' + descendants.length + ' 处）</div>';
+    html += '<ul>';
+    for (const group of groups.values()) {
+      html += '<li><div class="rule-line">' + ruleTags(group.rules) + ' <span class="muted">× ' + group.count + '</span></div></li>';
+    }
+    html += '</ul>';
+  }
+  el.innerHTML = html;
+}
+function recursiveAllowedText(info) {
+  const filePatterns = info.filePatterns || []
+  const hasFiles = info.anyFile || filePatterns.length > 0
+  const parts = []
+  if (info.dirs) parts.push('目录')
+  if (hasFiles) {
+    parts.push(info.anyFile ? '任意文件' : filePatterns.join('、') + ' 文件')
+  }
+  if (info.other) parts.push('其他节点类型')
+  return parts.join('与')
+}
+function wildcardTargetInfo(item) {
+  if (item.kind === 'recursive') {
+    const info = item.recursiveInfo
+    if (!info) return { badge: '文件 / 目录', cls: 'subtle', phrase: '不限定文件或目录类型' }
+    const allowed = recursiveAllowedText(info)
+    return { badge: '仅 ' + allowed, cls: 'req', phrase: '递归仅允许' + allowed }
+  }
+  if (!item.targetType) {
+    return { badge: '文件 / 目录', cls: 'subtle', phrase: '不限定文件或目录类型' };
+  }
+  const typeName = item.targetType === 'dir' ? '目录' : '文件';
+  if (item.nodeRequired) {
+    return {
+      badge: '仅' + typeName,
+      cls: 'req',
+      phrase: '仅允许' + typeName + '，不允许' + (typeName === '文件' ? '目录' : '文件'),
+    };
+  }
+  return {
+    badge: typeName + '（未强制）',
+    cls: 'subtle',
+    phrase: '目标为' + typeName + '，但未设 required: true，非' + typeName + '不会被强制拦截',
+  };
+}
+function wildcardDescription(item) {
+  if (item.kind === 'recursive') {
+    const info = item.recursiveInfo
+    if (info) {
+      const allowed = recursiveAllowedText(info)
+      const suffixNote = (info.filePatterns || []).length > 0
+        ? '其他后缀文件会被拦截。'
+        : info.anyFile
+          ? ''
+          : '文件不会被放行。'
+      const prefix = item.inherited
+        ? '此目录没有独立子项表；内容由上级递归规则放行：'
+        : '递归放行：'
+      return prefix + allowed + '，数量不限、层级不限；' + suffixNote;
+    }
+    return item.inherited
+      ? '此目录没有独立子项表；内容由上级递归规则放行，任意文件和子目录、数量不限。'
+      : '递归放行该目录下剩余的所有文件和子目录，数量不限、层级不限。';
+  }
+  const target = wildcardTargetInfo(item);
+  const patternText = item.pattern ? '名字符合 pattern 的' : '任意名字的';
+  if (item.kind === 'param') {
+    return '匹配其他同级条目；' + target.phrase + '。每个匹配项继续按子结构校验。';
+  }
+  if (item.kind === 'many') {
+    return '匹配' + patternText + '直接子项；' + target.phrase + '；' + wildcardCountText(item) + '。';
+  }
+  return '按该通配节点放行子项；' + target.phrase + '。';
+}
+function wildcardCountText(item) {
+  const min = Number.isInteger(item.min) ? item.min : null;
+  const max = Number.isInteger(item.max) ? item.max : null;
+  if (min === null && max === null) return '数量不限';
+  if (min !== null && max !== null) return min === max ? '数量固定 ' + min : '数量 ' + min + '–' + max;
+  if (min !== null) return '至少 ' + min + ' 项';
+  return '至多 ' + max + ' 项';
+}
+function renderWildcard(item) {
+  const line = Number.isInteger(item.line) ? item.line : null;
+  const target = wildcardTargetInfo(item);
+  const attrs = line === null ? '' : ' data-line="' + line + '" title="点击定位到 .repo-lint.yaml 第 ' + line + ' 行"';
+  let html = '<div class="allow-wild"' + attrs + '>';
+  html += '<div class="allow-wild-head"><span class="allow-name">' + esc(item.label) + '</span>';
+  if (line !== null) html += '<span class="muted allow-line">L' + line + '</span>';
+  html += '</div>';
+  html += '<div class="allow-wild-badges">';
+  html += '<span class="badge subtle">' + esc(item.kind) + '</span>';
+  html += '<span class="badge ' + target.cls + '">' + esc(target.badge) + '</span>';
+  html += '<span class="badge warn">' + esc(wildcardCountText(item)) + '</span>';
+  if (item.inherited) html += '<span class="badge subtle">继承</span>';
+  html += '</div>';
+  if (item.pattern) html += '<div class="allow-pattern"><span class="pattern-key">pattern:</span> ' + esc(item.pattern) + '</div>';
+  else if (item.kind === 'recursive' && item.recursiveInfo && (item.recursiveInfo.filePatterns || []).length > 0) {
+    html += '<div class="allow-pattern"><span class="pattern-key">pattern:</span> ' + esc(item.recursiveInfo.filePatterns.map((pattern) => '"' + pattern + '"').join(', ')) + '</div>';
+  }
+  html += '<div class="allow-wild-desc">' + esc(wildcardDescription(item)) + '</div>';
+  html += '</div>';
+  return html;
+}
+function renderExplicitAllowanceItem(item) {
+  const line = Number.isInteger(item.line) ? item.line : null;
+  const attrs = line === null ? '' : ' data-line="' + line + '" title="点击定位到 .repo-lint.yaml 第 ' + line + ' 行"';
+  const existence = item.exists
+    ? '<span class="badge ok">存在</span>'
+    : item.required
+      ? '<span class="badge bad">缺失</span>'
+      : '<span class="badge subtle">未创建</span>';
+  let html = '<li' + attrs + '><span class="allow-name">' + esc(item.rel) + '</span>';
+  html += '<span class="badge subtle">' + (item.type === 'dir' ? '目录' : '文件') + '</span>';
+  html += '<span class="badge ' + (item.required ? 'req' : 'opt') + '">' + (item.required ? '必选' : '可选') + '</span>';
+  html += existence;
+  html += '<span class="muted">' + esc(item.label) + (line === null ? '' : ' · L' + line) + '</span></li>';
+  return html;
+}
+function renderAllowance() {
+  const panel = document.getElementById('allowance-panel');
+  const summary = document.getElementById('allowance-summary');
+  const el = document.getElementById('allowances');
+  const node = state.selected ? nodeMap.get(state.selected) : null;
+  if (!node || node.type !== 'dir' || !node.directoryAllowance) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const data = node.directoryAllowance;
+  const explicit = data.explicit || [];
+  const wildcards = data.wildcards || [];
+  const directWildcards = wildcards.filter((item) => !item.inherited);
+  const inheritedWildcards = wildcards.filter((item) => item.inherited);
+  summary.textContent = '（显式 ' + explicit.length + ' 项 · 通配 ' + wildcards.length + ' 项）';
+  let html = '';
+  if (explicit.length > 0) {
+    html += '<div class="allow-section-title">显式允许项（相对当前目录）</div><ul class="allow-list">';
+    for (const item of explicit) html += renderExplicitAllowanceItem(item);
+    html += '</ul>';
+  }
+  if (directWildcards.length > 0) {
+    html += '<div class="allow-section-title">通配 / 递归允许项</div>';
+    for (const item of directWildcards) html += renderWildcard(item);
+  }
+  if (inheritedWildcards.length > 0) {
+    html += '<div class="allow-section-title">继承自上级的允许规则</div>';
+    for (const item of inheritedWildcards) html += renderWildcard(item);
+  }
+  if (explicit.length === 0 && wildcards.length === 0) {
+    html += '<div class="allow-empty">此目录没有显式或通配子项规则。</div>';
+  }
+  el.innerHTML = html;
+}
+function indexSrcTree(node) {
+  srcNodeMap.set(node.path, node);
+  for (const child of (node.children || [])) indexSrcTree(child);
+}
+function readStoredPackageSet(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function readStoredString(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function persistString(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 隐私模式或禁用 storage 时保持内存状态即可。
+  }
+}
+function readStoredFlag(key) {
+  const value = readStoredString(key);
+  return value === '1' ? true : value === '0' ? false : null;
+}
+function persistFlag(key, value) {
+  persistString(key, value ? '1' : '0');
+}
+function persistPackageSet(key, packages) {
+  try {
+    localStorage.setItem(key, JSON.stringify([...packages].sort()));
+  } catch {
+    // 隐私模式或禁用 storage 时保持内存状态即可。
+  }
+}
+function syncHiddenRules(rules) {
+  const valid = new Set(rules.map((rule) => rule.id));
+  const stored = readStoredPackageSet(RULE_HIDDEN_STORAGE_KEY);
+  state.hiddenRules = new Set((stored === null ? [] : stored).filter((id) => valid.has(id)));
+}
+function updateRuleMenuButtons() {
+  const rules = DATA && Array.isArray(DATA.rules) ? DATA.rules : [];
+  const visibleCount = rules.length - state.hiddenRules.size;
+  for (const item of ruleMenuEls) item.toggle.textContent = '规则筛选（' + visibleCount + '/' + rules.length + '）';
+}
+function applyRuleMenuFilter() {
+  const query = state.ruleMenuQuery.trim().toLowerCase();
+  for (const item of ruleMenuEls) {
+    const search = item.panel.querySelector('input.rule-menu-search');
+    if (search && search.value !== state.ruleMenuQuery) search.value = state.ruleMenuQuery;
+    for (const row of item.panel.querySelectorAll('.package-row')) {
+      row.hidden = query !== '' && !(row.dataset.ruleSearch || '').includes(query);
+    }
+  }
+}
+function renderRuleMenus() {
+  const rules = DATA && Array.isArray(DATA.rules) ? DATA.rules : [];
+  if (!state.ruleMenuQueryInitialized) {
+    state.ruleMenuQuery = readStoredString(RULE_MENU_QUERY_STORAGE_KEY) || '';
+    state.ruleMenuQueryInitialized = true;
+  }
+  syncHiddenRules(rules);
+  updateRuleMenuButtons();
+  for (const item of ruleMenuEls) {
+    item.panel.replaceChildren();
+    if (rules.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.style.padding = '6px 10px';
+      empty.textContent = '暂无规则';
+      item.panel.append(empty);
+      continue;
+    }
+    const head = document.createElement('div');
+    head.className = 'package-panel-head';
+    const title = document.createElement('span');
+    title.textContent = '规则';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'rule-menu-search';
+    search.placeholder = '筛选规则名称';
+    search.value = state.ruleMenuQuery;
+    search.setAttribute('aria-label', '筛选规则名称');
+    const visible = document.createElement('span');
+    visible.textContent = '显示';
+    head.append(title, search, visible);
+    item.panel.append(head);
+    for (const rule of rules) {
+      const row = document.createElement('div');
+      row.className = 'package-row';
+      row.dataset.ruleSearch = (rule.id + ' ' + (rule.title || '')).toLowerCase();
+      const name = document.createElement('span');
+      name.className = 'package-name';
+      name.textContent = rule.id;
+      name.title = rule.title ? rule.id + ' · ' + rule.title : rule.id;
+      const check = document.createElement('label');
+      check.className = 'package-check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.rule = rule.id;
+      input.checked = !state.hiddenRules.has(rule.id);
+      input.setAttribute('aria-label', '显示规则 ' + rule.id);
+      check.append(input);
+      row.append(name, check);
+      item.panel.append(row);
+    }
+  }
+  applyRuleMenuFilter();
+}
+function syncSrcPackages(packages) {
+  if (!state.srcCheckedInitialized) {
+    const storedChecked = readStoredPackageSet(SRC_PACKAGE_STORAGE_KEY);
+    state.srcChecked = new Set(storedChecked === null ? packages : storedChecked.filter((pkg) => packages.includes(pkg)));
+    const storedHighlighted = readStoredPackageSet(SRC_HIGHLIGHT_STORAGE_KEY);
+    state.srcHighlighted = new Set((storedHighlighted === null ? [] : storedHighlighted).filter((pkg) => packages.includes(pkg)));
+    state.srcCheckedInitialized = true;
+    return;
+  }
+  state.srcChecked = new Set([...state.srcChecked].filter((pkg) => packages.includes(pkg)));
+  state.srcHighlighted = new Set([...state.srcHighlighted].filter((pkg) => packages.includes(pkg)));
+}
+function updateSrcPackageButton() {
+  const packages = Array.isArray(DATA && DATA.srcPackages) ? DATA.srcPackages : [];
+  srcEls.packagesToggle.textContent = '包筛选（' + state.srcChecked.size + '/' + packages.length + '）';
+}
+function srcPackageFiltering() {
+  const packages = Array.isArray(DATA && DATA.srcPackages) ? DATA.srcPackages : [];
+  return packages.length > 0 && state.srcChecked.size !== packages.length;
+}
+function renderSrcFilters() {
+  const packages = Array.isArray(DATA.srcPackages) ? DATA.srcPackages : [];
+  syncSrcPackages(packages);
+  srcEls.packages.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'package-panel-head';
+  for (const text of ['包', '选中', '高亮']) {
+    const cell = document.createElement('span');
+    cell.textContent = text;
+    head.append(cell);
+  }
+  srcEls.packages.append(head);
+  for (const pkg of packages) {
+    const row = document.createElement('div');
+    row.className = 'package-row';
+    const name = document.createElement('span');
+    name.className = 'package-name';
+    name.textContent = pkg;
+    name.title = pkg;
+    const selectedLabel = document.createElement('label');
+    selectedLabel.className = 'package-check';
+    selectedLabel.title = '选中后参与左侧树过滤';
+    const selectedInput = document.createElement('input');
+    selectedInput.type = 'checkbox';
+    selectedInput.value = pkg;
+    selectedInput.dataset.package = pkg;
+    selectedInput.dataset.kind = 'selected';
+    selectedInput.checked = state.srcChecked.has(pkg);
+    selectedInput.setAttribute('aria-label', '选中 ' + pkg);
+    selectedLabel.append(selectedInput);
+    const highlightLabel = document.createElement('label');
+    highlightLabel.className = 'package-check highlight';
+    highlightLabel.title = '选中后对应文件用高亮字体显示';
+    const highlightInput = document.createElement('input');
+    highlightInput.type = 'checkbox';
+    highlightInput.value = pkg;
+    highlightInput.dataset.package = pkg;
+    highlightInput.dataset.kind = 'highlight';
+    highlightInput.checked = state.srcHighlighted.has(pkg);
+    highlightInput.setAttribute('aria-label', '高亮 ' + pkg);
+    highlightLabel.append(highlightInput);
+    row.append(name, selectedLabel, highlightLabel);
+    srcEls.packages.append(row);
+  }
+  srcEls.search.value = state.srcQuery;
+  updateSrcPackageButton();
+}
+function filterSrcNode(node, q) {
+  const ownerOk = !srcPackageFiltering() || (node.owners || []).some((pkg) => state.srcChecked.has(pkg));
+  if (!ownerOk) return null;
+  const selfMatch =
+    q === '' ||
+    node.path.toLowerCase().includes(q) ||
+    node.name.toLowerCase().includes(q) ||
+    (node.owners || []).join(' ').toLowerCase().includes(q);
+  if (node.type === 'file') return selfMatch ? node : null;
+  if (q !== '' && selfMatch) {
+    const children = (node.children || []).map((child) => filterSrcNode(child, '')).filter(Boolean);
+    return Object.assign({}, node, { children, filteredOpen: true });
+  }
+  const kids = (node.children || []).map((child) => filterSrcNode(child, q)).filter(Boolean);
+  if (kids.length > 0) return Object.assign({}, node, { children: kids, filteredOpen: q !== '' });
+  return q === '' ? Object.assign({}, node, { children: [] }) : null;
+}
+function countSrcFiles(node) {
+  if (node.type === 'file') return 1;
+  return (node.children || []).reduce((sum, child) => sum + countSrcFiles(child), 0);
+}
+function renderSrcTree() {
+  if (!DATA || !DATA.srcTree) {
+    srcEls.tree.innerHTML = '<div class="tree-empty">暂无包源码数据</div>';
+    srcEls.treeCount.textContent = '';
+    return;
+  }
+  const q = state.srcQuery.trim().toLowerCase();
+  const rule = activeRule();
+  const queryFiltering = q !== '' || srcPackageFiltering();
+  const filtering = queryFiltering || rule !== null;
+  let root = DATA.srcTree;
+  if (queryFiltering) root = filterSrcNode(DATA.srcTree, q) || Object.assign({}, DATA.srcTree, { children: [] });
+  if (rule !== null) root = filterSrcByRule(root, rule) || Object.assign({}, DATA.srcTree, { children: [] });
+  const visible = new Set();
+  (function collect(node) {
+    visible.add(node.path);
+    for (const child of (node.children || [])) collect(child);
+  })(root);
+  if (state.srcSelected && !visible.has(state.srcSelected)) state.srcSelected = null;
+  function renderNode(node, depth) {
+    const isDir = node.type === 'dir';
+    const isOpen = filtering ? (node.filteredOpen === true || state.srcOpen.has(node.path)) : state.srcOpen.has(node.path);
+    const selected = state.srcSelected === node.path ? ' selected' : '';
+    const highlighted = (node.owners || []).some((pkg) => state.srcChecked.has(pkg) && state.srcHighlighted.has(pkg));
+    let html = '<div class="row' + selected + (highlighted ? ' src-highlighted' : '') + '" data-path="' + esc(node.path) + '" data-type="' + node.type + '">';
+    html += '<span class="indent" style="width:' + (depth * 14) + 'px"></span>';
+    if (isDir) html += '<button class="toggle" type="button" data-toggle="' + esc(node.path) + '">' + (isOpen ? '▾' : '▸') + '</button>';
+    else html += '<span class="toggle-space"></span>';
+    html += '<span class="node-label"><span class="name" title="' + esc(node.path) + '">' + esc(node.name) + '</span></span>';
+    if (node.path !== SRC_ROOT_PATH && node.owners && node.owners.length > 1) {
+      html += '<span class="badge subtle" title="所在包：' + esc(node.owners.join('、')) + '">' + node.owners.length + ' 个包</span>';
+    }
+    html += '</div>';
+    if (isDir && isOpen) {
+      for (const child of (node.children || [])) html += renderNode(child, depth + 1);
+    }
+    return html;
+  }
+  let html = renderNode(root, 0);
+  if ((root.children || []).length === 0 && filtering) html += '<div class="tree-empty">没有匹配的路径</div>';
+  srcEls.tree.innerHTML = html;
+  const count = countSrcFiles(root);
+  srcEls.treeCount.textContent = filtering
+    ? '（筛选后 ' + count + ' 个文件）'
+    : '（' + count + ' 个文件 · ' + (DATA.srcPackages || []).length + ' 个包）';
+}
+const JS_TOKEN_PATTERN = /(\/\/[^\n]*|\/\*.*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b(?:const|let|var|function|return|if|else|for|while|import|export|from|type|interface|class|extends|implements|async|await|new|throw|try|catch|finally|switch|case|break|continue|default|of|in|as|is|readonly|public|private|protected|static|enum|namespace|declare|typeof|instanceof|void|null|undefined|true|false|this|super|yield|delete|do|satisfies|keyof|unknown|never|string|number|boolean|any)\b)|(\b\d+(?:\.\d+)?\b)/g;
+const JSON_TOKEN_PATTERN = /("(?:\\.|[^"\\])*")|(\b(?:true|false|null)\b)|(-?\b\d+(?:\.\d+)?\b)/g;
+const CSS_TOKEN_PATTERN = /(\/\*.*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|([.#]?[A-Za-z_-][\w-]*(?=\s*:))|(\b\d+(?:\.\d+)?(?:px|rem|em|%|s|ms|vh|vw)?\b)/g;
+function tokenConfig(language) {
+  if (language === 'typescript' || language === 'javascript') {
+    return { regex: JS_TOKEN_PATTERN, classes: ['comment', 'string', 'keyword', 'number'] };
+  }
+  if (language === 'json') return { regex: JSON_TOKEN_PATTERN, classes: ['string', 'keyword', 'number'] };
+  if (language === 'css') return { regex: CSS_TOKEN_PATTERN, classes: ['comment', 'string', 'property', 'number'] };
+  return null;
+}
+function highlightSourceLine(line, language) {
+  const config = tokenConfig(language);
+  if (config === null) return esc(line);
+  const regex = config.regex;
+  regex.lastIndex = 0;
+  let out = '';
+  let last = 0;
+  let match;
+  while ((match = regex.exec(line)) !== null) {
+    if (match[0] === '') {
+      regex.lastIndex += 1;
+      continue;
+    }
+    out += esc(line.slice(last, match.index));
+    const groupIndex = match.findIndex((value, index) => index > 0 && value !== undefined);
+    const cls = config.classes[groupIndex - 1] || 'text';
+    out += '<span class="tok-' + cls + '">' + esc(match[0]) + '</span>';
+    last = regex.lastIndex;
+  }
+  out += esc(line.slice(last));
+  return out;
+}
+function renderSrcPreview(preview) {
+  if (preview === undefined || preview.loading) {
+    return '<div class="src-preview-state">加载中…</div>';
+  }
+  if (preview.error) {
+    return '<div class="src-preview-state error">预览失败：' + esc(preview.error) + '</div>';
+  }
+  const lines = String(preview.content || '').split('\n');
+  const language = preview.language || 'text';
+  const startLine = Number.isInteger(preview.startLine) ? preview.startLine : 1;
+  let html = '<pre class="src-preview-code">';
+  for (let i = 0; i < lines.length; i += 1) {
+    html += '<div class="src-code-line"><span class="ln">' + (startLine + i) + '</span><span class="src-code-text">' + highlightSourceLine(lines[i], language) + '</span></div>';
+  }
+  html += '</pre>';
+  return html;
+}
+function ensureSrcPreview(actualPath) {
+  if (state.srcPreviewCache.has(actualPath)) return;
+  state.srcPreviewCache.set(actualPath, { loading: true });
+  fetch('/api/file?path=' + encodeURIComponent(actualPath), { cache: 'no-store' })
+    .then((response) => readJson(response))
+    .then((data) => {
+      state.srcPreviewCache.set(actualPath, { content: data.content, language: data.language });
+    })
+    .catch((error) => {
+      state.srcPreviewCache.set(actualPath, { error: error && error.message ? error.message : String(error) });
+    })
+    .finally(() => {
+      renderSrcDetail();
+    });
+}
+function srcActualPath(pkg, nodePath) {
+  const rel = nodePath === SRC_ROOT_PATH ? '' : nodePath.startsWith(SRC_ROOT_PATH + '/') ? nodePath.slice(SRC_ROOT_PATH.length + 1) : nodePath;
+  return 'packages/' + pkg + (rel === '' ? '' : '/' + rel);
+}
+function renderSrcRuleConstraints(node, pkg, actualPath) {
+  if (isRuleHidden('R-REPO-LAYOUT')) return '';
+  let html = '<div class="constraint-box src-rule-box">';
+  html += '<div class="constraint-head">布局规则限制 <span class="badge subtle">R-REPO-LAYOUT</span></div>';
+  const byOwner = node.layoutConstraintsByOwner;
+  if (byOwner === null || byOwner === undefined) {
+    html += '<span class="muted">布局树不可用，无法判断该文件受哪些规则限制。</span>';
+  } else {
+    const constraints = byOwner[pkg] || [];
+    if (constraints.length === 0) {
+      html += '<p><span class="badge subtle">未受限</span> 布局表没有定义该路径。</p>';
+    } else {
+      html += '<p><span class="badge ok">受限</span> 命中 ' + constraints.length + ' 条布局规则</p>';
+      for (const item of constraints) {
+        if (item.kind === 'fixed') {
+          html += '<ul class="allow-list">' + renderExplicitAllowanceItem({
+            rel: item.label,
+            type: 'file',
+            required: item.required === true,
+            exists: true,
+            label: actualPath,
+            line: Number.isInteger(item.line) ? item.line : null,
+          }) + '</ul>';
+        } else {
+          html += constraintWildcardCard(item);
+        }
+      }
+    }
+  }
+  const violations = (DATA.violations || []).filter((v) => v.path === actualPath);
+  if (violations.length > 0) {
+    html += '<div class="constraint-head" style="margin-top:8px">当前违规</div><ul>';
+    for (const v of violations) {
+      html += '<li><div class="rule-line">规则：' + ruleTags(v.rules) + '</div><div class="msg">' + esc(v.message) + '</div></li>';
+    }
+    html += '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+function renderSrcDetail() {
+  const el = srcEls.detail;
+  if (!DATA || !DATA.srcTree) {
+    el.innerHTML = '<span class="muted">暂无包源码数据。</span>';
+    return;
+  }
+  if (!state.srcSelected) {
+    el.innerHTML = '<span class="muted">点击左侧目录或文件查看所在包与布局规则限制。</span>';
+    return;
+  }
+  const node = srcNodeMap.get(state.srcSelected);
+  if (!node) {
+    el.innerHTML = '<span class="muted">没有找到该节点。</span>';
+    return;
+  }
+  const owners = node.owners || [];
+  const isDir = node.type === 'dir';
+  let html = '<div class="detail-head"><span class="path">' + esc(node.path) + '</span><span class="badge subtle">' + (isDir ? '目录' : '文件') + '</span></div>';
+  if (owners.length === 0) {
+    html += '<p class="muted">没有找到所属包。</p>';
+    el.innerHTML = html;
+    return;
+  }
+  if (isDir) {
+    html += '<p class="muted">包含于这些包（' + owners.length + '）</p><ul class="src-owner-list">';
+    for (const pkg of owners) {
+      const actualPath = srcActualPath(pkg, node.path);
+      html += '<li><div class="src-owner-row"><span class="owner-name">' + esc(pkg) + '</span><span class="owner-path">' + esc(actualPath) + '</span></div></li>';
+    }
+    html += '</ul>';
+    el.innerHTML = html;
+    return;
+  }
+  const currentPkg = owners.includes(state.srcPreviewPackage) ? state.srcPreviewPackage : owners[0];
+  state.srcPreviewPackage = currentPkg;
+  const actualPath = srcActualPath(currentPkg, node.path);
+  html += '<div class="tabs src-detail-tabs" role="tablist" aria-label="选中文件详情">';
+  for (const item of [['rules', '规则筛选'], ['preview', '文件预览']]) {
+    const active = state.srcDetailTab === item[0];
+    html += '<button type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-src-detail-tab="' + item[0] + '"' + (active ? ' class="active"' : '') + '>' + item[1] + '</button>';
+  }
+  html += '</div>';
+  if (state.srcDetailTab === 'preview') {
+    ensureSrcPreview(actualPath);
+    html += '<div class="src-owner-picker-wrap">';
+    html += '<button type="button" class="src-owner-trigger" data-owner-picker-toggle aria-expanded="' + (state.srcOwnerPickerOpen ? 'true' : 'false') + '">所在包（' + owners.length + '） ▾</button>';
+    html += '<div class="src-owner-picker"' + (state.srcOwnerPickerOpen ? '' : ' hidden') + '>';
+    for (const pkg of owners) {
+      const path = srcActualPath(pkg, node.path);
+      html += '<button type="button" class="src-owner-option' + (pkg === currentPkg ? ' current' : '') + '" data-preview-owner="' + esc(pkg) + '">';
+      html += '<span class="owner-name">' + esc(pkg) + '</span><span class="owner-path">' + esc(path) + '</span></button>';
+    }
+    html += '</div></div>';
+    const disabled = owners.length <= 1 ? ' disabled' : '';
+    html += '<div class="src-preview-panel">';
+    html += '<div class="src-preview-nav">';
+    html += '<button type="button" class="src-preview-nav-btn" data-preview-step="-1" aria-label="上一个包"' + disabled + '>◀</button>';
+    html += '<span class="src-preview-pkg" title="' + esc(actualPath) + '">' + esc(currentPkg) + '</span>';
+    html += '<button type="button" class="src-preview-nav-btn" data-preview-step="1" aria-label="下一个包"' + disabled + '>▶</button>';
+    html += '</div>' + renderSrcPreview(state.srcPreviewCache.get(actualPath)) + '</div>';
+  } else {
+    html += renderSrcRuleConstraints(node, currentPkg, actualPath);
+    html += renderRuleList(actualPath);
+  }
+  el.innerHTML = html;
+}
+function selectSrcPath(path) {
+  if (state.srcSelected !== path) {
+    state.srcPreviewPackage = null;
+    state.rulePreviewId = null;
+  }
+  state.srcOwnerPickerOpen = false;
+  state.srcSelected = path;
+  const parts = path.split('/').filter(Boolean);
+  for (let i = 1; i <= parts.length; i += 1) state.srcOpen.add(parts.slice(0, i).join('/'));
+  renderSrcTree();
+  renderSrcDetail();
+}
+function readStoredView() {
+  try {
+    const value = localStorage.getItem(VIEW_STORAGE_KEY);
+    return value === 'layout' || value === 'src' ? value : null;
+  } catch {
+    return null;
+  }
+}
+function persistView() {
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, state.view);
+  } catch {
+    // 隐私模式或禁用 storage 时保持内存状态即可。
+  }
+}
+function setView(view) {
+  state.view = view === 'src' ? 'src' : 'layout';
+  persistView();
+  srcEls.layoutView.hidden = state.view !== 'layout';
+  srcEls.srcView.hidden = state.view !== 'src';
+  for (const button of srcEls.viewSwitch.querySelectorAll('button[data-view]')) {
+    button.classList.toggle('active', button.dataset.view === state.view);
+  }
+  if (state.view === 'src') {
+    renderSrcTree();
+    renderSrcDetail();
+  }
+}
+function visibleViolations() {
+  const q = state.query.trim().toLowerCase();
+  if (q === '') return DATA.violations;
+  return DATA.violations.filter((v) =>
+    String(v.path).toLowerCase().includes(q) || String(v.message).toLowerCase().includes(q)
+  );
+}
+function renderViolations() {
+  const el = document.getElementById('violations');
+  const visible = visibleViolations();
+  const countText = visible.length === DATA.violations.length
+    ? '（' + DATA.violations.length + '）'
+    : '（' + visible.length + ' / ' + DATA.violations.length + '）';
+  document.getElementById('violation-count').textContent = countText;
+  if (visible.length === 0) {
+    el.innerHTML = '<p><span class="badge ok">通过</span> ' + (DATA.violations.length === 0 ? '当前没有 R-REPO-LAYOUT 违规。' : '当前筛选没有匹配的违规项。') + '</p>';
+    return;
+  }
+  let html = '<ul>';
+  for (const v of visible) {
+    html += '<li class="item" data-path="' + esc(v.path) + '">';
+    html += '<span class="badge ' + (v.kind === 'uncovered' ? 'bad' : 'warn') + '">' + (v.kind === 'uncovered' ? '未覆盖' : '违规') + '</span> ';
+    html += '<span class="path">' + esc(v.path) + '</span>';
+    html += '<div class="msg"><div class="rule-line">规则：' + ruleTags(v.rules) + '</div>' + esc(v.message) + '</div></li>';
+  }
+  html += '</ul>';
+  el.innerHTML = html;
+}
+function renderStats() {
+  const c = DATA.coverage || {};
+  const stats = [
+    { label: '可入库文件', value: DATA.files.length },
+    { label: '实际目录', value: DATA.dirsCount },
+    { label: '引擎扫描条目', value: c.filesChecked === null ? '—' : c.filesChecked },
+    { label: '布局覆盖', value: c.filesChecked === null ? '—' : (c.coveredCount + ' / ' + c.filesChecked + (c.percent === null ? '' : ' · ' + c.percent + '%')), cls: 'ok' },
+    { label: '违规 / 未覆盖', value: DATA.violations.length + ' / ' + c.uncoveredCount, cls: (DATA.violations.length > 0 || c.uncoveredCount > 0) ? 'bad' : 'ok' },
+  ];
+  document.getElementById('stats').innerHTML = stats.map(s =>
+    '<div class="card ' + (s.cls || '') + '"><div class="num">' + esc(s.value) + '</div><div class="label">' + esc(s.label) + '</div></div>'
+  ).join('');
+  const banners = [];
+  if (DATA.engineError) banners.push('repo-lint：' + DATA.engineError);
+  if (DATA.wrapperError) banners.push('R-REPO-LAYOUT：' + DATA.wrapperError);
+  if (DATA.layoutError) banners.push('布局树：' + DATA.layoutError);
+  document.getElementById('banner').innerHTML = banners.length
+    ? '<div class="banner">' + esc(banners.join('\n')) + '</div>'
+    : '';
+}
+function renderCode() {
+  const code = document.getElementById('code');
+  if (state.tab === 'config') {
+    const lines = DATA.configText.split(String.fromCharCode(10));
+    code.innerHTML = lines.map((line, index) => {
+      const number = index + 1;
+      const active = state.activeLines.has(number) ? ' active' : '';
+      return '<div class="code-line' + active + '" data-line="' + number + '"><span class="ln">' + number + '</span><span class="src">' + esc(line) + '</span></div>';
+    }).join('');
+  } else {
+    code.textContent = DATA.layout === null ? (DATA.layoutError || '无布局树') : JSON.stringify(DATA.layout, null, 2);
+  }
+  for (const button of document.querySelectorAll('#tabs button')) {
+    button.classList.toggle('active', button.dataset.tab === state.tab);
+  }
+}
+function focusConfigLines(lines, targetLine) {
+  const valid = (lines || []).filter((line) => Number.isInteger(line) && line > 0);
+  state.activeLines = new Set(valid);
+  state.tab = 'config';
+  renderCode();
+  const code = document.getElementById('code');
+  const target = Number.isInteger(targetLine) ? targetLine : valid[0];
+  if (target === undefined) return;
+  const line = code.querySelector('.code-line[data-line="' + target + '"]');
+  if (line === null) return;
+  requestAnimationFrame(() => {
+    code.scrollTop = Math.max(0, line.offsetTop - code.clientHeight / 2 + line.offsetHeight / 2);
+  });
+}
+function selectPath(path) {
+  if (state.selected !== path) state.rulePreviewId = null;
+  state.selected = path;
+  const parts = path.split('/').filter(Boolean);
+  for (let i = 1; i < parts.length; i += 1) state.open.add(parts.slice(0, i).join('/'));
+  state.open.add(path);
+  renderTree();
+  renderDetail();
+  renderAllowance();
+  const node = nodeMap.get(path);
+  if (node && node.layoutConstraints) {
+    const constraints = node.layoutConstraints;
+    const lines = constraints.map((item) => item.line).filter((line) => Number.isInteger(line));
+    const preferred = constraints.find((item) => item.required && Number.isInteger(item.line)) || constraints.find((item) => Number.isInteger(item.line));
+    focusConfigLines(lines, preferred ? preferred.line : undefined);
+  } else {
+    state.activeLines = new Set();
+    renderCode();
+  }
+}
+function refresh() {
+  renderStats();
+  renderViolations();
+  renderRuleMenus();
+  updateRuleFilterBars();
+  renderTree();
+  renderDetail();
+  renderAllowance();
+  renderCode();
+  renderSrcFilters();
+  renderSrcTree();
+  renderSrcDetail();
+}
+document.getElementById('search').addEventListener('input', (event) => {
+  state.query = event.target.value;
+  renderTree();
+  renderViolations();
+});
+document.getElementById('only').addEventListener('change', (event) => {
+  state.only = event.target.checked;
+  persistFlag(ONLY_STORAGE_KEY, state.only);
+  renderTree();
+  renderViolations();
+});
+document.getElementById('tree').addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-toggle]');
+  if (toggle) {
+    event.stopPropagation();
+    const path = toggle.dataset.toggle;
+    if (state.open.has(path)) state.open.delete(path);
+    else state.open.add(path);
+    renderTree();
+    return;
+  }
+  const row = event.target.closest('.row');
+  if (row) selectPath(row.dataset.path);
+});
+document.getElementById('violations').addEventListener('click', (event) => {
+  const item = event.target.closest('.item');
+  if (item) selectPath(item.dataset.path);
+});
+document.getElementById('detail').addEventListener('click', (event) => {
+  const item = event.target.closest('#detail [data-line]');
+  if (!item) return;
+  const line = Number(item.dataset.line);
+  if (!Number.isInteger(line)) return;
+  focusConfigLines([line], line);
+});
+document.getElementById('allowances').addEventListener('click', (event) => {
+  const item = event.target.closest('[data-line]');
+  if (!item) return;
+  const line = Number(item.dataset.line);
+  if (!Number.isInteger(line)) return;
+  focusConfigLines([line], line);
+});
+document.getElementById('tabs').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-tab]');
+  if (!button) return;
+  state.tab = button.dataset.tab;
+  if (state.tab === 'config' && state.activeLines.size > 0) {
+    const lines = [...state.activeLines].sort((a, b) => a - b);
+    focusConfigLines(lines, lines[0]);
+  } else {
+    renderCode();
+  }
+});
+srcEls.viewSwitch.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-view]');
+  if (button) setView(button.dataset.view);
+});
+srcEls.search.addEventListener('input', () => {
+  state.srcQuery = srcEls.search.value;
+  renderSrcTree();
+  renderSrcDetail();
+});
+srcEls.packages.addEventListener('change', (event) => {
+  const input = event.target.closest('input[type="checkbox"][data-package]');
+  if (!input) return;
+  const pkg = input.dataset.package;
+  if (input.dataset.kind === 'highlight') {
+    if (input.checked) state.srcHighlighted.add(pkg);
+    else state.srcHighlighted.delete(pkg);
+    persistPackageSet(SRC_HIGHLIGHT_STORAGE_KEY, state.srcHighlighted);
+  } else {
+    if (input.checked) state.srcChecked.add(pkg);
+    else state.srcChecked.delete(pkg);
+    persistPackageSet(SRC_PACKAGE_STORAGE_KEY, state.srcChecked);
+  }
+  updateSrcPackageButton();
+  renderSrcTree();
+  renderSrcDetail();
+});
+function setPackagePanel(open) {
+  srcEls.packages.hidden = !open;
+  srcEls.packagesToggle.setAttribute('aria-expanded', String(open));
+}
+srcEls.packagesToggle.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setPackagePanel(srcEls.packages.hidden);
+});
+function setRulePanel(item, open) {
+  item.panel.hidden = !open;
+  item.toggle.setAttribute('aria-expanded', String(open));
+}
+for (const item of ruleMenuEls) {
+  item.toggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setRulePanel(item, item.panel.hidden);
+  });
+  item.panel.addEventListener('input', (event) => {
+    const search = event.target.closest('input.rule-menu-search');
+    if (!search) return;
+    state.ruleMenuQuery = search.value;
+    persistString(RULE_MENU_QUERY_STORAGE_KEY, state.ruleMenuQuery);
+    applyRuleMenuFilter();
+  });
+  item.panel.addEventListener('change', (event) => {
+    const input = event.target.closest('input[type="checkbox"][data-rule]');
+    if (!input) return;
+    const id = input.dataset.rule;
+    if (input.checked) state.hiddenRules.delete(id);
+    else state.hiddenRules.add(id);
+    persistPackageSet(RULE_HIDDEN_STORAGE_KEY, state.hiddenRules);
+    for (const menuItem of ruleMenuEls) {
+      for (const box of menuItem.panel.querySelectorAll('input[type="checkbox"][data-rule]')) {
+        box.checked = !state.hiddenRules.has(box.dataset.rule);
+      }
+    }
+    if (!input.checked && state.ruleFilterId === id) state.ruleFilterId = null;
+    updateRuleMenuButtons();
+    renderTree();
+    renderDetail();
+    renderSrcTree();
+    renderSrcDetail();
+    updateRuleFilterBars();
+  });
+}
+document.addEventListener('click', (event) => {
+  if (!srcEls.packages.hidden && !srcEls.packageMenu.contains(event.target)) setPackagePanel(false);
+  for (const item of ruleMenuEls) {
+    if (!item.panel.hidden && !item.menu.contains(event.target)) setRulePanel(item, false);
+  }
+  if (state.srcOwnerPickerOpen && !event.target.closest('.src-owner-picker-wrap')) {
+    state.srcOwnerPickerOpen = false;
+    renderSrcDetail();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!srcEls.packages.hidden) {
+    setPackagePanel(false);
+    srcEls.packagesToggle.focus();
+    return;
+  }
+  for (const item of ruleMenuEls) {
+    if (!item.panel.hidden) {
+      setRulePanel(item, false);
+      item.toggle.focus();
+      return;
+    }
+  }
+  if (state.srcOwnerPickerOpen) {
+    state.srcOwnerPickerOpen = false;
+    renderSrcDetail();
+  }
+});
+srcEls.refresh.addEventListener('click', rescan);
+document.addEventListener('click', (event) => {
+  const copyButton = event.target.closest('[data-copy-rule]');
+  if (copyButton) {
+    event.stopPropagation();
+    copyTextToClipboard(copyButton.dataset.copyRule || '').then(
+      () => showCopyState(copyButton, true),
+      () => showCopyState(copyButton, false),
+    );
+    return;
+  }
+  const previewTab = event.target.closest('[data-rule-preview-tab]');
+  if (previewTab) {
+    event.stopPropagation();
+    state.rulePreviewTab = previewTab.dataset.rulePreviewTab === 'file' ? 'file' : 'doc';
+    renderDetail();
+    renderSrcDetail();
+    return;
+  }
+  const previewButton = event.target.closest('[data-rule-preview]');
+  if (previewButton) {
+    event.stopPropagation();
+    const id = previewButton.dataset.rulePreview;
+    state.rulePreviewId = state.rulePreviewId === id ? null : id;
+    if (state.rulePreviewId !== null) ensureRulePreview(state.rulePreviewId);
+    renderDetail();
+    renderSrcDetail();
+    if (state.rulePreviewId !== null) {
+      const root = state.view === 'src' ? srcEls.detail : document.getElementById('detail');
+      const panel = root.querySelector('.rule-preview');
+      if (panel && typeof panel.scrollIntoView === 'function') requestAnimationFrame(() => panel.scrollIntoView({ block: 'nearest' }));
+    }
+    return;
+  }
+  const chip = event.target.closest('[data-rule-filter]');
+  if (chip) {
+    event.stopPropagation();
+    const id = chip.dataset.ruleFilter;
+    state.ruleFilterId = state.ruleFilterId === id ? null : id;
+    renderTree();
+    renderDetail();
+    renderSrcTree();
+    renderSrcDetail();
+    updateRuleFilterBars();
+    return;
+  }
+  const clear = event.target.closest('[data-clear-rule-filter]');
+  if (clear) {
+    event.stopPropagation();
+    state.ruleFilterId = null;
+    renderTree();
+    renderDetail();
+    renderSrcTree();
+    renderSrcDetail();
+    updateRuleFilterBars();
+  }
+});
+srcEls.detail.addEventListener('click', (event) => {
+  const detailTab = event.target.closest('[data-src-detail-tab]');
+  if (detailTab) {
+    event.stopPropagation();
+    state.srcDetailTab = detailTab.dataset.srcDetailTab === 'preview' ? 'preview' : 'rules';
+    persistString(SRC_DETAIL_TAB_STORAGE_KEY, state.srcDetailTab);
+    state.srcOwnerPickerOpen = false;
+    renderSrcDetail();
+    return;
+  }
+  const toggle = event.target.closest('[data-owner-picker-toggle]');
+  if (toggle) {
+    event.stopPropagation();
+    state.srcOwnerPickerOpen = !state.srcOwnerPickerOpen;
+    renderSrcDetail();
+    return;
+  }
+  const owner = event.target.closest('[data-preview-owner]');
+  if (owner) {
+    event.stopPropagation();
+    state.srcPreviewPackage = owner.dataset.previewOwner;
+    state.srcOwnerPickerOpen = false;
+    renderSrcDetail();
+    return;
+  }
+  const step = event.target.closest('[data-preview-step]');
+  if (step) {
+    event.stopPropagation();
+    const node = state.srcSelected ? srcNodeMap.get(state.srcSelected) : null;
+    const owners = node && node.owners ? node.owners : [];
+    if (owners.length <= 1) return;
+    const current = owners.includes(state.srcPreviewPackage) ? state.srcPreviewPackage : owners[0];
+    const index = owners.indexOf(current);
+    state.srcPreviewPackage = owners[(index + Number(step.dataset.previewStep) + owners.length) % owners.length];
+    state.srcOwnerPickerOpen = false;
+    renderSrcDetail();
+  }
+});
+srcEls.tree.addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-toggle]');
+  if (toggle) {
+    event.stopPropagation();
+    const path = toggle.dataset.toggle;
+    if (state.srcOpen.has(path)) state.srcOpen.delete(path);
+    else state.srcOpen.add(path);
+    renderSrcTree();
+    return;
+  }
+  const row = event.target.closest('.row');
+  if (row) selectSrcPath(row.dataset.path);
+});
+function applyData(data) {
+  DATA = data;
+  violationMap.clear();
+  for (const v of DATA.violations) {
+    if (!violationMap.has(v.path)) violationMap.set(v.path, []);
+    violationMap.get(v.path).push(v);
+  }
+  nodeMap.clear();
+  state.selected = null;
+  state.open = new Set();
+  state.activeLines = new Set();
+  state.tab = 'config';
+  state.srcSelected = null;
+  state.srcOpen = new Set([SRC_ROOT_PATH]);
+  state.srcPreviewPackage = null;
+  state.srcOwnerPickerOpen = false;
+  state.srcPreviewCache = new Map();
+  state.ruleFilterId = null;
+  state.rulePreviewId = null;
+  state.rulePreviewTab = 'doc';
+  state.rulePreviewCache = new Map();
+  for (const child of (DATA.tree.children || [])) {
+    if (child.type === 'dir') state.open.add(child.path);
+  }
+  decorate(DATA.tree);
+  srcNodeMap.clear();
+  if (DATA.srcTree) indexSrcTree(DATA.srcTree);
+  refresh();
+  const date = DATA.generatedAt ? new Date(DATA.generatedAt) : null;
+  const stamp = date && !Number.isNaN(date.getTime()) ? date.toLocaleString('zh-CN', { hour12: false }) : '';
+  const duration = Number.isFinite(DATA.scanDurationMs) ? ' · ' + DATA.scanDurationMs + 'ms' : '';
+  const metaText = stamp ? '扫描于 ' + stamp + duration : '';
+  for (const meta of [document.getElementById('scan-meta'), srcEls.meta]) {
+    if (meta) meta.textContent = metaText;
+  }
+}
+function showLoadError(error) {
+  document.getElementById('banner').innerHTML = '<div class="banner">预览数据加载失败：' + esc(error && error.message ? error.message : String(error)) + '</div>';
+}
+async function readJson(response) {
+  const payload = await response.json().catch(() => null);
+  if (payload === null) throw new Error('服务返回了无法解析的内容（HTTP ' + response.status + '）');
+  if (!response.ok || !payload.ok) throw new Error(payload.error || ('请求失败（HTTP ' + response.status + '）'));
+  return payload.data;
+}
+function setBusy(busy) {
+  for (const button of [document.getElementById('refresh'), srcEls.refresh]) {
+    if (!button) continue;
+    button.disabled = busy;
+    button.textContent = busy ? '扫描中…' : '重新扫描';
+  }
+}
+async function load(force) {
+  setBusy(true);
+  try {
+    const response = await fetch(force ? '/api/data?refresh=1' : '/api/data', { cache: 'no-store' });
+    applyData(await readJson(response));
+  } catch (error) {
+    showLoadError(error);
+  } finally {
+    setBusy(false);
+  }
+}
+async function rescan() {
+  setBusy(true);
+  try {
+    const response = await fetch('/api/refresh', { method: 'POST' });
+    applyData(await readJson(response));
+  } catch (error) {
+    showLoadError(error);
+  } finally {
+    setBusy(false);
+  }
+}
+document.getElementById('refresh').addEventListener('click', rescan);
+state.view = readStoredView() || 'layout';
+state.srcDetailTab = readStoredString(SRC_DETAIL_TAB_STORAGE_KEY) === 'preview' ? 'preview' : 'rules';
+const storedOnly = readStoredFlag(ONLY_STORAGE_KEY);
+if (storedOnly !== null) {
+  state.only = storedOnly;
+  document.getElementById('only').checked = storedOnly;
+}
+setView(state.view);
+load(true);
+</script>
+</body>
+</html>

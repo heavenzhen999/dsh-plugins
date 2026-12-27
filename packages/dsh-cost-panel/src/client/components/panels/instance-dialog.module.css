@@ -1,0 +1,151 @@
+/* 实例详情弹层 `.sheet` 段：宽 360、一列到底、每实例一段、脚两钮各半。色值一律引 `--dcp-*`；本包无全局 reset，`.name` 与 `.limit` 须显式清 `margin-block`，`.sheet` 显式写 `line-height`。*/
+
+.sheet {
+  box-sizing: border-box;
+  width: 360px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--dcp-surface);
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--dcp-text) 8%, transparent),
+    var(--dcp-shadow);
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  /* 本包无全局 reset、不依赖宿主 body 行高：取设计系统 body 基准。 */
+  line-height: 1.6;
+  color: var(--dcp-text);
+}
+
+/* 宿主 `Modal` 的 `.dialog` 自带 `gap:20px` / `padding`，稿件是头 / 列表 / 脚三段贴合，故用属性复合选择器提高特异性覆盖，不依赖两份样式表的加载顺序。 */
+.sheet[role='dialog'] {
+  gap: 0;
+  padding: 0;
+  width: 360px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dcp-sp-12);
+  padding: 14px var(--dcp-sp-16) 12px;
+  border-bottom: 1px solid var(--dcp-line);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--dsw-font-xs-13-font-size);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* 时间位 `.when`：只作段内时间位的基础样式，与 `.itemWhen` 组合使用（`packages/dsh-cost-panel/src/client/components/panels/instance-dialog.tsx` 同时挂两个类），两处不各写一份。 */
+.when {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  font-family: var(--dcp-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 段内时间位：跟在额度类型胶囊之后不粘连，不参与压缩（`flex: none`）。 */
+.itemWhen {
+  flex: none;
+  margin-left: 2px;
+}
+
+.list {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.item {
+  display: block;
+  padding: var(--dcp-sp-12) var(--dcp-sp-16);
+  border-bottom: 1px solid var(--dcp-line-soft);
+}
+
+/* 复合选择器而非单类 `:last-of-type`：`div` 同级里还有 `.sheet-foot`，`.item:last-child` 才命中（末段无边线）。 */
+.item:last-child {
+  border-bottom: 0;
+}
+
+.itemTop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+
+.name {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dcp-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 损坏段：实例名整体转淡。 */
+.nameMuted {
+  color: var(--dcp-muted);
+}
+
+/* 额度类型徽章的落位：胶囊皮肤归宿主 `Tag`，本类只留布局；`flex: none` 防被读数行压缩，`margin-left: auto` 贴右端。 */
+.kindSlot {
+  flex: none;
+  margin-left: auto;
+}
+
+/* 读数行：`flex-wrap` + `gap:9px`；这里**不写** `overflow` / `white-space`——详情段允许换行，与 48 定高的额度条相反。 */
+.itemRead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 9px;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  font-family: var(--dcp-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.limit {
+  margin: var(--dcp-sp-4) 0 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  font-family: var(--dcp-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  line-height: 1.6;
+}
+
+/* 空态说明（无实例时列表区只出这一句，不留空白弹层）。 */
+.empty {
+  padding: var(--dcp-sp-16);
+}
+
+/* 脚：两钮各占一半；皮肤（描边 / 底色 / 主钮反色）归宿主 `Button`。 */
+.foot {
+  display: flex;
+  gap: var(--dcp-sp-8);
+  padding: var(--dcp-sp-12) var(--dcp-sp-16);
+  border-top: 1px solid var(--dcp-line);
+  background: var(--dcp-bg);
+}
+
+.footButton {
+  flex: 1;
+}

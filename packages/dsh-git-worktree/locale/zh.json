@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git工作树",
+    "description": "DeepSeek Harness 的任务级 git worktree 隔离：在仓库 .dsh/worktree/ 目录下为每个任务创建独立 checkout，维护持久化清单，并由用户手动执行 bring-back、finish 与 remove。"
+  }
+}

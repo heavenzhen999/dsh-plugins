@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DSH Prompt Hub</title>
+  <rect width="64" height="64" rx="14" fill="#4176e6"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="12.75" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>
+  <rect x="9" y="14" width="38" height="29" rx="8" fill="#fff"/>
+  <path d="M18 41C16 44 14 47.5 12.5 49.2C16.5 48.4 21 45.8 24.5 43Z" fill="#fff"/>
+  <path d="M38 38H48.5V53.5L43.25 49.8L38 53.5Z" fill="#fff"/>
+  <circle cx="43.25" cy="44.5" r="1.8" fill="#4176e6"/>
+  <rect x="16" y="22" width="22" height="3.4" rx="1.7" fill="#4176e6"/>
+  <rect x="16" y="29" width="16" height="3.4" rx="1.7" fill="#4176e6" opacity=".78"/>
+  <rect x="16" y="36" width="11" height="3.4" rx="1.7" fill="#4176e6" opacity=".58"/>
+  <path d="M51.5 12.8C52.2 15.2 53.7 16.8 56.7 18C53.7 19.2 52.2 20.8 51.5 23.2C50.8 20.8 49.3 19.2 46.3 18C49.3 16.8 50.8 15.2 51.5 12.8Z" fill="#cfe0ff"/>
+</svg>

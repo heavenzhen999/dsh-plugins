@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261216-git-worktree-hero-slot",
+  "created_at": "2026-12-16T23:31:42+08:00",
+  "updated_at": "2026-12-17T01:07:33+08:00",
+  "language": "zh",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "只把既有 hero 武装面板与管理弹窗/提示的挂载点迁到宿主既有槽位与根级浮层，面板控件、弹窗字段、文案与屏级界面结构不变；按 ui-design-gate §三 属「布局与交互形态保持、仅更换宿主承载面」，不新增或改动屏级界面结构。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

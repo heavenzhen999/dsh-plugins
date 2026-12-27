@@ -1,0 +1,22 @@
+## Status Report
+- STATUS: READY_FOR_REVIEW
+- TASK: 2.1
+- TASK_BRIEF: 新建 `docs/standards/2-client-配置项形态.md`，按样板六行抬头与 `R-2-CL-CFG-1`–`R-2-CL-CFG-3` 三条条款落成 A 组落点与注册条款。
+- FILES_CHANGED:
+  - 新增 `docs/standards/2-client-配置项形态.md`（6 行抬头 + `### A 落点与注册` 组标题 + 3 条条款，复现：`grep -c '^> ' docs/standards/2-client-配置项形态.md` = 6；`grep -c '^## R-2-CL-CFG-[0-9]\+ · ' docs/standards/2-client-配置项形态.md` = 3）
+  - 新增 `logs/standards-2-1.log`（票面命令原始输出；实测 `git check-ignore -v logs/standards-2-1.log` → 命中 `.git/info/exclude:11:logs/`，不入库）
+  - 本回执 `task-back/impl-2.1.md`
+- REQUIREMENTS_CHECKED: 1.1 / 1.2 / 1.3 / 1.4 / 15.1
+- DESIGN_CHECKED: CFG-1 / CFG-2 / CFG-3
+- RED_PHASE_OUTPUT: n/a（文档类，无测试）
+- TESTS_RUN:
+  - `pnpm check:standards > logs/standards-2-1.log 2>&1; echo RC=$?; tail -n 20 logs/standards-2-1.log` → **RC=1**，失败项原文仅一条：`docs/standards/2-client-配置项形态.md: -: 主题文件未在 docs/standards/README.md §1 登记`（`check:standards失败（1 处）`）。即失败只剩「未在标准索引登记」一类，无前缀不一致、无序号不连续、无区间末位不符；登记由 3.1 收口。
+  - `pnpm check:repo > /tmp/check-repo-2-1.log 2>&1; echo RC=$?` → **RC=0**（`check:repo通过（扫描 18 段 / 10 包（插件包 9 + 源码直出共享库 1））`），docs 段对新文件零违规。
+  - 抬头逐行对照：`diff <(sed -n '1,8p' docs/standards/2-client-设置卡与面板形态.md | sed 's/R-2-CL-SURFACE-/R-2-CL-CFG-/g') <(sed -n '1,8p' docs/standards/2-client-配置项形态.md)` → 仅 3 行差异，全为按要求改写的内容行（标题、定位、判定方式口径），层级 / 前缀 / 强制力 / 门禁归属四行逐字一致。
+  - 前缀与序号：`grep -oE '^## R-2-CL-CFG-[0-9]+' docs/standards/2-client-配置项形态.md | sed 's/.*CFG-//'` → `1 2 3`；`grep -cE '^## R-2-CL-CFG-[0-9]+ · ' …` = 3，组标题为 `###`，不进入 `^## R-` 匹配。
+  - 禁用词扫描：`grep -nE '\.kiro|tasks\.md|design\.md|需求 ?[0-9]|_Requirements|按设计|按 spec' docs/standards/2-client-配置项形态.md` → RC=1、零命中。
+- CONCERNS:
+  - `R-2-CL-CFG-2` 的正文以「共享包聚合注册点」为判据落点，未逐字点名 `registerPluginsSettingsCard`；实测依据里以 grep 结果指认该函数与 `PLUGINS_SETTINGS_ITEM_SLOT` 的现存使用。若评审要求条款正文点名具体函数，可在 3.3 改写邻族时一并统一叫法。
+  - 三条的实测依据均为「已核现状 + 待断言落地后按负例复验」，未写任何未实测的通过结论；其中 CFG-1 / CFG-3 引用的现状命令 `grep -rn "plugins\.bundle\.config\|plugins\.row\.config" packages scripts --include=*.ts` 实测 RC=1（零命中），CFG-2 引用的 `grep -rn "heaven\.plugins\.settings\.item" packages --include=*.ts | wc -l` 实测 41 行。
+  - 未提交（本票工作不含 commit；`git status --porcelain` 仅显示新增标准文件与本回执，`logs/*.log` 被忽略）。
+- EVIDENCE: docs/standards/2-client-配置项形态.md

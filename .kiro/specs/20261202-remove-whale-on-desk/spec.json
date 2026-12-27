@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261202-remove-whale-on-desk",
+  "created_at": "2026-12-02T16:35:24+08:00",
+  "updated_at": "2026-12-02T23:38:34+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只移除一个插件及其界面（桌面浮层与设置卡），不新增屏、不改存活屏的区块划分与组件构成；无 UI 契约可写。存活页面的聚合 tab 迁移由 20261125-spec-plugin-config-unified 承接。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

@@ -1,0 +1,36 @@
+{
+  "feature_name": "20261216-plugin-publish-metadata",
+  "created_at": "2026-12-16T22:33:43+08:00",
+  "updated_at": "2026-12-17T19:01:20+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只修改 8 个插件包的 package.json 元数据、LICENSE、图标与 screenshots.json 资产、locale 文案和 docs/todo 登记，不改任何屏级界面结构；按 ui-design-gate §三属元数据与资产形态。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": {
+    "validateFull": ".kiro/specs/20261216-plugin-publish-metadata/task-back/validate-full.md",
+    "validateLog": "/tmp/validate-full.log",
+    "completeAssertion": ".kiro/specs/20261216-plugin-publish-metadata/task-back/complete-assertion.md",
+    "recheck": ".kiro/specs/20261216-plugin-publish-metadata/task-back/evidence-recheck.md"
+  }
+}

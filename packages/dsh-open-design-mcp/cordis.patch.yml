@@ -1,0 +1,13 @@
+# bundle patch for dsh-open-design-mcp: inserts its plugin row into the web profile
+# roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-open-design-mcp build
+#   dsh plugin --profile web add ./packages/dsh-open-design-mcp
+# insert.config declares the defaults only; the authoritative schema and defaults
+# live in src/host/behaviors/config.ts and the two must stay in lockstep.
+# 注意：本插件不写 profile 的 `cordis.patch.yml`；MCP 条目由本插件在 `apply()` 内按配置注册。
+# `- insert:` 下条目的 id 即 client 半区 i18n 的 `NS`（逐字比对），改名须同批改。
+- insert:
+    - id: heavenzhen999-dsh-open-design-mcp
+      name: '@heavenzhen999/dsh-open-design-mcp'
+      config:
+        enabled: false

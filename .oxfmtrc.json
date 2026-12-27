@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "semi": false,
+  "printWidth": 120,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "ignorePatterns": [
+    ".kiro/**",
+    "docs/**",
+    "README*.md",
+    "AGENTS.md",
+    ".repo-lint.yaml",
+    "scripts/preview/**/*.html",
+    "scripts/preview/**/*.json"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261207-figma-two-level",
+  "created_at": "2026-12-07T23:58:42+08:00",
+  "updated_at": "2026-12-08T11:52:00+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": true,
+      "reason": "本 spec 把 dsh-figma-mcp 的配置页从包详情页配置节改为组件详情页：新增二级组件详情页这一屏级结构，并改变既有屏的区块划分（参数段退场，只留验证段、状态段与说明块），属屏级界面结构变更。",
+      "generated": true,
+      "approved": true,
+      "source": "~/Workspaces/open-design-workspace/dsh-plugins/01-figma-mcp.html:183（SC-01 包详情页一级）与 :312（SC-20 组件详情页二级）；结构依据 DECISION-two-level.md §2–§5",
+      "standard": "docs/standards/2-client-配置页形态.md；docs/standards/2-client-设计稿.md"
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

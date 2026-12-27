@@ -1,0 +1,18 @@
+/* dsh-open-in-editor · 上下文菜单编辑器默认图标位的对勾叠放样式 */
+
+.defaultIcon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+.defaultMark {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: inline-flex;
+  pointer-events: none;
+}

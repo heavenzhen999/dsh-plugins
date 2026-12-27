@@ -1,0 +1,34 @@
+{
+  "feature_name": "20261110-qoder-builtin",
+  "created_at": "2026-11-10T11:32:25Z",
+  "updated_at": "2026-11-10T13:05:00Z",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "validation": {
+    "full_suite_evidence": "task-back/verify-full.md",
+    "validation_report": "task-back/validate-full.md",
+    "assertion_report": "task-back/assert-feature.md",
+    "requirements_covered": "21/21",
+    "verdict": "MANUAL_VERIFY_REQUIRED",
+    "pending_manual_checks": [
+      "M1 会话头 Qoder 行图标位对齐",
+      "M2 键盘焦点序与焦点环",
+      "M3 两菜单实机并存且均无 VSCode 行"
+    ]
+  }
+}

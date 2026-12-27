@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Open in editor",
+    "description": "Open the session workspace in editors detected on this machine: an open menu in the session header, a workspace row menu contribution, and inline icons for the 35-editor catalog."
+  }
+}

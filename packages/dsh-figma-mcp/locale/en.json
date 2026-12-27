@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Figma MCP",
+    "description": "Read and write the Figma canvas through the Figwright bridge on this machine: five figma_* tools, a connection test, and a status card, with no Personal Access Token required."
+  }
+}

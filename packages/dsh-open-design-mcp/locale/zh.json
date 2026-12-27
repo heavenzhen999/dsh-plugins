@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Open Design MCP",
+    "description": "把本机 Open Design 的 MCP 服务器接入 DeepSeek Harness 会话：解析并即时注册粘贴的配置，自动探测端点，并在设置卡中测试连接。"
+  }
+}

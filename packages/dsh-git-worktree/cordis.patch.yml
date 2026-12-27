@@ -1,0 +1,7 @@
+# bundle patch for dsh-git-worktree: inserts its plugin row into the web
+# profile roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-git-worktree build
+#   dsh plugin --profile web add ./packages/dsh-git-worktree
+- insert:
+    - id: heavenzhen999-dsh-git-worktree
+      name: '@heavenzhen999/dsh-git-worktree'

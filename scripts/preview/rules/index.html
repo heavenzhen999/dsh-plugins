@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>规则清单 · dsh-plugins</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --border: #dbe1ea;
+    --text: #1c2733;
+    --muted: #64748b;
+    --accent: #1f5eff;
+    --bad: #c02c2c;
+    --bad-bg: #fdecec;
+    --warn: #a15c00;
+    --warn-bg: #fff4df;
+    --ok: #1c7a42;
+    --ok-bg: #e9f7ef;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h1, h2, h3, p { margin: 0; }
+  button, select, input[type="search"] {
+    font: inherit;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  code {
+    font-family: var(--mono);
+    font-size: .92em;
+    background: #eef2f7;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    overflow-wrap: anywhere;
+  }
+  .top {
+    flex: none;
+    width: 100%;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .top-inner {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 18px 24px 12px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .01em; }
+  .brand .sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .actions { display: flex; align-items: center; gap: 10px; }
+  main {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 14px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .stats {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .card .num { font-size: 22px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .card .label { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .card.ok .num { color: var(--ok); }
+  .card.warn .num { color: var(--warn); }
+  .card.bad .num { color: var(--bad); }
+  .filterbar {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .filter-row input[type="search"] { flex: 1; min-width: 220px; max-width: 420px; }
+  .filter-row select { min-width: 145px; }
+  .filter-row select:first-of-type { min-width: 210px; }
+  .filter-row input[type="search"]:focus,
+  .filter-row select:focus { outline: 2px solid #bfd3f5; border-color: var(--accent); }
+  .clear-filter { white-space: nowrap; }
+  .scan-meta { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .scan-actions { display: flex; flex-direction: column; gap: 6px; }
+  .scan-actions button { white-space: nowrap; min-width: 104px; }
+  .status { min-height: 18px; padding: 0 2px; color: var(--muted); font-size: 12px; }
+  .status.error { color: var(--bad); }
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .list-panel, .detail-panel { min-height: 0; display: flex; flex-direction: column; }
+  .panel-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: #fbfcfe;
+  }
+  .panel-title { font-weight: 650; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .list-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .list-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
+  .group { margin-top: 8px; }
+  .group:first-child { margin-top: 4px; }
+  .group-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid #e8edf3;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--text);
+    text-align: left;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .group-head:hover:not(:disabled) { background: #f8faff; border-bottom-color: #e8edf3; color: var(--text); }
+  .group-head .caret { flex: none; width: 10px; color: var(--muted); font-size: 11px; }
+  .group-head .prefix { color: var(--accent); font-family: var(--mono); font-size: 11px; font-weight: 650; }
+  .group-head .title { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-head .count { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .group-rules[hidden] { display: none; }
+  .rule-item {
+    width: 100%;
+    background: transparent;
+    padding: 6px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    border-left: 3px solid transparent;
+  }
+  .rule-item:hover { background: #f1f6ff; border-left-color: #9bb8ff; }
+  .rule-item.active { background: #e6efff; border-left-color: var(--accent); }
+  .rule-check { flex: none; width: 14px; height: 14px; margin: 2px 0 0; cursor: pointer; accent-color: var(--accent); }
+  .rule-main {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rule-main:hover:not(:disabled) { color: var(--text); }
+  .rule-item .line1 { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .rule-item .id { font-family: var(--mono); color: var(--accent); font-size: 11.5px; font-weight: 650; overflow-wrap: anywhere; }
+  .rule-item .title { color: var(--text); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .b-mech { background: #e8f0ff; color: #1f5eff; }
+  .b-manual { background: var(--warn-bg); color: var(--warn); }
+  .b-unknown { background: #eef2f7; color: var(--muted); }
+  .b-retired { background: #eef2f7; color: var(--muted); text-decoration: line-through; }
+  .detail-panel { overflow: hidden; }
+  .detail-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+  .detail-placeholder {
+    min-height: 240px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .detail-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-id { font-family: var(--mono); color: var(--accent); font-weight: 650; font-size: 12.5px; }
+  .detail-title { font-size: 15px; font-weight: 650; line-height: 1.45; }
+  .detail-meta { margin-top: 7px; color: var(--muted); font-size: 11.5px; font-family: var(--mono); overflow-wrap: anywhere; }
+  .detail-fields { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .field { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .label { color: var(--muted); font-size: 12px; padding-top: 2px; white-space: nowrap; }
+  .content { min-width: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .scope { white-space: normal; }
+  .scope .none { color: var(--muted); }
+  .scope-warn { margin-top: 5px; color: var(--bad); font-size: 12px; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  @media (max-width: 960px) {
+    body { height: auto; overflow: auto; display: block; }
+    main { display: block; padding: 12px 14px 24px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+    .filterbar { margin-bottom: 12px; }
+    .workspace { display: block; }
+    .list-panel { max-height: 55vh; margin-bottom: 12px; }
+    .detail-panel { overflow: visible; }
+    .detail-scroll { overflow: visible; }
+  }
+  @media (max-width: 640px) {
+    .top-inner { padding: 14px 14px 10px; }
+    .field { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <h1>规则清单 · dsh-plugins</h1>
+      <p class="sub">来自 docs/standards 的 Markdown AST · 内存缓存 · 页面刷新自动重新扫描</p>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="panel filterbar" aria-label="筛选">
+    <div class="filter-row">
+      <input id="search" type="search" placeholder="搜索编号 / 标题 / 条款 / 范围 / 判定方式" autocomplete="off">
+      <select id="group-filter" aria-label="按组筛选"></select>
+      <select id="type-filter" aria-label="按判定类型筛选"></select>
+      <select id="status-filter" aria-label="按状态筛选"></select>
+      <button class="clear-filter" id="clear-filter" type="button" disabled>清除筛选</button>
+      <span class="scan-meta" id="scan-meta"></span>
+      <div class="scan-actions">
+        <button class="refresh" id="refresh" type="button">重新扫描</button>
+        <button class="export" id="export" type="button" disabled title="先勾选要导出的规则">导出 Markdown</button>
+      </div>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+  <div class="stats" id="summary"></div>
+  <div class="workspace">
+    <aside class="panel list-panel" aria-label="规则清单">
+      <div class="panel-head">
+        <span class="panel-title">规则清单</span>
+        <span class="list-count" id="shown-count"></span>
+      </div>
+      <div class="list-body" id="list"></div>
+    </aside>
+    <section class="panel detail-panel" aria-live="polite">
+      <div class="panel-head"><span class="panel-title">规则详情</span></div>
+      <div class="detail-scroll"><div id="detail"></div></div>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const state = {
+    data: null,
+    query: '',
+    group: 'all',
+    type: 'all',
+    status: 'all',
+    selectedId: null,
+    checked: new Set(),
+    expanded: new Set(),
+  }
+  const els = {
+    summary: document.getElementById('summary'),
+    shownCount: document.getElementById('shown-count'),
+    list: document.getElementById('list'),
+    detail: document.getElementById('detail'),
+    status: document.getElementById('status'),
+    search: document.getElementById('search'),
+    groupFilter: document.getElementById('group-filter'),
+    typeFilter: document.getElementById('type-filter'),
+    statusFilter: document.getElementById('status-filter'),
+    clearFilter: document.getElementById('clear-filter'),
+    scanMeta: document.getElementById('scan-meta'),
+    refresh: document.getElementById('refresh'),
+    export: document.getElementById('export'),
+  }
+
+  function setStatus(text, isError = false) {
+    els.status.textContent = text
+    els.status.classList.toggle('error', isError)
+  }
+
+  function setBusy(busy) {
+    els.refresh.disabled = busy
+    els.refresh.textContent = busy ? '扫描中…' : '重新扫描'
+  }
+
+  function updateExportButton() {
+    const count = state.checked.size
+    els.export.disabled = count === 0
+    els.export.title = count === 0 ? '先勾选要导出的规则' : `导出已选的 ${count} 条规则`
+  }
+
+  function pruneChecked() {
+    if (state.data === null) {
+      state.checked.clear()
+      return
+    }
+    const ids = new Set(state.data.groups.flatMap((group) => group.rules.map((rule) => rule.id)))
+    for (const id of state.checked) {
+      if (!ids.has(id)) state.checked.delete(id)
+    }
+  }
+
+  function formatTime(iso) {
+    if (!iso) return ''
+    const date = new Date(iso)
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('zh-CN', { hour12: false })
+  }
+
+  function renderRichText(el, text) {
+    el.replaceChildren()
+    const value = String(text ?? '')
+    for (const part of value.split(/(`[^`]*`)/g)) {
+      if (part === '') continue
+      if (part.length >= 2 && part.startsWith('`') && part.endsWith('`')) {
+        const code = document.createElement('code')
+        code.textContent = part.slice(1, -1)
+        el.append(code)
+      } else {
+        el.append(document.createTextNode(part))
+      }
+    }
+  }
+
+  function renderScope(el, scope) {
+    el.replaceChildren()
+    el.classList.add('scope')
+    if (scope === null) {
+      const none = document.createElement('span')
+      none.className = 'none'
+      none.textContent = '未声明'
+      el.append(none)
+      return
+    }
+    const tokens = Array.isArray(scope.tokens) ? scope.tokens : []
+    if (tokens.length === 0) {
+      el.append(document.createTextNode(scope.raw || '未声明'))
+    } else {
+      tokens.forEach((token, index) => {
+        if (index > 0) el.append(document.createTextNode('、'))
+        const code = document.createElement('code')
+        code.textContent = token
+        el.append(code)
+      })
+    }
+    if (scope.ok === false) {
+      const warn = document.createElement('div')
+      warn.className = 'scope-warn'
+      const issues = Array.isArray(scope.issues)
+        ? scope.issues.map((issue) => `${issue.token}：${issue.reason}`).join('；')
+        : ''
+      warn.textContent = issues || '范围字段解析异常'
+      el.append(warn)
+    }
+  }
+
+  function renderSummary() {
+    const data = state.data
+    els.summary.replaceChildren()
+    if (!data) {
+      els.scanMeta.textContent = ''
+      return
+    }
+    const groups = visibleGroups()
+    const rules = groups.flatMap((group) => group.rules)
+    const totals = {
+      groups: groups.length,
+      rules: rules.length,
+      mechanical: rules.filter((rule) => rule.type === '机械').length,
+      manual: rules.filter((rule) => rule.type === '人工').length,
+      retired: rules.filter((rule) => rule.retired).length,
+    }
+    const cards = [
+      { num: totals.groups, label: '规则组' },
+      { num: totals.rules, label: '规则总数' },
+      { num: totals.mechanical, label: '机械判定', cls: 'ok' },
+      { num: totals.manual, label: '人工判定', cls: 'warn' },
+      { num: totals.retired, label: '已作废', cls: totals.retired > 0 ? 'bad' : '' },
+    ]
+    for (const item of cards) {
+      const card = document.createElement('div')
+      card.className = `card${item.cls ? ` ${item.cls}` : ''}`
+      const num = document.createElement('div')
+      num.className = 'num'
+      num.textContent = String(item.num)
+      const label = document.createElement('div')
+      label.className = 'label'
+      label.textContent = item.label
+      card.append(num, label)
+      els.summary.append(card)
+    }
+    els.scanMeta.textContent = `扫描于 ${formatTime(data.generatedAt)} · ${data.scanDurationMs}ms`
+  }
+
+  function fillSelect(select, options, value) {
+    select.replaceChildren()
+    for (const option of options) {
+      const el = document.createElement('option')
+      el.value = option.value
+      el.textContent = option.label
+      select.append(el)
+    }
+    select.value = value
+  }
+
+  function renderFilters() {
+    const data = state.data
+    if (!data) return
+    const groups = [
+      { value: 'all', label: `全部组（${data.totals.rules} 条）` },
+      ...data.groups.map((group) => ({
+        value: group.file,
+        label: `${group.prefix} · ${group.title}（${group.count} 条）`,
+      })),
+    ]
+    fillSelect(els.groupFilter, groups, state.group)
+    fillSelect(
+      els.typeFilter,
+      [
+        { value: 'all', label: '全部判定类型' },
+        { value: '机械', label: `机械判定（${data.totals.mechanical}）` },
+        { value: '人工', label: `人工判定（${data.totals.manual}）` },
+        { value: '未判定', label: '未判定' },
+      ],
+      state.type,
+    )
+    fillSelect(
+      els.statusFilter,
+      [
+        { value: 'all', label: '全部状态' },
+        { value: 'active', label: '生效中' },
+        { value: 'retired', label: `已作废${data.totals.retired > 0 ? `（${data.totals.retired}）` : ''}` },
+      ],
+      state.status,
+    )
+    updateClearButton()
+  }
+
+  function updateClearButton() {
+    const active =
+      state.query.trim() !== '' ||
+      state.group !== 'all' ||
+      state.type !== 'all' ||
+      state.status !== 'all'
+    els.clearFilter.disabled = !active
+  }
+
+  function ruleMatches(rule, query) {
+    if (query === '') return true
+    const haystack = [
+      rule.id,
+      rule.title,
+      rule.clause,
+      rule.judgement,
+      rule.file,
+      rule.scope ? rule.scope.raw : '',
+      rule.scope ? rule.scope.tokens.join(' ') : '',
+    ]
+      .join('\n')
+      .toLowerCase()
+    return haystack.includes(query)
+  }
+
+  function rulePassesFilters(rule, query) {
+    if (state.type !== 'all' && rule.type !== state.type) return false
+    if (state.status === 'active' && rule.retired) return false
+    if (state.status === 'retired' && !rule.retired) return false
+    return ruleMatches(rule, query)
+  }
+
+  function visibleGroups() {
+    const data = state.data
+    if (!data) return []
+    const query = state.query.trim().toLowerCase()
+    return data.groups
+      .filter((group) => state.group === 'all' || state.group === group.file)
+      .map((group) => ({
+        ...group,
+        rules: group.rules.filter((rule) => rulePassesFilters(rule, query)),
+      }))
+      .filter((group) => group.rules.length > 0)
+  }
+
+  function makeBadge(rule) {
+    const type = document.createElement('span')
+    type.className = 'badge ' + (rule.type === '机械' ? 'b-mech' : rule.type === '人工' ? 'b-manual' : 'b-unknown')
+    type.textContent = rule.type === '未判定' ? '未判定' : `${rule.type}判定`
+    return type
+  }
+
+  function renderList() {
+    const data = state.data
+    els.list.replaceChildren()
+    if (!data) {
+      els.shownCount.textContent = ''
+      return
+    }
+    const groups = visibleGroups()
+    const shown = groups.reduce((sum, group) => sum + group.rules.length, 0)
+    els.shownCount.textContent = `${shown} / ${data.totals.rules} 条`
+    const visibleIds = groups.flatMap((group) => group.rules.map((rule) => rule.id))
+    if (!state.selectedId || !visibleIds.includes(state.selectedId)) {
+      state.selectedId = visibleIds[0] ?? null
+    }
+    if (groups.length === 0) {
+      const empty = document.createElement('div')
+      empty.className = 'empty'
+      empty.textContent = '没有匹配的规则'
+      els.list.append(empty)
+      return
+    }
+    for (const group of groups) {
+      const section = document.createElement('div')
+      section.className = 'group'
+      const collapsed = !state.expanded.has(group.file)
+      const head = document.createElement('button')
+      head.type = 'button'
+      head.className = 'group-head'
+      head.setAttribute('aria-expanded', String(!collapsed))
+      const caret = document.createElement('span')
+      caret.className = 'caret'
+      caret.setAttribute('aria-hidden', 'true')
+      caret.textContent = collapsed ? '▸' : '▾'
+      const prefix = document.createElement('span')
+      prefix.className = 'prefix'
+      prefix.textContent = group.prefix
+      const title = document.createElement('span')
+      title.className = 'title'
+      title.textContent = group.title
+      const count = document.createElement('span')
+      count.className = 'count'
+      count.textContent = String(group.rules.length)
+      head.append(caret, prefix, title, count)
+      head.addEventListener('click', () => {
+        if (state.expanded.has(group.file)) state.expanded.delete(group.file)
+        else state.expanded.add(group.file)
+        renderList()
+      })
+      const rulesWrap = document.createElement('div')
+      rulesWrap.className = 'group-rules'
+      rulesWrap.hidden = collapsed
+      for (const rule of group.rules) {
+        const item = document.createElement('div')
+        item.className = 'rule-item' + (state.selectedId === rule.id ? ' active' : '')
+        item.dataset.ruleId = rule.id
+        const check = document.createElement('input')
+        check.type = 'checkbox'
+        check.className = 'rule-check'
+        check.checked = state.checked.has(rule.id)
+        check.setAttribute('aria-label', `选择 ${rule.id}`)
+        check.addEventListener('change', () => {
+          if (check.checked) state.checked.add(rule.id)
+          else state.checked.delete(rule.id)
+          updateExportButton()
+        })
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'rule-main'
+        const line1 = document.createElement('span')
+        line1.className = 'line1'
+        const id = document.createElement('span')
+        id.className = 'id'
+        id.textContent = rule.id
+        line1.append(id, makeBadge(rule))
+        if (rule.retired) {
+          const retired = document.createElement('span')
+          retired.className = 'badge b-retired'
+          retired.textContent = '已作废'
+          line1.append(retired)
+        }
+        const ruleTitle = document.createElement('span')
+        ruleTitle.className = 'title'
+        ruleTitle.textContent = rule.title
+        button.append(line1, ruleTitle)
+        button.addEventListener('click', () => {
+          state.selectedId = rule.id
+          for (const el of els.list.querySelectorAll('.rule-item.active')) el.classList.remove('active')
+          item.classList.add('active')
+          renderDetail()
+        })
+        item.append(check, button)
+        rulesWrap.append(item)
+      }
+      section.append(head, rulesWrap)
+      els.list.append(section)
+    }
+  }
+
+  function renderDetail() {
+    els.detail.replaceChildren()
+    const data = state.data
+    if (!data) return
+    let selected = null
+    for (const group of data.groups) {
+      for (const rule of group.rules) {
+        if (rule.id === state.selectedId) {
+          selected = rule
+          break
+        }
+      }
+      if (selected !== null) break
+    }
+    if (selected === null) {
+      const placeholder = document.createElement('div')
+      placeholder.className = 'detail-placeholder'
+      placeholder.textContent = '没有匹配的规则'
+      els.detail.append(placeholder)
+      return
+    }
+    const head = document.createElement('div')
+    head.className = 'detail-head'
+    const id = document.createElement('span')
+    id.className = 'detail-id'
+    id.textContent = selected.id
+    const title = document.createElement('span')
+    title.className = 'detail-title'
+    title.textContent = selected.title
+    head.append(id, title, makeBadge(selected))
+    if (selected.retired) {
+      const retired = document.createElement('span')
+      retired.className = 'badge b-retired'
+      retired.textContent = '已作废'
+      head.append(retired)
+    }
+    els.detail.append(head)
+    const meta = document.createElement('div')
+    meta.className = 'detail-meta'
+    meta.textContent = `${selected.file}:${selected.line}`
+    els.detail.append(meta)
+
+    const fields = document.createElement('div')
+    fields.className = 'detail-fields'
+    const addField = (labelText, contentNode) => {
+      const field = document.createElement('div')
+      field.className = 'field'
+      const label = document.createElement('div')
+      label.className = 'label'
+      label.textContent = labelText
+      const content = document.createElement('div')
+      content.className = 'content'
+      contentNode(content)
+      field.append(label, content)
+      fields.append(field)
+    }
+    addField('条款', (content) => renderRichText(content, selected.clause))
+    addField('范围', (content) => renderScope(content, selected.scope))
+    addField('判定方式', (content) => renderRichText(content, selected.judgement))
+    els.detail.append(fields)
+  }
+
+  function formatFileStamp(date) {
+    const pad = (value) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  }
+
+  function ruleMarkdown(rule) {
+    const raw = typeof rule.raw === 'string' ? rule.raw.trim() : ''
+    if (raw !== '') {
+      const lines = raw.split('\n')
+      lines[0] = `### ${rule.id} · ${rule.title}`
+      return lines.join('\n')
+    }
+    const lines = [`### ${rule.id} · ${rule.title}`, '']
+    if (rule.clause) lines.push(`**条款**：${rule.clause}`, '')
+    if (rule.scope) lines.push(`**范围**：${rule.scope.raw}`, '')
+    if (rule.judgement) lines.push(`**判定方式**：${rule.judgement}`, '')
+    return lines.join('\n').trimEnd()
+  }
+
+  function buildExportMarkdown() {
+    if (!state.data) return ''
+    const blocks = []
+    for (const group of state.data.groups) {
+      const selected = group.rules.filter((rule) => state.checked.has(rule.id))
+      if (selected.length === 0) continue
+      blocks.push(`## ${group.prefix} · ${group.title}`)
+      for (const rule of selected) blocks.push(ruleMarkdown(rule))
+    }
+    return blocks.length === 0 ? '' : blocks.join('\n\n') + '\n'
+  }
+
+  function exportMarkdown() {
+    if (!state.data || state.checked.size === 0) return
+    const markdown = buildExportMarkdown()
+    if (markdown === '') return
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `规则清单-${formatFileStamp(new Date())}.md`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setStatus(`已导出 ${state.checked.size} 条规则`)
+  }
+
+  function renderAll() {
+    renderSummary()
+    renderFilters()
+    renderList()
+    renderDetail()
+    updateExportButton()
+  }
+
+  async function readJson(response) {
+    const payload = await response.json().catch(() => null)
+    if (payload === null) throw new Error(`服务返回了无法解析的内容（HTTP ${response.status}）`)
+    if (!response.ok || !payload.ok) throw new Error(payload.error || `请求失败（HTTP ${response.status}）`)
+    return payload.data
+  }
+
+  async function load(force = false) {
+    setBusy(true)
+    try {
+      const response = await fetch(force ? '/api/rules?refresh=1' : '/api/rules', { cache: 'no-store' })
+      const data = await readJson(response)
+      state.data = data
+      pruneChecked()
+      renderAll()
+      setStatus('')
+    } catch (error) {
+      setStatus(`加载失败：${error instanceof Error ? error.message : String(error)}`, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function rescan() {
+    setBusy(true)
+    try {
+      const response = await fetch('/api/refresh', { method: 'POST' })
+      const data = await readJson(response)
+      state.data = data
+      pruneChecked()
+      renderAll()
+      setStatus(`已重新扫描：${data.totals.groups} 组 / ${data.totals.rules} 条规则（${data.scanDurationMs}ms）`)
+    } catch (error) {
+      setStatus(`重新扫描失败：${error instanceof Error ? error.message : String(error)}`, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  els.search.addEventListener('input', () => {
+    state.query = els.search.value
+    renderSummary()
+    renderList()
+    renderDetail()
+    updateClearButton()
+    if (state.query.trim() !== '') setStatus('')
+  })
+  els.groupFilter.addEventListener('change', () => {
+    state.group = els.groupFilter.value
+    renderSummary()
+    renderList()
+    renderDetail()
+    updateClearButton()
+    setStatus('')
+  })
+  els.typeFilter.addEventListener('change', () => {
+    state.type = els.typeFilter.value
+    renderSummary()
+    renderList()
+    renderDetail()
+    updateClearButton()
+    setStatus('')
+  })
+  els.statusFilter.addEventListener('change', () => {
+    state.status = els.statusFilter.value
+    renderSummary()
+    renderList()
+    renderDetail()
+    updateClearButton()
+    setStatus('')
+  })
+  els.clearFilter.addEventListener('click', () => {
+    state.query = ''
+    state.group = 'all'
+    state.type = 'all'
+    state.status = 'all'
+    els.search.value = ''
+    renderFilters()
+    renderSummary()
+    renderList()
+    renderDetail()
+    setStatus('')
+  })
+  els.refresh.addEventListener('click', rescan)
+  els.export.addEventListener('click', exportMarkdown)
+  load(true)
+})()
+</script>
+</body>
+</html>

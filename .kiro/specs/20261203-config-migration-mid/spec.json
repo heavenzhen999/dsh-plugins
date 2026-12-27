@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261203-config-migration-mid",
+  "created_at": "2026-12-03T23:08:00+08:00",
+  "updated_at": "2026-12-04T22:51:10+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": true,
+      "reason": null,
+      "generated": true,
+      "approved": true,
+      "source": ".kiro/specs/20261125-spec-plugin-config-unified/ui-design.md（SC-01/06/09 三屏）",
+      "standard": "docs/standards/2-client-配置页形态.md"
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

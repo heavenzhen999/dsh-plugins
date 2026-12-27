@@ -1,0 +1,46 @@
+/** dsh-prompt-hub — 剪藏轻量提示（`packages/dsh-prompt-hub/src/client/components/panels/clip-action-toast.tsx` 同源消费）；类名经哈希——测试与验收禁止按类名定位元素，用 `data-testid` 与 `role`。 */
+
+.notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  /* 与浮标同层、高于词库浮层（990）：面板开着时提示也不能被盖。 */
+  z-index: 995;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 48px));
+  margin: 0;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary, #eee);
+  background: var(--dsw-alias-bg-layer-2, rgba(20, 20, 28, 0.92));
+  border-radius: 8px;
+  box-shadow: var(--dsw-elevation-prominent);
+  pointer-events: none;
+}
+
+/* 错误只换颜色：语气的差别不该改变位置与尺寸，否则同一条提示会跳。 */
+.error {
+  color: var(--dsw-alias-state-error-primary, #c93b3b);
+}
+
+.message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 截断说明是主文案的补充行：同一层里弱化，不另起一条提示。 */
+.hint {
+  flex: none;
+  color: var(--dsw-alias-label-warn, #e8a33d);
+}
+
+.hint::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--dsw-alias-label-secondary, rgba(235, 235, 245, 0.6));
+}

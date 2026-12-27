@@ -1,0 +1,1131 @@
+# 仓库项目结构、目录布局与文件命名规则表（`R-REPO-LAYOUT` 的机械落点）
+#
+# 引擎：   @rikalabs/repo-lint 2.3.0（官方 README 与 GitHub 见下方链接）
+# 文档：   https://github.com/Rika-Labs/repo-lint/blob/main/README.md
+# GitHub: https://github.com/Rika-Labs/repo-lint
+# npm:    https://www.npmjs.com/package/@rikalabs/repo-lint
+# 调用:    ./node_modules/.bin/repo-lint check --no-cache --json --config .repo-lint.yaml
+#
+# 日常开发不要通读本文件：目录与文件改动看 docs/项目结构.md 的速查树，照同层已有包写；
+# 出现偏差时以 pnpm check:repo / check:all 的报错为准，按报错路径定点查看本文件。
+# 编辑本文件或 docs/项目结构.md 前，可启动动态预览页：
+#   pnpm preview:repo-lint            # 启动 http://127.0.0.1:4174，页面刷新或「重新扫描」读取当前仓库
+# 本文件的布局规则变动后，必须同步更新 docs/项目结构.md 的速查树。
+# 本文件只判目录布局与文件命名；跨文件关系与内容判定由对应域规则负责。
+mode: strict
+
+ignore:
+  - .git
+  - .git/**
+  - logs
+  - logs/**
+
+useGitignore: true
+
+layout:
+  type: dir
+  required: true
+  children:
+    AGENTS.md:
+      required: true
+    README.md:
+      required: true
+    $readmes:
+      type: many
+      min: 1
+      pattern: "README.*.md"
+      child:
+        type: file
+        required: true
+    .gitignore:
+      required: true
+    .nvmrc:
+      required: true
+    .oxlintrc.json:
+      required: true
+    .oxfmtrc.json:
+      required: true
+    .repo-lint.yaml:
+      required: true
+    commitlint.config.mjs:
+      required: true
+    package.json:
+      required: true
+    pnpm-lock.yaml:
+      required: true
+    pnpm-workspace.yaml:
+      required: true
+    tsconfig.base.json:
+      required: true
+    LICENSE:
+      required: true
+    THIRD-PARTY-NOTICES.md:
+      required: true
+
+    .githooks:
+      type: dir
+      required: true
+      children:
+        pre-commit:
+          required: true
+        pre-push:
+          required: true
+
+    docs:
+      type: dir
+      required: true
+      children:
+        规范维护.md:
+          required: true
+        门禁规范.md:
+          required: true
+        项目结构.md:
+          required: true
+        standards:
+          type: dir
+          required: true
+          children:
+            $md:
+              type: many
+              min: 1
+              pattern: "*.md"
+              child:
+                type: file
+                required: true
+        limits:
+          type: dir
+          required: true
+          children:
+            $md:
+              type: many
+              min: 1
+              pattern: "*.md"
+              child:
+                type: file
+                required: true
+        todo:
+          type: dir
+          required: true
+          children:
+            $md:
+              type: many
+              min: 1
+              pattern: "*.md"
+              child:
+                type: file
+                required: true
+        projects:
+          type: dir
+          required: true
+          children:
+            internal-contracts:
+              type: dir
+              required: true
+              children:
+                $md:
+                  type: many
+                  min: 1
+                  pattern: "*.md"
+                  child:
+                    type: file
+                    required: true
+            $topics:
+              type: many
+              min: 1
+              pattern: "*.md"
+              child:
+                type: file
+                required: true
+
+    .kiro:
+      type: dir
+      required: true
+      children:
+        settings:
+          type: dir
+          required: true
+          children:
+            rules:
+              type: dir
+              required: true
+              children:
+                $md:
+                  type: many
+                  min: 1
+                  pattern: "*.md"
+                  child:
+                    type: file
+                    required: true
+            templates:
+              type: dir
+              required: true
+              children:
+                specs:
+                  type: dir
+                  required: true
+                  children:
+                    design.md:
+                      required: true
+                    init.json:
+                      required: true
+                    requirements-init.md:
+                      required: true
+                    requirements.md:
+                      required: true
+                    research.md:
+                      required: true
+                    tasks.md:
+                      required: true
+                    ui-design.md:
+                      required: true
+                steering:
+                  type: dir
+                  required: true
+                  children:
+                    $md:
+                      type: many
+                      min: 1
+                      pattern: "*.md"
+                      child:
+                        type: file
+                        required: true
+                steering-custom:
+                  type: dir
+                  required: true
+                  children:
+                    $md:
+                      type: many
+                      min: 1
+                      pattern: "*.md"
+                      child:
+                        type: file
+                        required: true
+        specs:
+          type: dir
+          required: true
+          children:
+            $specs:
+              type: many
+              min: 1
+              pattern: "????????-*"
+              child:
+                type: dir
+                required: true
+                children:
+                  spec.json: {}
+                  $md:
+                    type: many
+                    pattern: "*.md"
+                    child:
+                      type: file
+                      required: true
+                  task-back:
+                    type: dir
+                    children:
+                      $md:
+                        type: many
+                        pattern: "*.md"
+                        child:
+                          type: file
+                          required: true
+        steering:
+          type: dir
+          required: true
+          children:
+            $md:
+              type: many
+              min: 1
+              pattern: "*.md"
+              child:
+                type: file
+                required: true
+
+    scripts:
+      type: dir
+      required: true
+      children:
+        base:
+          type: dir
+          required: true
+          children:
+            $entries:
+              type: recursive
+              child:
+                type: either
+                variants:
+                  - type: file
+                    pattern: "*.mjs"
+                  - type: dir
+        oxlint-plugin-dsh:
+          type: dir
+          required: true
+          children:
+            $mjs:
+              type: many
+              min: 1
+              pattern: "*.mjs"
+              child:
+                type: file
+                required: true
+        check:
+          type: dir
+          required: true
+          children:
+            $groups:
+              type: many
+              min: 1
+              pattern: "r-*"
+              child:
+                type: dir
+                required: true
+                children:
+                  $mjs:
+                    type: many
+                    min: 1
+                    pattern: "*.mjs"
+                    child:
+                      type: file
+                      required: true
+        check-all:
+          type: dir
+          required: true
+          children:
+            gates.mjs:
+              required: true
+            index.mjs:
+              required: true
+        install:
+          type: dir
+          required: true
+          children:
+            install-local.mjs:
+              required: true
+            smoke.mjs:
+              required: true
+            uninstall-local.mjs:
+              required: true
+        preview:
+          type: dir
+          required: true
+          children:
+            $previews:
+              type: many
+              min: 1
+              pattern: "*"
+              child:
+                type: dir
+                required: true
+                children:
+                  $files:
+                    type: many
+                    min: 1
+                    pattern: "*.{html,json,mjs}"
+                    child:
+                      type: file
+                      required: true
+        rule-cases:
+          type: dir
+          required: true
+          children:
+            $mjs:
+              type: many
+              min: 1
+              pattern: "*.mjs"
+              child:
+                type: file
+                required: true
+        $scripts:
+          type: many
+          pattern: "*.mjs"
+
+    packages:
+      type: dir
+      required: true
+      children:
+        dsh-plugin-shared:
+          type: dir
+          required: true
+          children:
+            package.json:
+              required: true
+            README.md:
+              required: true
+            tsconfig.json:
+              required: true
+            vitest.config.ts:
+              required: true
+            tsdown-base.ts:
+              required: true
+            vitest-base.ts:
+              required: true
+            $readmes:
+              type: many
+              min: 1
+              pattern: "README.*.md"
+              child:
+                type: file
+                required: true
+            LICENSE:
+              required: true
+            THIRD-PARTY-NOTICES.md:
+              required: true
+            icon.svg: {}
+            screenshots.json: {}
+            SKILL.md: {}
+            src:
+              type: dir
+              required: true
+              children:
+                index.ts:
+                  required: true
+                host:
+                  type: dir
+                  required: true
+                  children:
+                    index.ts:
+                      required: true
+                    behaviors:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    routes:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    tools:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    contracts:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    i18n:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                client:
+                  type: dir
+                  required: true
+                  children:
+                    index.ts:
+                      required: true
+                    behaviors:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,tsx,css,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    contracts:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,tsx,css,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    i18n:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          min: 1
+                          pattern: "*.{ts,tsx,css,d.ts}"
+                          child:
+                            type: file
+                            required: true
+                    components:
+                      type: dir
+                      required: true
+                      children:
+                        settings:
+                          type: dir
+                          required: true
+                          children:
+                            $files:
+                              type: many
+                              min: 1
+                              pattern: "*.{ts,tsx,css,d.ts}"
+                              child:
+                                type: file
+                                required: true
+                        base:
+                          type: dir
+                          children:
+                            $files:
+                              type: many
+                              min: 1
+                              pattern: "*.{ts,tsx,css,d.ts}"
+                              child:
+                                type: file
+                                required: true
+                        $dirs:
+                          type: param
+                          pattern: "*"
+                          child:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                min: 1
+                                pattern: "*.{ts,tsx,css,d.ts}"
+                                child:
+                                  type: file
+                                  required: true
+            tests:
+              type: dir
+              required: true
+              children:
+                $files:
+                  type: many
+                  min: 0
+                  pattern: "*.spec.{ts,tsx}"
+                  child:
+                    type: file
+                    required: true
+                host:
+                  type: dir
+                  children:
+                    behaviors:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                    routes:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                    tools:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                    contracts:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                    i18n:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                client:
+                  type: dir
+                  children:
+                    behaviors:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                        $subdirs:
+                          type: param
+                          pattern: "*"
+                          child:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                pattern: "*.spec.{ts,tsx}"
+                                child:
+                                  type: file
+                                  required: true
+                    contracts:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                        $subdirs:
+                          type: param
+                          pattern: "*"
+                          child:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                pattern: "*.spec.{ts,tsx}"
+                                child:
+                                  type: file
+                                  required: true
+                    i18n:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                        $subdirs:
+                          type: param
+                          pattern: "*"
+                          child:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                pattern: "*.spec.{ts,tsx}"
+                                child:
+                                  type: file
+                                  required: true
+                    components:
+                      type: dir
+                      children:
+                        $files:
+                          type: many
+                          pattern: "*.spec.{ts,tsx}"
+                          child:
+                            type: file
+                            required: true
+                        $subdirs:
+                          type: param
+                          pattern: "*"
+                          child:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                pattern: "*.spec.{ts,tsx}"
+                                child:
+                                  type: file
+                                  required: true
+                stubs:
+                  type: dir
+                  children:
+                    $files:
+                      type: many
+                      min: 1
+                      pattern: "*.{ts,tsx}"
+                      child:
+                        type: file
+                        required: true
+            assets:
+              type: dir
+              children:
+                $files:
+                  type: many
+                  min: 1
+                  pattern: "*.{svg,png,jpg,jpeg,webp,gif,json,md,css}"
+                  child:
+                    type: file
+                    required: true
+            scripts:
+              type: dir
+              children:
+                $files:
+                  type: many
+                  min: 1
+                  pattern: "*.{mjs,d.mts}"
+                  child:
+                    type: file
+                    required: true
+
+        $pkg:
+          type: many
+          pattern: "*"
+          min: 1
+          child:
+            type: dir
+            required: true
+            children:
+              package.json:
+                required: true
+              README.md:
+                required: true
+              tsconfig.json:
+                required: true
+              vitest.config.ts:
+                required: true
+              cordis.patch.yml:
+                required: true
+              tsconfig.build.json:
+                required: true
+              tsdown.config.ts:
+                required: true
+              $readmes:
+                type: many
+                min: 1
+                pattern: "README.*.md"
+                child:
+                  type: file
+                  required: true
+              LICENSE:
+                required: true
+              THIRD-PARTY-NOTICES.md:
+                required: true
+              icon.svg:
+                required: true
+              screenshots.json:
+                required: true
+              SKILL.md: {}
+              locale:
+                type: dir
+                required: true
+                children:
+                  $json:
+                    type: many
+                    min: 1
+                    pattern: "*.json"
+                    child:
+                      type: file
+                      required: true
+              src:
+                type: dir
+                required: true
+                children:
+                  index.ts:
+                    required: true
+                  "host/behaviors":
+                    type: dir
+                    required: true
+                  host:
+                    type: dir
+                    required: true
+                    children:
+                      index.ts:
+                        required: true
+                      behaviors:
+                        type: dir
+                        required: true
+                        children:
+                          config.ts:
+                            required: true
+                          $ts:
+                            type: many
+                            min: 0
+                            pattern: "*.{ts,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      tools:
+                        type: dir
+                        children:
+                          index.ts:
+                            required: true
+                          $ts:
+                            type: many
+                            min: 1
+                            pattern: "*.{ts,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      commands:
+                        type: dir
+                        children:
+                          index.ts:
+                            required: true
+                          $ts:
+                            type: many
+                            min: 1
+                            pattern: "*.{ts,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      routes:
+                        type: dir
+                        children:
+                          index.ts:
+                            required: true
+                          $ts:
+                            type: many
+                            min: 1
+                            pattern: "*.{ts,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                  client:
+                    type: dir
+                    required: true
+                    children:
+                      index.ts:
+                        required: true
+                      behaviors:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            min: 1
+                            pattern: "*.{ts,tsx,css,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      contracts:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            min: 1
+                            pattern: "*.{ts,tsx,css,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      i18n:
+                        type: dir
+                        children:
+                          index.ts:
+                            required: true
+                          $files:
+                            type: many
+                            min: 0
+                            pattern: "*.{ts,tsx,css,d.ts}"
+                            child:
+                              type: file
+                              required: true
+                      components:
+                        type: dir
+                        required: true
+                        children:
+                          settings:
+                            type: dir
+                            required: true
+                            children:
+                              $files:
+                                type: many
+                                min: 1
+                                pattern: "*.{ts,tsx,css,d.ts}"
+                                child:
+                                  type: file
+                                  required: true
+                          base:
+                            type: dir
+                            children:
+                              $files:
+                                type: many
+                                min: 1
+                                pattern: "*.{ts,tsx,css,d.ts}"
+                                child:
+                                  type: file
+                                  required: true
+                          $dirs:
+                            type: param
+                            pattern: "*"
+                            child:
+                              type: dir
+                              required: true
+                              children:
+                                $files:
+                                  type: many
+                                  min: 1
+                                  pattern: "*.{ts,tsx,css,d.ts}"
+                                  child:
+                                    type: file
+                                    required: true
+                  shared:
+                    type: dir
+                    required: true
+                    children:
+                      $ts:
+                        type: many
+                        min: 1
+                        pattern: "*.{ts,d.ts}"
+                        child:
+                          type: file
+                          required: true
+                      types:
+                        type: dir
+                        required: true
+                        children:
+                          $ts:
+                            type: many
+                            min: 1
+                            pattern: "*.ts"
+                            child:
+                              type: file
+                              required: true
+              tests:
+                type: dir
+                required: true
+                children:
+                  $files:
+                    type: many
+                    min: 1
+                    pattern: "*.spec.{ts,tsx}"
+                    child:
+                      type: file
+                      required: true
+                  host:
+                    type: dir
+                    children:
+                      behaviors:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                      tools:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                      commands:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                      routes:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                  client:
+                    type: dir
+                    children:
+                      behaviors:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                          $subdirs:
+                            type: param
+                            pattern: "*"
+                            child:
+                              type: dir
+                              required: true
+                              children:
+                                $files:
+                                  type: many
+                                  pattern: "*.spec.{ts,tsx}"
+                                  child:
+                                    type: file
+                                    required: true
+                      contracts:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                          $subdirs:
+                            type: param
+                            pattern: "*"
+                            child:
+                              type: dir
+                              required: true
+                              children:
+                                $files:
+                                  type: many
+                                  pattern: "*.spec.{ts,tsx}"
+                                  child:
+                                    type: file
+                                    required: true
+                      i18n:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                          $subdirs:
+                            type: param
+                            pattern: "*"
+                            child:
+                              type: dir
+                              required: true
+                              children:
+                                $files:
+                                  type: many
+                                  pattern: "*.spec.{ts,tsx}"
+                                  child:
+                                    type: file
+                                    required: true
+                      components:
+                        type: dir
+                        children:
+                          $files:
+                            type: many
+                            pattern: "*.spec.{ts,tsx}"
+                            child:
+                              type: file
+                              required: true
+                          $subdirs:
+                            type: param
+                            pattern: "*"
+                            child:
+                              type: dir
+                              required: true
+                              children:
+                                $files:
+                                  type: many
+                                  pattern: "*.spec.{ts,tsx}"
+                                  child:
+                                    type: file
+                                    required: true
+                  shared:
+                    type: dir
+                    children:
+                      $files:
+                        type: many
+                        pattern: "*.spec.{ts,tsx}"
+                        child:
+                          type: file
+                          required: true
+                      $subdirs:
+                        type: param
+                        pattern: "*"
+                        child:
+                          type: dir
+                          required: true
+                          children:
+                            $files:
+                              type: many
+                              pattern: "*.spec.{ts,tsx}"
+                              child:
+                                type: file
+                                required: true
+                  stubs:
+                    type: dir
+                    children:
+                      $files:
+                        type: many
+                        min: 1
+                        pattern: "*.{ts,tsx}"
+                        child:
+                          type: file
+                          required: true
+              assets:
+                type: dir
+                required: true
+                children:
+                  screenshots:
+                    type: dir
+                    required: true
+                    children:
+                      overview.png:
+                        required: true
+                  voice:
+                    type: dir
+                    children:
+                      $entries:
+                        type: recursive
+                        child:
+                          type: either
+                          variants:
+                            - type: file
+                              pattern: "*.mp3"
+                            - type: dir
+              scripts:
+                type: dir
+                children:
+                  $files:
+                    type: many
+                    min: 1
+                    pattern: "*.{mjs,d.mts}"
+                    child:
+                      type: file
+                      required: true
+
+rules:
+  forbidPaths:
+    # src 内禁止 styles/ 集中目录；主机入口已并入 src/host，不再允许 src/node。
+    - "packages/*/src/**/styles"
+    - "packages/*/src/node"
+    - "packages/*/src/node/**"
+    # Node 面与 client 角色目录内必须平铺；shared 根平铺，仅允许 types/ 子目录。
+    - "packages/*/src/host/{behaviors,tools,commands,routes}/*/*"
+    - "packages/*/src/host/{behaviors,tools,commands,routes}/*/*/**"
+    # client/components 下只允许一层子目录（components/<目录>/<文件>），不得再下一级。
+    - "packages/*/src/client/components/*/*/*"
+    - "packages/*/src/client/components/*/*/*/**"
+    - "packages/*/src/client/{behaviors,i18n,contracts}/*/*"
+    - "packages/*/src/client/{behaviors,i18n,contracts}/*/*/**"
+    # 非放行层级不得出现 index.ts；共享库只允许包入口、client/index.ts 与 host/index.ts。
+    - "packages/*/src/shared/index.ts"
+    - "packages/*/src/client/components/index.ts"
+    - "packages/*/src/client/components/*/index.ts"
+    - "packages/dsh-plugin-shared/src/host/*/index.ts"
+    - "packages/dsh-plugin-shared/src/client/*/index.ts"
+    # 用例文件只落 tests/，src 不得出现 spec 文件。
+    - "packages/*/src/**/*.spec.{ts,tsx}"

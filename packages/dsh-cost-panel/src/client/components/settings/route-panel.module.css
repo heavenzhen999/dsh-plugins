@@ -1,0 +1,388 @@
+/**
+ * 额度路由优先级列表（`packages/dsh-cost-panel/src/client/components/settings/route-panel.tsx`）的样式表。
+ *
+ * @module dsh-cost-panel/client/settings/route-panel.module
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--dcp-sp-16);
+  padding-top: var(--dcp-sp-12);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dcp-sp-8);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xs-13-font-size);
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: var(--dcp-text);
+}
+
+.meta {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+}
+
+.desc {
+  margin: var(--dcp-sp-2) 0 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--dcp-sp-8);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--dcp-sp-12);
+  padding: var(--dcp-sp-8) 0 var(--dcp-sp-8) var(--dcp-sp-8);
+  border-top: 1px solid var(--dcp-line-soft);
+  border-left: 2px solid transparent;
+}
+
+/* 推荐行：左缘一道竖线定优先位次，不加底色。 */
+.recommended {
+  border-left-color: var(--dcp-text);
+}
+
+.idx {
+  flex: 0 0 auto;
+  min-width: 14px;
+  font-family: var(--dcp-mono);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  text-align: right;
+}
+
+/* 首行序号强调（其余弱化）：位次 1 就是「此刻当选」的视觉提示。 */
+.first .idx {
+  color: var(--dcp-text);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xs-13-font-size);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--dcp-text);
+}
+
+/* 损坏实例的名字转弱化色（原因另由判定位出「实例已损坏」）。 */
+.nameMuted {
+  color: var(--dcp-muted);
+}
+
+.sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 16px;
+  color: var(--dcp-muted);
+}
+
+.mono {
+  font-family: var(--dcp-mono);
+  color: var(--dcp-text);
+}
+
+.sep {
+  color: var(--dcp-line);
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dcp-sp-4);
+  flex: 0 0 auto;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 16px;
+}
+
+/* 判定点：圆角取宿主 28px 档（6px 见方上被钳到 3px，视觉仍是圆点）。 */
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dcp-idle);
+}
+
+.ok {
+  color: var(--dcp-ok);
+}
+
+.ok .dot {
+  background: var(--dcp-ok);
+}
+
+.warn {
+  color: var(--dcp-warn);
+}
+
+.warn .dot {
+  background: var(--dcp-warn);
+}
+
+.danger {
+  color: var(--dcp-danger);
+}
+
+.danger .dot {
+  background: var(--dcp-danger);
+}
+
+.idle {
+  color: var(--dcp-muted);
+}
+
+.ops {
+  display: flex;
+  align-items: center;
+  gap: var(--dcp-sp-2);
+  flex: 0 0 auto;
+}
+
+.op {
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  font-family: var(--dcp-mono);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 16px;
+  color: var(--dcp-muted);
+  cursor: pointer;
+}
+
+.op:hover:not(:disabled) {
+  background: var(--dcp-bg);
+  color: var(--dcp-text);
+}
+
+.op:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.remove {
+  font-family: var(--dcp-font);
+}
+
+.empty {
+  margin: var(--dcp-sp-8) 0 0;
+  padding: var(--dcp-sp-12);
+  border: 0.5px dashed var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+
+.note {
+  margin: var(--dcp-sp-8) 0 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dcp-sp-6);
+  height: 40px;
+  margin-top: var(--dcp-sp-8);
+  border: 1px dashed var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dcp-text);
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  cursor: pointer;
+  transition:
+    border-color 0.18s,
+    background 0.18s;
+}
+
+.addRow:hover:not(:disabled) {
+  border-color: var(--dcp-text);
+  background: var(--dcp-bg);
+}
+
+.addRow:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--dcp-sp-24);
+  /* 遮罩与宿主 Modal 同口径（`--dsw-alias-bg-mask-1` 半透明黑 + 背景模糊）：不透明面板底色会把整屏刷成死黑，按 text 色配比在深色主题下会翻成浅雾。 */
+  background: var(--dcp-mask);
+  backdrop-filter: var(--dsw-mask-blur, blur(0px));
+}
+
+.sheet {
+  width: 480px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--dcp-surface);
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dcp-shadow);
+}
+
+.sheetHead {
+  padding: var(--dcp-sp-16) var(--dcp-sp-16) var(--dcp-sp-12);
+  border-bottom: 1px solid var(--dcp-line);
+}
+
+.sheetTitle {
+  margin: 0;
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xs-13-font-size);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--dcp-text);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-12);
+  padding: var(--dcp-sp-16);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-6);
+}
+
+.fieldLabel {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+}
+
+.subLabel {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+}
+
+.missing {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-warn);
+}
+
+.input {
+  height: 32px;
+  padding: 0 var(--dcp-sp-8);
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dcp-surface);
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-text);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--dcp-accent);
+  outline-offset: 2px;
+}
+
+/* 三选一时段段控件（设计稿 `.seg`：胶囊分组，选中项铺浅底）。 */
+.seg {
+  display: flex;
+  gap: var(--dcp-sp-4);
+}
+
+.segButton {
+  padding: 5px 10px;
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  cursor: pointer;
+}
+
+.segButton:hover {
+  border-color: var(--dcp-text);
+  color: var(--dcp-text);
+}
+
+.segActive {
+  border-color: var(--dcp-text);
+  background: var(--dcp-bg);
+  color: var(--dcp-text);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--dcp-sp-8);
+  padding: var(--dcp-sp-12) var(--dcp-sp-16);
+  border-top: 1px solid var(--dcp-line);
+  background: var(--dcp-bg);
+}
+
+.cancelButton,
+.confirmButton {
+  padding: 5px 12px;
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  cursor: pointer;
+}
+
+.cancelButton {
+  color: var(--dcp-muted);
+}
+
+.cancelButton:hover {
+  color: var(--dcp-text);
+}
+
+.confirmButton {
+  border-color: var(--dcp-text);
+  background: var(--dcp-primary);
+  color: var(--dcp-on-primary);
+}
+
+.confirmButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

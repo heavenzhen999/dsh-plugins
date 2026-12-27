@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "提示词库",
+    "description": "DeepSeek Harness 的提示词库：输入框旁的提示词按钮、会话内浮层面板与选中文本剪藏，词库数据经本机 host 路由落盘。"
+  }
+}

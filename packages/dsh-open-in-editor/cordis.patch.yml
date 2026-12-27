@@ -1,0 +1,14 @@
+# bundle patch for dsh-open-in-editor: inserts its plugin row into the web
+# profile roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-open-in-editor build
+#   dsh plugin --profile web add ./packages/dsh-open-in-editor
+- insert:
+    - id: heavenzhen999-dsh-open-in-editor
+      name: '@heavenzhen999/dsh-open-in-editor'
+
+# Retire the shipped browser split button and take over its header cell. The
+# host half (`open-in-app`) stays mounted: it owns /open-in-app/apps,
+# /open-in-app/icon/<id>, /open-in-app/open — the data source this menu reads.
+# Requires a dsh web restart to take effect (patchReload: startup).
+- id: ui-open-in-app
+  disabled: true

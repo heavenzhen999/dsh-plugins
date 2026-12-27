@@ -1,0 +1,7 @@
+# bundle patch for dsh-ui-plus: inserts its plugin row into the web profile
+# roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-ui-plus build
+#   dsh plugin --profile web add ./packages/dsh-ui-plus
+- insert:
+    - id: heavenzhen999-dsh-ui-plus
+      name: '@heavenzhen999/dsh-ui-plus'

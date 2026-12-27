@@ -1,0 +1,26 @@
+/**
+ * 为什么不用 important 覆盖：它会同时压过核心 `.collapsed .logoRow` / `.collapsed .newSession` 变体，破坏折叠 rail 的几何（必须保持上游的 36px / 12px）。
+ *
+ * @module dsh-ui-plus/client/behaviors/ui-plus.module
+ */
+
+.armed [class*='logoRow']:not([class*='collapsed'] *) {
+  height: auto;
+  margin-bottom: 0;
+}
+
+.armed button[class*='newSession']:not([class*='collapsed'] *) {
+  height: 30px;
+  margin: 0 2px 0px;
+  padding: 4px 16px;
+}
+
+/**
+ * 为什么限定 .footArea > 后代：全仓有两处 .footerActions，
+ * 另一处是 ui-user-questions 的QuestionComposer（横向按钮排，绝不能动）；.footArea 则全仓仅 SidebarRoot 使用，
+ * 是这条规则唯一的合法祖先锚点。
+ */
+.armed [class*='footArea']:not([class*='collapsed'] *) > [class*='footerActions'] {
+  flex-direction: column;
+  gap: 4px;
+}

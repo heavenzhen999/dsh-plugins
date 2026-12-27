@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt library",
+    "description": "Prompt library for DeepSeek Harness: a composer-side prompt button, an in-conversation overlay panel, and clip-to-library, with prompts stored through the host route."
+  }
+}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# R-GOV-COMMIT-HEADER：commitlint 检查最近一次提交首行，配置在根 commitlint.config.mjs。
+set -e
+
+node node_modules/@commitlint/cli/cli.js --config commitlint.config.mjs --last
+exec node scripts/check-all/index.mjs

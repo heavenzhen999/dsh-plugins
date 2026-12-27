@@ -1,0 +1,200 @@
+/* dsh-cost-panel 设置卡：字段 / 徽章 / 按钮外貌归宿主组件与共享字段行，本文件只留块级布局、网格、间距与文本节点字号字色。
+ *
+ * 实例条目色值一律引本文件 `--dcp-*`，不写字面量色值；由 `packages/dsh-cost-panel/tests/client/components/settings/tokens.spec.ts` 的字面量扫描守住。*/
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 分组标题：只在所辖字段超过五个时出现（排版位由本类承载，标题语义由 h3 承担）。 */
+.groupTitle {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.instanceList {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 新增入口的布局位：铺满列表宽度，与上面条目留出间距（按钮外观由宿主承载）。 */
+.addSlot {
+  display: flex;
+  width: 100%;
+  margin-top: var(--dcp-sp-8);
+}
+
+/* 实例列表空态（0 条实例时的说明行）。 */
+.empty {
+  margin: var(--dcp-sp-8) 0 0;
+  padding: var(--dcp-sp-12);
+  border: 0.5px dashed var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+
+.instanceCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-8);
+  margin-top: var(--dcp-sp-8);
+  padding: var(--dcp-sp-12);
+  border: 0.5px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dcp-surface);
+  box-shadow: var(--dcp-shadow);
+}
+.instanceHead {
+  display: flex;
+  align-items: center;
+  gap: var(--dcp-sp-8);
+  flex-wrap: wrap;
+}
+/* 通道前缀段（只读展示，不可编辑；颜色淡于正文）。 */
+.instanceProvider {
+  color: var(--dcp-muted);
+  font-size: var(--dsw-font-xs-13-font-size);
+  font-weight: 400;
+}
+/* 损坏态只用语义色描边（形态与配色由 token 承载）。 */
+.instanceBroken {
+  border-color: var(--dcp-danger);
+}
+.brokenNote {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.6;
+  color: var(--dcp-muted);
+}
+
+/* 读数行：窗口列（窗口名 + 当前值），字段区在它之下。 */
+.readoutGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--dcp-sp-8);
+  min-width: 0;
+  margin: 0;
+}
+/* 绝对余额类实例：只有一列金额。 */
+.readoutGridSingle {
+  grid-template-columns: 1fr;
+}
+.readoutCell {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dcp-sp-6);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.readoutLabel {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+}
+.readoutValue {
+  margin: 0;
+  font-family: var(--dcp-mono);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 字段区：字段行纵向铺开、行间同距。 */
+.instanceFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-8);
+  padding-top: var(--dcp-sp-8);
+}
+
+/* 行内反馈（已更新 / 更新失败）：不占首行元素序列。 */
+.rowNote {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+/* 列表级说明（删除失败 / 重读失败）：列表区之后的一整段。 */
+.listNote {
+  /* 列表级整行：正文与行尾「关闭」钮两端对齐（稿面 `.inst-alert` 的 flex / space-between / gap 8）。 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dcp-sp-8);
+  margin: var(--dcp-sp-8) 0 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-muted);
+}
+
+/* 设计台 token 集镜像于本文件，变量名规则固定为 `--dcp-<同名 token>`：本卡样式表是插件内唯一必然注入的一份。
+ * 字号与圆角不镜像：只在宿主 `--dsw-font-*` / `--dsw-radius-*` 六档里取值；深色选择器 `body[data-ds-dark-theme]` 特异性高于 `:root`。*/
+
+:root {
+  /* 色彩 · 极简白 */
+  --dcp-bg: #fafaf9;
+  --dcp-surface: #ffffff;
+  --dcp-text: #18181b;
+  --dcp-muted: #6b6b73;
+  --dcp-line: #e4e4e7;
+  --dcp-line-soft: #efefed;
+  --dcp-primary: #18181b;
+  --dcp-on-primary: #ffffff;
+  --dcp-accent: #2563eb;
+  --dcp-accent-soft: #2563eb14;
+
+  /* 状态 · 只在需要区分时出现，不参与装饰 */
+  --dcp-ok: #15803d;
+  --dcp-warn: #b45309;
+  --dcp-danger: #dc2626;
+  --dcp-idle: #d4d4d8;
+
+  /* 阴影 / 遮罩 */
+  --dcp-shadow: 0 1px 2px rgba(24, 24, 27, 0.06);
+  /* 弹窗遮罩：与宿主 `ui-primitives` Modal 的 `--dsw-alias-bg-mask-1` 同值（24% 黑）。 */
+  --dcp-mask: rgba(0, 0, 0, 0.24);
+
+  /* 字体 */
+  --dcp-font: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --dcp-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* 间距 */
+  --dcp-sp-2: 2px;
+  --dcp-sp-4: 4px;
+  --dcp-sp-6: 6px;
+  --dcp-sp-8: 8px;
+  --dcp-sp-12: 12px;
+  --dcp-sp-16: 16px;
+  --dcp-sp-24: 24px;
+  --dcp-sp-32: 32px;
+
+  /* 侧栏实测尺寸（SIDEBAR_MIN 264 − 左右各 8 → 内容 248；卡条高 48）；`--dcp-card-w` 是设计稿基准宽，额度条已改为跟随槽位，本值只作镜像与命中区下限的参照。 */
+  --dcp-rail-w: 264px;
+  --dcp-card-w: 250px;
+  --dcp-card-h: 48px;
+}
+
+/* 深色映射：键集与浅色块一致，只换取值；`accent` / `accent-soft` / `warn` / `danger` 不动，对比度四对均 ≥ 4.5:1。 */
+body[data-ds-dark-theme] {
+  --dcp-bg: #131316;
+  --dcp-surface: #1c1c21;
+  --dcp-text: #ededf0;
+  --dcp-muted: #a0a0ab;
+  --dcp-line: #2e2e35;
+  --dcp-line-soft: #26262c;
+  --dcp-primary: #ededf0;
+  --dcp-on-primary: #131316;
+  --dcp-accent: #2563eb;
+  --dcp-accent-soft: #2563eb14;
+  --dcp-ok: #22c55e;
+  --dcp-warn: #b45309;
+  --dcp-danger: #dc2626;
+  --dcp-idle: #3f3f46;
+  --dcp-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --dcp-mask: rgba(0, 0, 0, 0.24);
+}

@@ -1,0 +1,33 @@
+{
+  "feature_name": "20261209-rt14-upstream-version",
+  "created_at": "2026-12-09T15:56:00+08:00",
+  "updated_at": "2026-12-09T16:05:00+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "只改一条条款的判据口径与条款正文（scripts/** 与 docs/**），无界面结构变化；按 ui-design-gate §三 属「门禁、脚本、文档形态」",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": [
+    "task-back/verify-rt14.md"
+  ]
+}

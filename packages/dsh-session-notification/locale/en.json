@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sound notifications",
+    "description": "Session event audio notifications for DeepSeek Harness Web GUI: play bundled voice clips when the session tree becomes idle, asks a question, or requests approval."
+  }
+}

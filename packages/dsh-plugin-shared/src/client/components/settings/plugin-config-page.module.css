@@ -1,0 +1,12 @@
+/**
+ * 配置页包装的节标题（与宿主同页「包含的组件」「来源信息」小节标题同档）。
+ *
+ * @module dsh-plugin-shared/client/settings/plugin-config-page
+ */
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}

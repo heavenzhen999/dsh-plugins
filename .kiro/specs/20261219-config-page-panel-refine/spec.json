@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261219-config-page-panel-refine",
+  "created_at": "2026-12-19T11:29:17Z",
+  "updated_at": "2026-12-19T12:57:16Z",
+  "language": "zh",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": true,
+      "reason": "配置节新增卡片容器、标题层级与顶层配置项分隔线，并移除 Figma 提示块，改动八屏既有界面结构",
+      "generated": true,
+      "approved": true,
+      "source": "Open Design 项目 `dsh-plugins`（~/Workspaces/open-design-workspace/dsh-plugins，00 底座与 01/02/03/04/06/07/08/09 正式屏、几何表与 screens.md）",
+      "standard": "docs/standards/09-设计稿.md、docs/standards/08-配置页.md"
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

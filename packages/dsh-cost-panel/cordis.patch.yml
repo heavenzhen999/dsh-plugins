@@ -1,0 +1,7 @@
+# bundle patch for dsh-cost-panel: inserts its plugin row into the web
+# profile roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-cost-panel build
+#   dsh plugin --profile web add ./packages/dsh-cost-panel
+- insert:
+    - id: heavenzhen999-dsh-cost-panel
+      name: '@heavenzhen999/dsh-cost-panel'

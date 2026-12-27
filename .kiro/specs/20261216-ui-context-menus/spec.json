@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261216-ui-context-menus",
+  "created_at": "2026-12-16T23:08:40+08:00",
+  "updated_at": "2026-12-17T01:05:00+08:00",
+  "language": "zh",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "仅把既有菜单条目改为宿主上下文菜单注册渲染，不新增或改动屏级界面结构；条目、顺序、图标、文案与交互行为保持。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

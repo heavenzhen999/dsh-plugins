@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "声音提醒",
+    "description": "DeepSeek Harness Web GUI 的会话事件声音提醒：在会话树全部空闲、向你提问或请求授权时播放包内语音。"
+  }
+}

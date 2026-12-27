@@ -1,0 +1,29 @@
+{
+  "feature_name": "20261101-spec-gate-faces",
+  "created_at": "2026-11-01T11:49:26Z",
+  "language": "zh-CN",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "门禁判定器判据实现，不涉及界面",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

@@ -1,0 +1,55 @@
+{
+  "feature_name": "20261114-cost-panel-quota-router",
+  "created_at": "2026-11-14T14:12:00Z",
+  "updated_at": "2026-11-19T14:30:00Z",
+  "language": "zh-CN",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "evidence": [
+    {
+      "phase": "requirements-revision",
+      "claim": "需求 7.2/7.3 与 design 的实例卡落点按现状修订（用户批准）",
+      "status": "APPROVED_BY_USER",
+      "summary": "上游 config-providers 与窗口裁剪落地后专属阈值组已不存在：需求 7.2 改为「任何界面不出现单 provider 专属阈值组」，7.3 改为「阈值按每实例继续可用」；design 的落点由 provider-panel 改为 config-provider-card，删去 provider-panel:179/303 与 settings.spec:553 的过时引用。",
+      "path": "tasks.md",
+      "recorded_at": "2026-11-19T16:25:00+08:00"
+    },
+    {
+      "phase": "tasks-correction",
+      "claim": "结论值对象字段数按 design 定稿为四项（实现期发现 tasks 措辞漂移）",
+      "status": "CORRECTED_IN_IMPL",
+      "summary": "tasks.md 原四处写「结论五字段 / 五个字段」，与 design.md 的 RouteVerdict（tier / entriesEmpty / recommended? / skipped，恰四项）及 cost_route_pick 契约的「不多不少」不一致；需求 8 无结论新鲜度要求，故不新增 evaluatedAt，按 design 四项定稿并改 tasks 措辞。",
+      "path": "tasks.md",
+      "recorded_at": "2026-11-19T16:56:00+08:00"
+    },
+    {
+      "phase": "impl-rulings",
+      "claim": "特性级校验的 7 项规格口径由用户拍板并落实",
+      "status": "APPROVED_BY_USER",
+      "summary": "T-02 全局档位对齐 /state（无法判定峰谷落 flat）；T-04 失败语义收窄（400/409/落盘失败保持原值，判定/覆盖抛错不回滚）；T-05 保持 design 口径（四类未报告可用状态判额度状态缺失）并收紧需求 3.3；T-09 需求 4.3 改行为层措辞、界面不设编辑入口；T-13 design 枚举补 disabled；T-16 需求 3.2 改「剩余额度低于其下限」；B3 flat 时忽略时段声明。",
+      "path": "task-back/impl-fix-rulings.md",
+      "recorded_at": "2026-11-19T22:20:00+08:00"
+    },
+    {
+      "phase": "feature-validation",
+      "claim": "特性级校验：代码/测试/文档全绿，运行时冒烟因环境缺失为 MANUAL",
+      "status": "MANUAL_VERIFY_REQUIRED",
+      "summary": "pnpm check:all RC=0（9 项全绿，71 文件 / 1806 例）；需求覆盖 40/40；边界与设计对齐无阻断项。唯一缺件为运行时启动冒烟（本机未装 dsh CLI，pnpm smoke RC=1）。装上 dsh >=0.1.5-rc.1 后重跑 pnpm smoke 即可转 GO。",
+      "path": "task-back/validate-full.md",
+      "recorded_at": "2026-11-19T22:25:00+08:00"
+    }
+  ]
+}

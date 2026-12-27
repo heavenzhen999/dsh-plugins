@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DSH Open Design MCP</title>
+  <rect width="64" height="64" rx="14" fill="#4176e6"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="12.75" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>
+  <path d="M13.5 20C13.5 17.5 15.5 15.5 18 15.5H22.5C25 15.5 27 17.5 27 20V27L21.5 41C21.1 42 20.4 42.5 20 42.5C19.6 42.5 18.9 42 18.5 41L13 27V20Z" fill="#fff"/>
+  <circle cx="20.1" cy="26" r="2.7" fill="#345eba"/>
+  <path d="M20.1 28.7V38.5" fill="none" stroke="#345eba" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M20 42.5C26.5 43.5 29 32 40 32" fill="none" stroke="#cfe0ff" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="25.4" y="34.7" width="5.8" height="5.8" rx="1.5" fill="#cfe0ff"/>
+  <circle cx="28.3" cy="37.6" r="1.3" fill="#4176e6"/>
+  <rect x="40" y="23" width="12" height="18" rx="4.5" fill="#fff"/>
+  <path d="M52 28H56M52 36H56" fill="none" stroke="#cfe0ff" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

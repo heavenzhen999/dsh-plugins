@@ -1,0 +1,32 @@
+## Status Report
+- STATUS: READY_FOR_REVIEW
+- TASK: 2.2
+- TASK_BRIEF: 在 `docs/standards/2-client-配置项形态.md` 末尾追加 `### B 复位与状态` 组与 `R-2-CL-CFG-4`–`R-2-CL-CFG-6` 三条条款（复位按钮的存在与启用态、复位只改草稿、不出现状态徽章），抬头与 A 组一字未动。
+- FILES_CHANGED:
+  - `docs/standards/2-client-配置项形态.md`：40 行 → 72 行（+32 / -0）。`git diff -U0` 仅一个 hunk `@@ -40,0 +41,32 @@`，零删除行，即纯追加；抬头六行、`### A 落点与注册` 与 CFG-1–3 未触碰（`grep -c '^> '` 仍为 6）。
+  - `logs/standards-2-2.log`（票面命令原始输出；`logs/` 被忽略，不入库）。
+  - 本回执 `task-back/impl-2.2.md`。
+- REQUIREMENTS_CHECKED: 2.1 / 2.2 / 2.3 / 2.4 / 2.5 / 3.1 / 3.2
+- DESIGN_CHECKED: CFG-4 / CFG-5 / CFG-6
+- TESTS_RUN:
+  - `grep -nE '^## R-2-CL-CFG-' "docs/standards/2-client-配置项形态.md"` → 命中 6 行，序号 `1 2 3 4 5 6` 连续：`14:…CFG-1 · 配置页一律落宿主按包配置槽`、`24:…CFG-2 · 聚合配置页与自有配置子槽一律废除`、`34:…CFG-3 · 停用态下配置页仍渲染且取到已保存取值`、`46:…CFG-4 · 每项配置各带一个「恢复默认」文字按钮`、`56:…CFG-5 · 复位只改草稿，点击后不写盘`、`66:…CFG-6 · 配置页不出现状态徽章`。
+  - `grep -nE '^### ' "docs/standards/2-client-配置项形态.md"` → 命中 2 行：`12:### A 落点与注册`、`44:### B 复位与状态`（组标题均为 `###`，不进入 `^## R-` 匹配）。
+  - `grep -c '^> ' "docs/standards/2-client-配置项形态.md"` → `6`（抬头仍六行，未加未减）。
+  - `grep -nE '\.kiro|tasks\.md|design\.md|需求 ?[0-9]|_Requirements|按设计|按 spec' "docs/standards/2-client-配置项形态.md"` → **RC=1、零命中**（规划坐标零残留）。
+  - `pnpm check:standards > logs/standards-2-2.log 2>&1; echo RC=$?; tail -n 5 logs/standards-2-2.log` → **RC=1**，失败项原文仅一条：`docs/standards/2-client-配置项形态.md: -: 主题文件未在 docs/standards/README.md §1 登记`（`check:standards失败（1 处）`）。即只剩 3.1 承接的登记项，无「序号不连续」「前缀不一致」「区间末位不符」。
+  - `git status --porcelain` → 仅 ` M "docs/standards/2-client-\351\205\215\347\275\256\351\241\271\345\275\242\346\200\201.md"`（本回执写入后再显示一条 task-back 新增；`logs/*.log` 被忽略）。
+  - 取证侧 grep（条款实测依据所引，均为本仓实跑）：
+    - `grep -rn "恢复默认" packages --include=*.ts --include=*.tsx` → 1 处，`packages/dsh-ui-plus/tests/stubs/ui-primitives.ts:168` 注释`（传 \`undefined\` 恢复默认行为）`；`src` 面零命中。
+    - `grep -rn "重置" packages --include=*.ts --include=*.tsx` → 文案字典仅 `packages/dsh-cost-panel/src/client/i18n/index.ts:192: [KEY.panelResetsAt]: '重置于 {time}'`，其余为注释/用例标题里的动词。
+    - `grep -rn "重置为默认值" packages --include=*.ts --include=*.tsx` → 0 处。
+    - `grep -rn "已覆盖" packages --include=*.ts --include=*.tsx` → 1 处，`packages/dsh-session-notification/tests/client/behaviors/custom-audio.spec.ts:292` 用例注释；`src` 面零命中。
+    - `grep -rn "已更新" packages --include=*.ts --include=*.tsx | grep -v /tests/ | grep -v /lib/` → 命中为 `packages/dsh-plugin-shared/src/client/i18n/shell-text.ts:50` 的 `'settings.updated': '已更新'` 字典值与共享壳、各包 settings 的注释。
+    - `grep -rn "onReset\|resetLabel\|SettingsValueField" packages --include=*.ts --include=*.tsx` → 0 处（本仓未引用宿主字段组件的复位/覆盖分支）。
+    - 宿主侧核对：`packages/dsh-plugin-shared/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/index.js` 的 `SettingsValueField` 以 `props.overridden` 为条件整体渲染 `.badges` 容器（`Tag` + `.reset` 按钮），`.reset` 的 `disabled: props.disabled`；类声明在其 `lib/settings-form/fields.module.css:82`（`.badges`）、`:88`（`.reset`）、`:103`（`.reset:disabled`）。
+- CONCERNS:
+  - **CFG-6 的判定面边界**：现状的「已更新」是共享壳保存后的行内回执（`role="status"` 文字，`shell-text.ts` 的 `settings.updated`），不是配置项标签行里的徽章节点。我在**实测依据**里写明该形态不属本条判定面（并写明「若某包把它渲染成 Tag 或徽章则命中本条」），**没有在条款正文开口子豁免**——写入回执的存废属 CFG-10 的写入模型面，若要并入本条即扩大口径，我没擅自加。请评审确认这个切法。
+  - **CFG-4 的「常驻在该项的标签行内」**：design 只写「常驻而不是随偏离状态出现」，位置取自宿主 `SettingsValueField` 的 `.head`（标签行内渲染 `.badges`）。若评审认为位置不该写死，可退为「常驻于该项」而不失判据。
+  - **宿主分支取证的载体**：用的是已安装的 `@deepseek-ai/dsh-client-ui-primitives`（`packages/dsh-plugin-shared/node_modules/…`），非仓内源码，故正文只写类名与方法名、不写宿主行号；宿主升级后该取证须重扫（届时按负例复验一并回填）。
+  - **三条的实测依据均只到「已核现状 + 待断言落地后按负例复验」**，未写任何未实测的通过结论；也未写现状计数（`docs/规范维护.md` §6.7）。
+  - 未提交、未跑全量 `pnpm check:all`（中间票必红，按票面要求跳过）。
+- EVIDENCE: docs/standards/2-client-配置项形态.md:42-72（`### B 复位与状态` 在 :44；CFG-4 :46-52；CFG-5 :56-62；CFG-6 :66-72）

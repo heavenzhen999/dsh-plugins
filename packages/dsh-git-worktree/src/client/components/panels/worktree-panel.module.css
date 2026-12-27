@@ -1,0 +1,238 @@
+/** 视觉 token 面：类名经 lightningcss 哈希，测试与验收禁止按类名定位（用 getByText / getByRole / data-testid）。 */
+
+.root {
+  position: relative;
+  z-index: 8;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--dsw-alias-label-primary, #1f1f1f);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.modeLabel {
+  white-space: nowrap;
+  font-weight: 500;
+  pointer-events: auto;
+}
+
+/** 官方 Switch 的 pointer-events opt-in：面板 `.root` 是 `pointer-events:none`，漏类即点击穿透。 */
+.modeSwitch {
+  pointer-events: auto;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.segment {
+  min-height: 22px;
+  padding: 2px 9px;
+  color: var(--dsw-alias-label-secondary, #5f6368);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+
+.segment[aria-checked='true'] {
+  color: inherit;
+  /** 选中段用官方 `--dsw-specific-selector`（宿主 InputBar「+」按钮同款）：它写在 composer 卡上，页面底色 token 在暗色下不成立。 */
+  background: var(--dsw-specific-selector);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
+}
+
+.segment:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.nameInput {
+  box-sizing: border-box;
+  width: auto;
+  flex: 0 1 230px;
+  min-width: 120px;
+  height: 26px;
+  padding: 3px 8px;
+  color: inherit;
+  font: inherit;
+  background: var(--dsw-specific-selector);
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.2));
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.nameInput::placeholder {
+  color: var(--dsw-alias-label-caption, #8a8f98);
+}
+
+.nameInput:disabled {
+  opacity: 0.5;
+}
+
+.select {
+  box-sizing: border-box;
+  max-width: 320px;
+  min-width: 120px;
+  height: 26px;
+  padding: 2px 6px;
+  color: inherit;
+  font: inherit;
+  background: var(--dsw-specific-selector);
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.2));
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.select:disabled {
+  opacity: 0.5;
+}
+
+/** 面板 portal 到 `document.body`（规避 dock overflow 裁剪）；trigger 是 role=combobox。 */
+
+.comboPanel {
+  position: fixed;
+  z-index: 1100; /* 照 Menu 先例（dock 内层叠足够高） */
+  box-sizing: border-box;
+  overflow-y: auto;
+  /** 浮层几何逐条镜像官方 `ui-primitives/Menu.module.css` 的 `.list`。 */
+  padding: 4px;
+  min-width: 218px;
+  max-width: 360px;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+  background: var(--dsw-specific-menu);
+  border: 0;
+  border-radius: 20px;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  pointer-events: auto; /* portal 出 .root 子树，无继承问题；显式声明防嵌套宿主限制 */
+}
+
+.comboOption {
+  /** 几何镜像官方 `Menu.module.css` 的 `.item`（行高 40 / 内衬 8·10 / 字号 14·22）。 */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.comboOption:hover:not([aria-disabled='true']) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.comboOption[aria-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+}
+
+.comboOptionActive {
+  background: var(--dsw-alias-state-business-primary, rgba(79, 115, 255, 0.12));
+}
+
+.comboOption[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 行主文本（label）：单行完整可见，超视口余量时 overflow-wrap 换行兜底。 */
+.comboLabel {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.comboNoMatch {
+  padding: 8px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.comboPinned {
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+}
+
+/* 会话标题 worktree 徽章（Qoder-style conversation labelling；WorktreeBadge 复用）。 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  min-height: 20px;
+  padding: 1px 7px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #5f6368);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  /* 胶囊圆角取宿主 `--dsw-radius-panel` 声明值 28px：本徽章非宿主 `Tag`，圆角只能由本文件声明（28px > min-height 一半，渲染即满圆）。 */
+  border-radius: 28px;
+}
+
+.badge > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badgeIcon {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary, #4f73ff);
+}
+
+/** 徽章内最右复制按钮：24×24 是命中区下限（图标 12px + 内衬）。 */
+.badgeCopy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.badgeCopy:hover {
+  opacity: 1;
+}
+.badgeCopy:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
+}
+
+/* v0.12.0（M3 徽章复制）：aria-live 状态文案（视觉隐藏但可朗读；不占徽章 200px 布局）。 */
+.badgeLive {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

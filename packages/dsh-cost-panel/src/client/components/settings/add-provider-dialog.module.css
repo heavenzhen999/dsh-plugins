@@ -1,0 +1,48 @@
+/* 新增实例弹窗：壳（遮罩 / 卡片 / 头 / 脚 / 关闭与 Esc）归宿主 `Modal`，本文件只留布局与文本节点字色。取色一律引 `--dcp-*`（token 载体在 `settings-card.module.css`），不写字面量色值。*/
+
+/* 体部：两级选择 + 说明行。宿主 `Modal` 的 `.body` 已给内容列宽与左右内距，这里只排纵向间距。 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 单个字段：标签在上、选择器在下、缺项说明再往下（设计稿 `.field`）。 */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-6);
+}
+
+.label {
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+}
+
+/* 缺项说明：点名缺哪一级（不写红，缺候选不是错误态）。 */
+.missing {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-warn);
+  line-height: 1.65;
+}
+
+/* 不可选说明行：纯文本、与 `.hint` 同档字号与色；逐条占一行，行内无控件。 */
+.unavailable {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  line-height: 1.65;
+}
+
+.unavailableLine {
+  display: block;
+}
+
+/* 说明行（设计稿 `.hint`）。 */
+.hint {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dcp-muted);
+  line-height: 1.65;
+}

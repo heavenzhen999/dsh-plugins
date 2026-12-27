@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Open Design MCP",
+    "description": "Connect the Open Design MCP server running on this machine to DeepSeek Harness sessions: parse and register pasted configuration, probe the endpoint, and test the connection from the settings card."
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": ["./scripts/oxlint-plugin-dsh/index.mjs"],
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2022": true
+  },
+  "categories": {},
+  "rules": {
+    "dsh/R-CLIENT-COPY-T": "error",
+    "dsh/R-CLIENT-STYLES-MODULES": "error",
+    "dsh/R-CLIENT-STYLES-NO-INLINE": "error",
+    "dsh/R-CLIENT-SLOT-CONSTANTS": "error",
+    "dsh/R-CLIENT-REGISTER-PURE": "error",
+    "dsh/R-CLIENT-FEATURE-FILES": "error",
+    "dsh/R-CLIENT-EXPORT-NAME": "error",
+    "dsh/R-CLIENT-PROPS-INTERFACE": "error",
+    "dsh/R-CLIENT-INJECTED-API": "error",
+    "dsh/R-CLIENT-ONE-COMPONENT": "error",
+    "dsh/R-DOCS-TEXT-CURRENT": "error",
+    "dsh/R-DOCS-MODULE-JSDOC": "error",
+    "dsh/R-DOCS-EXPORT-TSDOC": "error",
+    "dsh/R-DOCS-COMMENT-REFERENCES": "error",
+    "dsh/R-DOCS-TODO-OWNER": "error",
+    "dsh/R-CODE-NAMING-CASE": "error",
+    "dsh/R-CODE-NAMING-UNDERSCORE": "error",
+    "dsh/R-CODE-NAMING-VALUE": "error",
+    "dsh/R-TEST-NAME-SPEC-FILE": "error",
+    "dsh/R-TEST-NO-SKIP": "error",
+    "dsh/R-TEST-TITLE-BEHAVIOR": "error",
+    "dsh/R-TEST-ISOLATION": "error",
+    "dsh/R-CODE-NO-AS-NEVER": "error",
+    "dsh/R-CODE-WORKSPACE-IMPORT": "error",
+    "dsh/R-CODE-LAYER-DIRECTION": "error",
+    "dsh/R-CODE-PLATFORM-IMPORTS": "error",
+    "dsh/R-CODE-NAMED-EXPORT": "error",
+    "dsh/R-HOST-CURRENT-VALUE": "error",
+    "dsh/R-HOST-EFFECT-DISPOSER": "error",
+    "dsh/R-HOST-ON-AUTO-UNBIND": "error",
+    "dsh/R-HOST-APPLY-REENTRANT": "error",
+    "dsh/R-HOST-OPTIONAL-SERVICE": "error",
+    "dsh/R-HOST-ROUTES-FACTORY": "error",
+    "dsh/R-HOST-PATH-SHARED": "error",
+    "dsh/R-HOST-LOOPBACK-GUARD": "error",
+    "dsh/R-HOST-ERROR-ENVELOPE": "error",
+    "dsh/R-HOST-IO-HELPERS": "error",
+    "dsh/R-HOST-HANDLER-ERRORS": "error",
+    "no-irregular-whitespace": [
+      "warn",
+      {
+        "skipStrings": true,
+        "skipComments": true,
+        "skipTemplates": true
+      }
+    ],
+    "typescript/no-this-alias": [
+      "warn",
+      {
+        "allowedNames": ["instance"]
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "unicorn/no-useless-spread": "off",
+    "no-control-regex": "off",
+    "no-var": "error",
+    "eqeqeq": "error",
+    "no-debugger": "error",
+    "no-unused-vars": "error",
+    "import/extensions": [
+      "error",
+      "always",
+      {
+        "ignorePackages": true,
+        "checkTypeImports": true
+      }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["**/*.js"],
+            "message": "相对导入不得用 .js 后缀"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["packages/*/src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-console": "error"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/lib/**",
+    "**/coverage/**",
+    "docs/**",
+    "**/*.d.ts",
+    "commitlint.config.mjs"
+  ]
+}

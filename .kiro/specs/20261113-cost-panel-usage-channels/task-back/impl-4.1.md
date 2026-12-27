@@ -1,0 +1,28 @@
+STATUS: READY_FOR_REVIEW
+TASK: 4.1
+RC: typecheck=2（仅 `harness-providers.ts` / `pricing-table.ts` 各 1 条，归 4.2/4.4，无新增）; vitest=1（`Test Files 3 failed | 27 passed (30)`、`Tests 5 failed | 840 passed (845)`；`scheduler.spec.ts` 28/28 归零，剩余 5 例为 `routes/index.spec.ts`×3 / `settings.spec.tsx`×1 / `pricing-table.spec.ts`×1，全为 4.2/4.3/4.4 归属）
+EVIDENCE: /tmp/red-4.1.log · /tmp/test-4.1-balance.log · /tmp/rv-sched-4.1.log · /tmp/test-4.1r.log · /tmp/tc-4.1r.log
+
+## Status Report
+
+- STATUS: READY_FOR_REVIEW
+- TASK: 4.1
+- TASK_BRIEF: `CHANNELS` 补 `command-code` / `open-design` 两条（均 `kind:'percent'`，`defaultBaseUrl` 逐字为 `https://api.commandcode.ai/alpha/billing` 与 `https://amr-api.open-design.ai`），`ADAPTERS` 补两条映射；`ChannelSpec.kind` 类型改为 `ProviderKind`、五条目一律 `PROVIDER_KINDS[providerId]`；`listChannels()` 顺序 = `PANEL_PROVIDERS` 成员顺序且共五家，两家默认端点与类别一致性由断言钉住，「一家失败不阻塞其余家」用例仍绿；连带把 `scheduler.spec.ts` 的「三家计数」断言改为五家（第 1 轮评审整改项）
+- FILES_CHANGED: packages/dsh-cost-panel/src/behaviors/balance/registry.ts、packages/dsh-cost-panel/src/behaviors/balance/open-design.ts（仅主维度回填，见 CONCERNS ②）、packages/dsh-cost-panel/tests/behaviors/balance/balance.spec.ts、packages/dsh-cost-panel/tests/behaviors/scheduler.spec.ts（仅测试期望与夹具注释，未改 scheduler 实现）
+- REQUIREMENTS_CHECKED: 1.1、1.3、5.1、7.2
+- DESIGN_CHECKED: 73-100（Architecture Pattern & Boundary Map）、111-163（File Structure Plan，`registry.ts` 条在 153-163）、435-456（通道类别常量）、469-514（Data Models）
+- RED_PHASE_OUTPUT: 先改测试再实现，`npx vitest run --maxWorkers=1 tests/behaviors/balance/balance.spec.ts` → RC=1、`Tests 5 failed | 32 passed (37)`，5 红分别为：`listChannels 顺序 = PANEL_PROVIDERS 成员顺序，且共五家`（收到 3 家）、`五家 kind/envKey/默认 baseUrl…`（缺 `command-code` / `open-design`）、`dimension=monthly → 不回填主维度`（`percentUsed` 被误填 40）、`一家 reject/401 不影响其余家…`（状态序列 3 vs 5）、`五家凭据可得 → 磁盘缓存含五家`（缓存仅 3 家）（/tmp/red-4.1.log）
+- TESTS_RUN: ① 首轮 `npx vitest run --maxWorkers=1 tests/behaviors/balance/balance.spec.ts` → RC=0，`Tests 37 passed (37)`（/tmp/test-4.1-balance.log）；② 整改后 `npx vitest run --maxWorkers=1 tests/behaviors/scheduler.spec.ts` → RC=0，`Tests 28 passed (28)`（/tmp/rv-sched-4.1.log）；③ 整改后全量 `npx vitest run --maxWorkers=1` → RC=1，`Test Files 3 failed | 27 passed (30)`、`Tests 5 failed | 840 passed (845)`（整改前为 4 failed / 12 failed，失败数只减不增、无新类别），明细 `routes/index.spec.ts`×3、`settings.spec.tsx`×1、`pricing-table.spec.ts`×1（/tmp/test-4.1r.log）；④ `pnpm typecheck` → RC=2，仅 `src/behaviors/harness-providers.ts`、`src/behaviors/pricing-table.ts` 各 1 条（/tmp/tc-4.1r.log）；⑤ `npx oxlint --config ../../.oxlintrc.json` 四个改动文件 → `Found 0 warnings and 0 errors`
+- CONCERNS: ① 第 1 轮评审整改已按 REMEDIATION 逐处执行，`scheduler.spec.ts` 全部计数断言改为 **从 `PANEL_PROVIDERS` 派生**（调用序列 `[...PANEL_PROVIDERS]`、轮计数 `PANEL_PROVIDERS.length` / `2 *` / `3 *`、无凭据占位 `PANEL_PROVIDERS.map(() => 'no-credentials')`），期望值未放宽成 `expect.any(String)`；该文件 28 例全绿，未改 scheduler 源码。② `open-design.ts:104-109` 最小修正：主维度回填由 `ctx.dimension === 'weekly' ? 'weekly' : 'rolling'` 改为只认 `rolling` / `weekly`，`dimension='monthly'` 不再被误判为 `rolling`（design:489 口径），取数/解析零改动；钉子测试放在 `balance.spec.ts`，未动 `open-design.spec.ts`。③ `envKey` 取 `COMMAND_CODE_API_KEY` / `OPEN_DESIGN_API_KEY`，与 3.1/3.2 的 `AdapterContext` 替身一致；该字段已 deprecated，仅调度层回退用。④ `balance.spec.ts` 的「磁盘缓存」端到端门由三家扩到五家（两家按 `1.3` 各自 `ok` 入库；替身域名加 `/command-code`、`/open-design` 前缀以避开 `/credits` 与 openrouter 撞路径）。⑤ 剩余 5 例红全部落在本任务边界外且均有人承接：`routes/index.spec.ts`×3（`members` 直取 `PANEL_PROVIDERS`，随 4.2 组合根收口）、`settings.spec.tsx`×1（4.3）、`pricing-table.spec.ts`×1（4.4）。⑥ 未改 `harness-providers.ts` / `pricing-table.ts` / `credentials.ts` / `index.ts` / `types.ts` / `tasks.md`；未做任何 git 写操作；无新增依赖
+- EVIDENCE: `src/behaviors/balance/registry.ts:15`（引 `PROVIDER_KINDS`）、`:20-22`（新增两条适配器导入）、`:28-29`（`kind: ProviderKind`）、`:44-56`（既有三家改 `PROVIDER_KINDS[...]`）、`:60-70`（`command-code` / `open-design` 两条，类别取自常量、端点逐字照抄）、`:111-117`（`ADAPTERS` 补两条映射，键集齐五）；`src/behaviors/balance/open-design.ts:104-111`（主维度只认 rolling/weekly，`monthly` 不回填）；测试 `tests/behaviors/balance/balance.spec.ts:85-91`（顺序 = 成员顺序且共五家）、`:93-119`（两家 `envKey` / 默认端点由 `toMatchObject` 钉住）、`:120-124`（每家 `kind === PROVIDER_KINDS[id]`，两家均 `percent`）、`:374-381`（`dimension=monthly` 不回填 `percentUsed`/`resetsAt`，`rolling` 窗仍 40%）、`:440-460`（五家独立快照，一家 401 一家断网不影响其余家）、`:729-757`（五家凭据可得时缓存含五家 `ok` 视图）；`tests/behaviors/scheduler.spec.ts:92-104`（立即一轮五家、调用序列 `[...PANEL_PROVIDERS]`）、`:117-122`（一轮 / 两轮计数派生）、`:283-291`（三轮计数派生）、`:351`（串行化只拉一轮）、`:414-425`（无凭据五家占位 `no-credentials`）、`:517`（老装配一轮出口长度）、`:598`（单家刷新前一轮调用序列）；日志 /tmp/red-4.1.log、/tmp/test-4.1-balance.log、/tmp/rv-sched-4.1.log、/tmp/test-4.1r.log、/tmp/tc-4.1r.log
+
+## 变更摘要
+
+1. `registry.ts`：`CHANNELS` 由三家扩到五家，新增 `command-code`（`https://api.commandcode.ai/alpha/billing`）与 `open-design`（`https://amr-api.open-design.ai`），`envKey` 分别为 `COMMAND_CODE_API_KEY` / `OPEN_DESIGN_API_KEY`，顺序即 `PANEL_PROVIDERS` 成员顺序。
+2. `registry.ts`：`ChannelSpec.kind` 类型由字面量联合改为 `ProviderKind`，五条目一律写 `PROVIDER_KINDS[providerId]`，本文件不再出现类别字面量。
+3. `registry.ts`：`ADAPTERS` 补两条映射，`Record<PanelProviderId, …>` 键集补齐；注释「三家」口径同步改「五家」。
+4. `balance.spec.ts`：顺序用例钉五家固定序列 + `length === 5`，新增「每家 `kind` 与 `PROVIDER_KINDS` 一致」用例，两家 `envKey`/默认端点由 `toMatchObject` 钉住。
+5. `balance.spec.ts`：`fetchAllBalances` 状态序列改为 `['ok','error','unauthorized','unauthorized','error']`，钉住「任一家失败不改变其余四家」；缓存端到端门由三家扩五家。
+6. `open-design.ts`：主维度回填一行最小修正——只认 `rolling`/`weekly`，`dimension='monthly'` 不再被误判为 `rolling`。
+7. `scheduler.spec.ts`（整改）：三家计数断言全部改为从 `PANEL_PROVIDERS` 派生（调用序列 / 一至三轮计数 / 无凭据占位 / 老装配出口长度），未改 scheduler 实现。
+8. 整改后验证：`scheduler.spec.ts` 28/28 全绿；全量由 12 红降到 5 红（`routes`×3 / `settings`×1 / `pricing-table`×1，均 4.2、4.3、4.4 归属）；`typecheck` 仍只剩 2 条归属外错误；`oxlint` 四文件 0 warning 0 error。

@@ -1,0 +1,113 @@
+# 实现计划
+
+- [x] 1. 执行期前置：安装工作区依赖与基线记录
+  - 在工作区根执行 `pnpm install --frozen-lockfile`
+  - 用 `git rev-parse --git-dir` 与 `git rev-parse --git-common-dir` 结果不同确认当前目录是 linked worktree
+  - 创建 `.kiro/specs/20261215-plugin-display-meta/task-back/`，将 `git status --porcelain` 基线记录写入 `task-back/baseline.md`
+  - 可观察完成：`pnpm install --frozen-lockfile` 退出码 0，工作区 `node_modules` 存在且 `vitest` 可执行；`task-back/baseline.md` 存在且含基线状态；未改动任何产品文件
+  - _Boundary: 执行期环境（不承载包级实现）_
+
+- [x] 2. Core：八包 locale 元数据、清单与断言
+- [x] 2.1 (P) dsh-cost-panel：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-cost-panel/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中成本面板取值写入
+  - 在 `packages/dsh-cost-panel/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-cost-panel/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-cost-panel exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-cost-panel)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.2 (P) dsh-figma-mcp：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-figma-mcp/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中 Figma MCP 取值写入
+  - 在 `packages/dsh-figma-mcp/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-figma-mcp/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-figma-mcp exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-figma-mcp)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.3 (P) dsh-git-worktree：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-git-worktree/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中工作树取值写入
+  - 在 `packages/dsh-git-worktree/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-git-worktree/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-git-worktree exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-git-worktree)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.4 (P) dsh-open-design-mcp：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-open-design-mcp/locale/zh.json` 与 `locale/en.json`，按设计 Data Models 表中 Open Design MCP 取值写入；两份 `meta.description` 为能力说明而非与 `meta.title` 逐字相同
+  - 在 `packages/dsh-open-design-mcp/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-open-design-mcp/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-open-design-mcp exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-open-design-mcp)_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.5 (P) dsh-open-in-editor：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-open-in-editor/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中在编辑器中打开取值写入
+  - 在 `packages/dsh-open-in-editor/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-open-in-editor/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-open-in-editor exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-open-in-editor)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.6 (P) dsh-prompt-hub：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-prompt-hub/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中提示词库取值写入
+  - 在 `packages/dsh-prompt-hub/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-prompt-hub/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-prompt-hub exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-prompt-hub)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.7 (P) dsh-session-notification：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-session-notification/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中声音提醒取值写入
+  - 在 `packages/dsh-session-notification/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-session-notification/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-session-notification exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-session-notification)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+- [x] 2.8 (P) dsh-ui-plus：补 locale 元数据、清单项与断言
+  - 新增 `packages/dsh-ui-plus/locale/zh.json` 与 `locale/en.json`，`meta.title` / `meta.description` 按设计 Data Models 表中界面增强取值写入
+  - 在 `packages/dsh-ui-plus/package.json` 的 `exports` 增加 `"./locale/*.json": "./locale/*.json"`，`files` 增加 `"locale"`
+  - 新增 `packages/dsh-ui-plus/tests/locale-meta.spec.ts`，按设计 Testing Strategy 断言存在、非空、精确取值及清单对齐
+  - 可观察完成：`pnpm -C packages/dsh-ui-plus exec vitest run tests/locale-meta.spec.ts --maxWorkers=1` 与 `node scripts/check-repo.mjs package-json` 均退出码 0
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Package Metadata Specs (dsh-ui-plus)_
+  - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 5.2_
+
+- [x] 3. Integration：打包清单与宿主展示核对
+- [x] 3.1 八包发布清单检查
+  - 对八个包分别运行 `npm pack --dry-run --json --ignore-scripts`，核对返回 `files` 列表同时包含 `locale/zh.json` 与 `locale/en.json`
+  - 运行 `node scripts/check-repo.mjs package-json` 确认八包无 `R-1-CM-RT-2` / `R-1-CM-RT-10` 违规
+  - 可观察完成：八包清单检查均含两份 locale 文件、门禁退出码 0；结果落 `task-back/pack-check.md`
+  - _Boundary: Package Manifest Entries, Package Metadata Specs_
+  - _Depends: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8_
+  - _Requirements: 2.3, 2.4_
+- [x] 3.2 宿主 3081 实测八包中英文展示与回落记录
+  - 构建八包并按既有 `install-local` 流程使 3081 实例（`http://127.0.0.1:3081`，`DSH_HOME=~/.dsh-plugins-workspace`，profile `web`）加载当前 worktree 产物，重启该实例；不触碰 63823 实例
+  - 逐页打开八包详情页，以 DOM 读数记录中文与英文 `h1` 标题和描述，核对为设计 Data Models 值且控制台无元数据诊断报错
+  - 按宿主文档/实现或宿主已装且无 locale 元数据的条目核对 12.2 / 12.3 回落行为，在 `task-back/measure-meta.md` 标注为宿主行为
+  - 若 3081 环境不可用或语言切换无法执行，在 `task-back/measure-meta.md` 明确写 `MANUAL_VERIFY_REQUIRED` 与缺口，不宣称通过
+  - 可观察完成：`task-back/measure-meta.md` 存在，含构建/重启命令退出码、八包中英文展示读数、12.2 / 12.3 回落记录或缺口；展示与设计表一致或如实标 `MANUAL_VERIFY_REQUIRED`
+  - _Boundary: Locale Metadata Assets, Package Manifest Entries, Host Metadata Resolution_
+  - _Depends: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.1_
+  - _Requirements: 3.1, 3.2, 3.3, 4.1, 4.2, 4.3_
+
+- [x] 4. 收尾：特性级校验
+- [x] 4.1 全量套件与覆盖矩阵
+  - 跑一次全量测试套件，输出落盘为验证证据：首行给出 `RC` 与失败清单，末行为退出码
+  - 本 spec 的全量套件命令为 `pnpm check:all`，通过判据为 9/9 通过
+  - 逐条给出需求 ID 的实现位与测试位，列出未满足项
+  - 跨任务一致性核对：同一契约在实现、测试、文档三处的表述无矛盾
+  - 设计端到端对齐核对：design.md 的组件与契约在代码中均有落点
+  - 核对 `git diff` 范围仅含八个包 `locale/**`、`package.json`、`tests/locale-meta.spec.ts` 与本 spec 证据文档；覆盖矩阵注明旧 spec `20261214-config-page-design-alignment` 需求 12 由本 spec 承接，并承接需求 4.1–4.3 的宿主回落结论（引用 `task-back/measure-meta.md` 并写入 `task-back/validate-full.md`）
+  - 可观察完成：`task-back/validate-full.md` 存在，结论为 `GO` / `NO-GO` / `MANUAL_VERIFY_REQUIRED` 之一，并点名全部未满足需求 ID
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3, 5.4_
+- [x] 4.2 完成断言
+  - 用例：`FEATURE_GO`（本 feature 可交付）
+  - 新鲜证据：证据产生之后代码无改动；有改动则重跑后再判
+  - 要件逐项核对并各附一线证据：全量套件结果、运行时冒烟、需求覆盖、跨任务集成、设计对齐
+  - 可观察完成：断言结论落盘，`MANUAL_VERIFY_REQUIRED` 时写明缺哪个要件，不得以「测试通过」代替其余要件
+- [x] 4.3 证据落盘与复核
+  - 证据文件首行给出 `RC` 与失败清单，末行为退出码；逐段与逐条款计数按需附上
+  - 确认 V1、V2 与逐任务评审读的是同一份证据，没有各跑一次
+  - 可观察完成：证据文件路径写回 `spec.json` 或 `tasks.md` 末尾，且能按该路径复跑得到相同退出码
+
+## 验证证据
+
+- 全量门禁证据：`task-back/verify-full.md`（首行 `RC=0 失败清单=无`，末行 `退出码：0`；`pnpm check:all` 9/9 通过，仅执行一次）
+- 特性级校验：`task-back/validate-full.md`
+- 完成断言：`task-back/complete-assertion.md`
+- 宿主实测：`task-back/measure-meta.md`
+- 打包清单检查：`task-back/pack-check.md`
+- 基线：`task-back/baseline.md`

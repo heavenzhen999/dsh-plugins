@@ -1,0 +1,495 @@
+# 实现计划
+
+## 任务
+
+- [x] 1. 基础：实例数据模型与配置迁移
+- [x] 1.1 定义 Config Provider 实例的值面与配置 schema（凭据引用字段已由第三批 18.2 移除）
+  - 在配置值面新增「额度类型」枚举，覆盖 DeepSeek、OpenRouter、OpenCode、OpenCode Go、Open Design Go、Command Code 六项，作为实例分类的唯一真源
+  - 新增实例形状：稳定 id、可空标签、关联的 DSH provider 标识、额度类型、凭据引用、沿用既有三窗口的阈值
+  - 开工前在 worktree 内执行 `pnpm install --frozen-lockfile`，否则类型检查与测试无法运行
+  - schema 落在宿主侧配置模块，实例数组默认为空；未知额度类型与缺字段一律拒绝
+  - 可观察完成：`pnpm -C packages/dsh-cost-panel typecheck` 退出码 0；向 schema 投递未知额度类型时校验失败并给出字段路径
+  - _Requirements: 2.1, 2.2_
+- [x] 1.2 旧配置向实例数组迁移（凭据引用占位已由 18.2 移除；迁移的可观察完成改为「迁移结果不含凭据键」）
+  - 读取旧的「按 provider 单份」配置，逐 provider 生成一条实例：仅对旧形态下被写入过的行（`apiKey` / `baseUrl` 非空白，或阈值与进度维度偏离默认）生成，未被写入的行不生成，故新装默认配置下实例数组仍为空
+  - 实例的额度类型取该 provider 键自身：旧行键域恒为 `PANEL_PROVIDERS`，与通道 registry 的 `CHANNELS` 同键，无面板外取值，故不产生 `opencode`（登记留位）
+  - 实例的凭据引用写既有引用名作占位（明文 `apiKey` 不搬迁，`R-1-HS-CFG-6`）；该引用解析不到时该实例按「未配置凭据」展示，由用户在各实例上重填
+  - 迁移以「`configProviders` 键是否已持久化」为唯一闸门：该键不存在时执行迁移，键存在时（含已持久化为空数组 `[]`）一律原样返回、不再扫描旧 `providers`，保证实例被删空后不复活；不引入额外标记位
+  - 该闸门依赖两个写面前提，由 3.3 承接并补一条持久化往返断言：删除最后一个实例必须把 `configProviders` 持久化为 `[]` 而非整键 `unset`（`unset` 会让键消失、闸门重开）；且写入路径需能通过宿主 volatile 路径校验
+  - 旧字段保留只读；「不再作为写入目标」由 5.1 在设置卡上移除 `providers` 逐叶写入时承接，本任务不删旧键
+  - 迁移过程中任一条失败时不写盘，保留原有配置原样，并把实例列表降级为空
+  - 可观察完成：给定含写入痕迹的旧配置样例，加载后实例条数等于被写入过的 provider 条数，各实例阈值与旧值逐项相等、凭据引用等于既有引用名；迁移后把实例删空再加载一次，实例仍为 0 条
+  - _Requirements: 2.1, 2.2, 7.3_
+- [x] 1.3 迁移用例（表驱动）（断言口径已由 18.2 改为「迁移结果不含凭据键」）
+  - 覆盖四种输入：完整旧配置、空旧配置、旧配置含未知 provider、旧配置字段缺失
+  - 断言迁移幂等：对迁移结果再跑一次迁移，实例数量与取值不变
+  - 可观察完成：迁移用例全绿，四类输入各有一条断言
+  - _Requirements: 2.1, 7.3_
+
+- [x] 2. 基础：按实例解析凭据（整段已由 18.3、18.4 撤销）
+- [x] 2.1 实例级凭据解析入口（已由 18.3 撤销）
+  - 新增按实例解析的入口，内部沿用既有三级链（显式值、路由发现、AMR 配置），由实例的凭据引用决定第一级键
+  - 凭据引用为空时直接返回「未配置凭据」，不发起任何网络请求
+  - 不得因实例化而改变既有 provider 级解析的行为与降级口径
+  - 可观察完成：空凭据引用用例断言取数函数零调用；显式凭据用例返回该实例自己的键
+  - _Requirements: 2.2, 2.4, 7.3_
+- [x] 2.2 凭据状态投影到状态视图（已由 18.4 撤销）
+  - 状态视图为每个实例附带「已配置凭据 / 未配置凭据」的派生标记，供设置卡与显示面共用
+  - 标记只由**该实例自己的**凭据引用能否解析决定（只认实例 ref 这一级命中），不从取数结果反推，也不因路由发现或 AMR 命中而改判；无法解析时写「未配置凭据」，与实例级明示降级口径一致
+  - 可观察完成：构造一个无凭据实例，状态视图中该实例标记为未配置，且其余实例标记不受影响；实例 ref 填成不存在的名字、但路由发现与 AMR 均可命中时，该实例标记仍为未配置
+  - _Requirements: 2.3, 2.4_
+
+- [x] 3. 基础：实例管理接口
+- [x] 3.1 定义实例管理路径与载荷形状
+  - 新增实例集合路径常量（创建与列表），以及按实例 id 的更新与删除路径
+  - 定义创建、更新、删除三种请求的载荷形状，列表项复用状态视图的实例投影
+  - 可观察完成：路径常量集中声明且无字面量散落；载荷类型在宿主与浏览器两侧共用同一份声明
+  - _Requirements: 1.2_
+- [x] 3.2 状态视图暴露 provider 候选列表
+  - 状态视图固定包含当前已发现的 provider 候选列表，供新增弹窗与损坏态判定共用
+  - 该列表与损坏态判定读的是同一份发现结果，不引入第二个来源
+  - 可观察完成：状态视图类型含该字段，且有用例断言其与发现结果逐项一致（含空发现的空数组）
+  - _Requirements: 1.2, 1.4, 4.1_
+- [x] 3.3 实例增删改端点（更新载荷里的凭据引用字段已由 18.4 移除）
+  - 创建端点：校验额度类型与关联 provider 的兼容性，落盘后返回新状态
+  - 更新端点：只改目标实例的名称、凭据引用与阈值；`sourceProviderId` 与额度类型创建后不可变，对这两个字段的写入直接拒绝
+  - 其他实例原值不动
+  - 删除端点：只移除目标实例；失败时全量回滚，不留半删除状态
+  - 三类失败一律复用既有错误信封，错误码沿用浏览器侧的解码约定
+  - 可观察完成：三个端点各有成功与失败用例；更新用例断言其他实例字节级不变
+  - _Requirements: 1.3, 1.7, 2.5, 3.1, 3.3_
+- [x] 3.4 端点集成测试
+  - 覆盖创建后状态视图出现新实例、更新后只有目标实例变化、删除后列表缩短
+  - 覆盖错误信封：不兼容额度类型、未知实例 id、尝试改写 provider 或额度类型被拒、写入失败
+  - 可观察完成：集成用例全绿，且失败分支各有一条断言落在错误码上
+  - 范围外（已在 `docs/limits/cost-panel.md` 登记为已知限制）：实例写操作触发插件重挂这条真实宿主路径不在本任务的验证范围；重挂后 client 是否自动重读同样未证实
+  - _Requirements: 1.3, 1.7, 3.3_
+
+- [x] 4. 基础：浏览器侧状态、文案键与样式基线
+- [x] 4.1 状态模型与浏览器侧接口方法
+  - 状态模型新增实例集合字段，作为设置卡、常驻卡、详情弹窗三处唯一数据源
+  - 浏览器侧接口补创建、更新、删除三个方法，错误处理复用既有信封解码
+  - 可观察完成：三处组件读到的实例集合来自同一字段；接口方法各有成功与失败用例
+  - _Requirements: 7.1, 7.2_
+- [x] 4.2 新增文案键（其中「未配置凭据」键已由 19.3 删除）
+  - 按设计稿的文案清单补齐新增入口、弹窗两级选择、损坏徽标、删除、空态、详情标题、未配置凭据、限制模式以外的全部键
+  - 键名进 `KEY` 常量，`zh` 与 `en` 两侧同时补齐，任一侧缺键或多键在类型检查阶段报错
+  - 文案与设计台 `design/cost-panel-sidebar/` 各屏逐字一致，组件只引用 `KEY` 常量，不写字面量
+  - 可观察完成：两侧字典键集合相等；`pnpm -C packages/dsh-cost-panel typecheck` 退出码 0
+  - _Requirements: 1.1, 4.1, 5.1, 6.1_
+- [x] 4.3 设计 token 镜像与深色映射
+  - 把设计台 `tokens.css` 的配色、字号、圆角、阴影镜像成插件样式变量，组件一律引用变量，不写字面量色值
+  - 浅色取设计台原值；深色按同一批语义键映射出对应取值，`accent`、`warn`、`danger` 保持不变
+  - 映射结果回写设计台 tokens.css，使两处取值同源
+  - 可观察完成：浅色下任一页面取色与设计台一致；切换主题后背景与文字对比度均不低于 4.5:1
+  - _Requirements: 7.5_
+
+
+- [x] 5. 核心：设置卡
+- [x] 5.1 (P) 拆出行项内核，停止按 provider 枚举出卡
+  - 把现有 provider 面板中的行项渲染能力抽成可复用内核，供实例卡调用
+  - 移除「按 provider 枚举固定出 N 张卡」的渲染路径，改为渲染实例数组
+  - 既有行项的外观与控件行为不变
+  - 可观察完成：设置卡渲染结果由实例数组长度决定，不再固定为 provider 数量
+  - 范围外（由控制器裁决）：旧 provider 行的 `warnThreshold` / `lowThresholdPercent` / `progress.dimension` 在 5.1 起不再有任何写入面，它们服务的是旧「按 provider 单张卡」形态，实例化后的卡面以三窗口阈值与损坏态/凭据为内容，故本 spec 不为这三个字段设承接票；其残留行为（读到旧值仍生效、但无法从卡面修改）登记在 `docs/limits/cost-panel.md`
+  - _Boundary: client/settings/provider-panel_
+  - _Depends: 4.1, 4.2_
+  - _Requirements: 2.3_
+- [x] 5.2 实例卡展示与行内编辑（凭据入口与「未配置凭据」警示标已由 19.2 移除）
+  - 实例卡首行是状态点、实例名、额度类型标签与删除，次行是各窗口的「当前值 + 阈值」，右端是凭据入口
+  - 实例名分两段：provider 名以只读淡色呈现，其后是用户可编辑的自定义名；点击名字就地进入编辑，失焦即生效
+  - 次行的当前值取自与额度条同一份额度结论，阈值可编辑；两者的改动都即时保存，只作用于该实例
+  - 卡面不提供保存与放弃操作；常态下不显示凭据状态，未配置时在实例名后出「未配置凭据」警示标
+  - 范围与裁决：本票**不接**实例级额度读数。状态视图目前无实例读数字段（`balances` 按 provider 组织），按实例取数归 9.1、单行额度条与详情归 7.1/8.1；故次行「当前值」列按单点占位显示破折号 `—`（不写 0、不伪造数值），9.1 落地时由该占位点接入
+  - 可观察完成：改名后该实例标签变化而 provider 前缀不变；编辑阈值后另一实例取值不变；卡面上不存在保存类按钮；当前值列在有实例有阈值时为 `—` 而非 `0`
+  - _Boundary: client/settings/config-provider-card_
+  - _Depends: 5.1_
+  - _Requirements: 1.6, 1.7, 2.2, 2.3, 2.4, 2.5, 2.6_
+- [x] 5.3 凭据弹层（弹层已由 19.3 删除）
+  - 实例卡次行右端提供「凭据」入口，打开独立的只读凭据弹层
+  - 弹层只做**只读展示 + 指引**：展示该实例的凭据状态（派生标记 `credentialConfigured`），说明行点明「凭据在 DSH 模型配置的 Provider 部分设置，本面板只读」；弹层内零可编辑控件（`input` / `textarea` / `[contenteditable]` / `[role=textbox]` 全无），底部只留「关闭」，不保留永远禁用的保存按钮
+  - 未配置凭据的实例，该入口以强调色呈现；关闭弹层不改动任何实例状态
+  - 裁决（2026-11-16，用户拍板）：需求 2.7「显式确认后保存」在本 spec **不实现**——凭据值一律从 DSH 模型配置的 Provider 部分取，与本包既有解析链一致（显式 `apiKey` → DSH 路由发现读 `apiKeyEnv` → 仅 open-design 读 AMR）；插件侧不写凭据值，也不给 `dsh.client.inject` 补 `remote.credentials`。该限制登记在 `docs/limits/cost-panel.md`
+  - 可观察完成：未配置实例的入口为强调色；弹层内查不到任何可编辑控件；弹层内文案逐字等于 `KEY` 常量渲染值（无硬编码中文）；关闭后 `updateInstance` 调用计数为 0
+  - _Boundary: client/settings/credential-dialog_
+  - _Depends: 5.2_
+  - _Requirements: 2.4, 2.7_
+- [x] 5.4 损坏态渲染
+  - 关联 provider 不在当前发现结果中时，卡片渲染为损坏态：红边与徽标，内部控件全部禁用
+  - 损坏态只保留删除一个操作，并说明可经 DSH 侧改好 provider 后自动恢复
+  - 损坏态不落库，余额位留空且不伪造数值；取数跳过不在本条范围，由 9.1 承接
+  - 可观察完成：构造一个损坏实例，渲染出徽标与恰好一个可用操作，内部输入控件为禁用状态
+  - _Boundary: client/settings/config-provider-card_
+  - _Depends: 5.2_
+  - _Requirements: 4.1, 4.2_
+- [x] 5.5 设置卡挂载实例列表与新增入口
+  - 设置卡渲染实例列表，并在列表末尾固定一行新增入口
+  - 点击新增入口打开配置弹窗，弹窗开关状态由设置卡持有
+  - 实例为空时渲染空态说明与新增入口
+  - 可观察完成：空实例时只出现空态与新增行；点击新增行后弹窗可见
+  - _Requirements: 1.1, 3.2_
+- [x] 5.6 实例卡测试（卡面凭据断言已由 19.2 改写为「无凭据面」的结构断言）
+  - 覆盖损坏态操作集、凭据缺失、行内改名、单实例编辑不影响其他实例、列表按实例数组渲染
+  - 可观察完成：五条用例全绿，损坏用例断言可用操作数为 1
+  - _Requirements: 1.6, 2.2, 2.4, 2.5, 2.6, 4.1, 4.2_
+
+- [x] 6. 核心：新增实例的弹窗
+- [x] 6.1 两级选择弹窗
+  - 第一级候选来自 14.1 的候选表，弹窗不自行过滤（原口径：不按本插件能否读取过滤），第二级列额度类型
+  - 额度类型一律由用户手选，不预填、不按 provider 推断；两项未齐时确认按钮为关态
+  - 候选为空时在弹窗内说明缺哪一项并保持确认关态
+  - 确认后调用创建接口，成功后关闭弹窗并刷新状态
+  - 可观察完成：未选额度类型时确认按钮为禁用态；两项选定后创建成功并在列表末尾新增一张卡
+  - _Requirements: 1.1, 1.2, 1.4_
+- [x] 6.2 默认命名与 provider 只读约束
+  - 用户未填名称时用 provider 名作默认名，同一 provider 下重名时追加序号
+  - 用户填写的名称原样保存，不做裁剪或去重改写
+  - 弹窗与实例卡都不得提供修改 provider 本身的入口
+  - 可观察完成：空名称连续创建两张同 provider 实例，两者默认名不同；界面上不存在改写 provider 的控件
+  - _Requirements: 1.3, 1.5, 1.7_
+- [x] 6.3 新增链路测试
+  - 覆盖空候选禁用、类型未选禁用、确认后列表新增一张卡、重名自动加序号
+  - 可观察完成：四条用例全绿，且确认后断言列表长度加一
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
+
+- [x] 7. 核心：Sidebar 常驻额度条
+- [x] 7.1 (P) 单行额度条
+  - 额度条固定两行：首行是状态点、实例名与刷新时间，次行是该实例各窗口的剩余额度
+  - 一条只渲染一个实例；多实例时左缘出竖条并在右下出点列标当前位置，高度恒定不随实例数增长
+  - 状态点与数值按可用、低于阈值、已耗尽、无数据四档着色；低阈值只染对应数值，不整条染色
+  - 取不到数时写原因或破折号，不写 0、不给危险色
+  - 实例为空时显示空态与进入设置的入口
+  - 可观察完成：构造 5 个实例时额度条高度不变；构造 0 个实例时显示空态文案
+  - _Boundary: client/panels/instance-strip-card_
+  - _Depends: 4.1, 4.2, 4.3_
+  - _Requirements: 5.1, 5.2, 5.3, 5.5, 5.6, 5.7_
+- [x] 7.2 额度条挂到既有余额卡位
+  - 用单行额度条替换原单卡挂载点，槽位与注册方式不变
+  - 轮播切换与额度更新都只改内容，不重建整条
+  - 可观察完成：同一个槽位下渲染出额度条；注入一次新状态后读数变化且节点结构不变
+  - _Depends: 7.1_
+  - _Requirements: 5.3, 5.4_
+- [x] 7.3 额度条测试
+  - 覆盖高度恒定、四档着色、轮播指示、空态、结论随状态更新
+  - 可观察完成：五条用例全绿，高度与着色断言落在计算样式与文本上
+  - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
+
+- [x] 8. 核心：实例详情
+- [x] 8.1 (P) 详情弹层
+  - 弹层一列到底，逐个实例给出 provider 名、额度类型、额度结论、阈值与最近刷新时间
+  - 每家按自己的口径排：订阅窗口给三个百分比，绝对余额给一个金额，无数据写原因
+  - 阈值只对订阅窗口段出现：阈值是「窗口最低可用百分比」，对绝对余额没有可解释的取值，故金额段不显示阈值行
+  - 损坏实例只显示损坏说明，不出现任何写操作
+  - 弹窗打开期间随状态更新同步刷新内容；关闭后不改变任何实例配置
+  - 可观察完成：订阅窗口段的读数与阈值都存在且取自已投影状态，金额段只出金额与原因；含一个损坏实例时该段只出说明文字
+  - _Boundary: client/panels/instance-dialog_
+  - _Depends: 4.1, 4.2, 4.3_
+  - _Requirements: 6.1, 6.2, 6.4_
+- [x] 8.2 浮层让位给详情
+  - 额度条是详情唯一入口；原 provider 浮层与旧单卡挂载点一并移除，不保留第二套入口
+  - 浮层层级与关闭行为保持既有约束
+  - 空态额度条的「前往设置」入口在真实槽位里必须可点（7.2 起该回调未接线，属可见退化，本票接线恢复）
+  - 可观察完成：点击额度条后详情可见；原浮层与旧单卡节点均不再渲染；空态下点击「前往设置」能打开设置面
+  - _Depends: 8.1_
+  - _Requirements: 5.5, 5.6, 6.3_
+- [x] 8.3 详情测试
+  - 覆盖逐实例投影字段（含阈值）、损坏段操作数、打开期间更新、关闭不改配置
+  - 可观察完成：四条用例全绿，损坏段断言写操作数为 0
+  - _Requirements: 6.1, 6.2, 6.3, 6.4_
+
+- [x] 9. 集成：按实例取数
+- [x] 9.1 定时与手动刷新改为按实例
+  - 两条刷新触发改为按实例逐个取数，缓存键由 provider 标识改为实例标识
+  - 损坏实例不进入取数队列，余额位保持空值
+  - 单实例取数失败只影响该实例的结论，不拖累其他实例
+  - 各实例刷新时间自此不再同步：详情弹层由单处头部时间改为按段显示各自的刷新时间（8.1 落的是同步口径下的头部单处，设计稿只画了那一种）
+  - 可观察完成：构造一个损坏实例与两个正常实例，一轮刷新后只有两个正常实例发起请求，损坏实例结论为空；详情各段的刷新时间与各自实例的取数时刻相同
+  - _Depends: 18.4（原 2.1 已撤销：取数入口按 provider 级凭据解析）_
+  - _Requirements: 4.3, 6.1, 7.4_
+
+- [x] 10. 集成：一致性、损坏恢复、删除与收口
+- [x] 10.1 三面一致性
+  - 同一状态下设置卡、额度条、详情三处显示的额度结论逐字相同
+  - 新增与删除各触发一次刷新后，三处同步反映变化
+  - 单实例取数失败时三处给出同一结论，不出现一处成功一处失败
+  - 失败原因只写在有两面槽位的额度条与详情上并逐字相同；设置卡当前值列按设计稿的无数据口径写 `—`（`.thr dd` 无档位槽位，三窄格塞整句会重复折行），以同结论表达同一事实
+  - 可观察完成：三面取值比对断言全绿；额度条与详情两处的失败原因逐字相同，设置卡侧同实例同结论
+  - _Requirements: 6.2, 7.1, 7.2, 7.3_
+- [x] 10.2 损坏态自动恢复
+  - 实例关联的 provider 重新出现在 DSH 发现结果中时，该实例自动解除损坏态并恢复取数
+  - 恢复过程不需要用户操作，也不改写实例的凭据与阈值
+  - 恢复后三处显示面同步脱离损坏态
+  - 可观察完成：把 provider 从发现结果移出再放回，一轮刷新后实例徽标消失且读数恢复
+  - _Depends: 5.4, 9.1_
+  - _Requirements: 4.4, 4.5_
+- [x] 10.3 删除流程与空态回归
+  - 删除只移除目标实例，其他实例的取值不变
+  - 删除最后一个实例后回到空态，设置卡与额度条同时进入空态
+  - 删除失败时保留实例并提示失败原因，不出现半删除
+  - 可观察完成：从两个实例删到零的过程中，每步断言剩余实例数，终态断言两处空态同时出现
+  - _Requirements: 3.1, 3.2, 3.3_
+- [x] 10.4 版本 lockstep 与已知限制登记
+  - 五处版本号同值递增：包清单、版本出口常量、版本断言、包 README 抬头、已知限制文档抬头
+  - 已知限制文档登记实例化后的新增限制：provider 消失即损坏；无面板通道归属的 provider 加不进实例（创建面 `isCompatiblePair` 判 `incompatible-kind`、schema 枚举只含五家面板通道），而能加进来却取不到数的通道恒为无数据；实例读数不落盘缓存（重启后首帧为无数据态，不是 loading）；`providers[].balance` 与 `dataAsOf` 在实例形态下不刷新（有旧缓存文件时读到的是陈旧真值，无缓存时是占位）
+  - `docs/limits/cost-panel.md` 里「client 侧删除后是否自动重读未证实」这条已由 10.3 证实（`removeInstance → dropInstance → reload()`），本票就地改写该条：拆成「自动重读 = 已证实」与「实例写入触发插件重挂载 = 仍未证实」两件
+  - 包 README 的「配置单位」口径改为实例，删除「按 provider 固定出卡」的旧表述
+  - 可观察完成：五处版本取值逐字相等；文档中无旧口径残留表述；版本断言用例通过
+  - _Requirements: 7.1_
+
+- [x] 11. 收尾：特性级校验
+- [x] 11.1 全量套件与覆盖矩阵
+  - 跑一次全量测试套件，输出落盘为验证证据：首行给出 `RC` 与失败清单，末行为退出码
+  - 逐条给出需求 ID 的实现位与测试位，列出未满足项
+  - 跨任务一致性核对：同一契约在实现、测试、文档三处的表述无矛盾
+  - 设计端到端对齐核对：design.md 的组件与契约在代码中均有落点
+  - 可观察完成：`task-back/validate-full.md` 存在，结论为 `GO` / `NO-GO` / `MANUAL_VERIFY_REQUIRED` 之一，并点名全部未满足需求 ID
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4, 7.5_
+- [x] 11.2 完成断言
+  - 用例：`FEATURE_GO`（本 feature 可交付）
+  - 新鲜证据：证据产生之后代码无改动；有改动则重跑后再判
+  - 要件逐项核对并各附一线证据：全量套件结果、运行时冒烟、需求覆盖、跨任务集成、设计对齐
+  - 可观察完成：断言结论落盘，`MANUAL_VERIFY_REQUIRED` 时写明缺哪个要件，不得以「测试通过」代替其余要件
+- [x] 11.3 证据落盘与复核
+  - 证据文件首行给出 `RC` 与失败清单，末行为退出码；逐段与逐条款计数按需附上
+  - 确认 V1、V2 与逐任务评审读的是同一份证据，没有各跑一次
+  - 可观察完成：证据文件路径写回 `tasks.md` 末尾或 `spec.json`，且能按该路径复跑得到相同退出码
+
+- [x] 12. 对齐：需求重编号与旧口径替换
+- [x] 12.1 全量重映射表与缺口清单
+  - 逐条给出 1.1–1.11 与 4.6 在既有任务（3.2 / 3.3 / 5.2 / 6.1 / 6.2 / 6.3）中的落点，标出未承接项
+  - 缺口清单按「需补实现 / 需补断言 / 已被本批替代」三档归类
+  - 只读核对，不改既有任务条目，除 12.2 明列的 6.1 一处
+  - 可观察完成：`task-back/remap-batch2.md` 存在，43 个需求 ID 逐条有落点或缺口归类
+  - _Requirements: 1.1, 1.2, 1.7, 1.8, 1.9, 1.10, 1.11_
+- [x] 12.2 就地替换 6.1 的候选过滤口径并补齐缺口
+  - 6.1 条目里「不按本插件能否读取过滤」就地改写为「候选来自 14.1 的候选表，弹窗不自行过滤」（保留原口径为括注追溯刻度）
+  - 按 12.1 的「需补断言」清单补齐缺失断言，不重写已满足的实现
+  - 可观察完成：6.1 条目文本已替换；缺口清单里「需补断言」项清零，「需补实现」项移交 13/14
+  - _Boundary: client/settings, tests/client/settings_
+  - _Depends: 12.1_
+  - _Requirements: 1.1, 1.2, 1.7, 1.8, 1.9, 1.10, 1.11_
+
+- [x] 13. 基础：provider 发现只产出「存在」集合
+  - 探测面覆盖默认模型通道、子代理允许清单、自定义通道对象键、官方直连通道的凭据引用字段；不以模型清单非空判定「已配置」
+  - 路由名到面板成员的别名字表补齐五家（官方直连归 DeepSeek，其余同名恒等）
+  - 账号类条目与面板没有取数通道的自定义通道不进该集合
+  - 集合按面板固定顺序去重；本票不产出「可选」集合，也不碰状态视图
+  - 可观察完成：单测里五家齐列；只有默认模型清单而无凭据引用的 DeepSeek 仍在集合内；账号类条目不出现
+  - _Boundary: behaviors/harness-providers_
+  - _Requirements: 1.3, 1.4_
+
+- [x] 14. 核心：状态视图分离候选与损坏态
+- [x] 14.1 候选表按凭据可解析过滤
+  - 候选表 = 存在集合 ∩ 该通道凭据可解析；这是「可选」集合的唯一产出点
+  - 过滤只读既有逐家凭据状态，不重复解析；保持面板固定顺序
+  - 可观察完成：构造一家凭据缺失时该家不在候选表，但同一响应里它的 provider 快照仍在且照常取数
+  - _Boundary: routes/state_
+  - _Depends: 13_
+  - _Requirements: 1.3, 1.6_
+- [x] 14.2 不可选条目与原因下发（显式集成票：跨 host 路由、协议、浏览器归一层与状态面的契约同步，不拆成局部实现票）
+  - 下发不可选条目 = DSH 模型配置里当前存在的通道中不在候选表的那部分，逐条附原因：面板无取数通道 / 凭据不可解析（数据源是发现结果的全量路由，不是存在集合——存在集合只含面板五家且五家都有 adapter，以其为源则「面板无取数通道」一档恒不可达）
+  - 契约三处同步：状态视图的类型定义、浏览器侧归一处、浏览器侧状态默认值与投影；旧宿主缺席按空数组
+  - 与实例、候选表共用同一次发现结果
+  - 可观察完成：构造两类不可选条目各一条，响应里两条都出现且原因分别正确；字段缺席时调用方不报错且不崩
+  - _Boundary: routes/state, routes/shared/route-face, shared/protocol, client/behaviors/api, client/behaviors/store_
+  - _Depends: 13, 14.1_
+  - _Requirements: 1.5_
+- [x] 14.3 损坏态判定改用「存在」集合
+  - 损坏态 = 关联通道不在存在集合；凭据不可解析不参与判定
+  - 损坏态、候选表、不可选条目读同一份发现结果，不新增发现来源
+  - 可观察完成：某实例的凭据被移除后它仍不是损坏态且照常取数；通道从配置中移除时它转为损坏态
+  - _Boundary: behaviors/harness-providers, routes/state, routes/refresh, shared/protocol, client/behaviors, client/settings (config-provider-card / cost-panel-settings-card), client/panels (instance-dialog / sidebar-strip-panel), index 装配面_
+  - _Depends: 14.1, 14.2_
+  - _Requirements: 4.1, 4.4, 4.6_
+
+- [x] 15. 核心：新增弹窗的不可选说明行
+- [x] 15.1 说明行渲染
+  - 弹窗在两级选择之下追加一条只读说明行，逐条列出不可选条目与原因
+  - 说明行内不提供任何可交互控件，不可点击、不可展开为选项
+  - 无不可选条目时不渲染该行
+  - 可观察完成：构造两条不可选条目时说明行文本含两者与各自原因；构造零条时该行不存在；行内可交互控件数量为零
+  - _Boundary: client/settings/add-provider-dialog_
+  - _Depends: 14.2_
+  - _Requirements: 1.5_
+- [x] 15.2 说明行文案键与测试
+  - 新增文案键并在中英两侧登记，文案不写死在组件里
+  - 覆盖说明行的条目集合、两档原因文案、零条不渲染、行内无可交互控件
+  - 可观察完成：四条用例全绿，文案断言取常量而非字面量
+  - _Depends: 15.1_
+  - _Requirements: 1.5_
+
+- [x] 16. 集成：发现调用点收敛与跟随
+- [x] 16.1 发现调用点的收敛与钉值
+  - 全包只保留一个发现探针实例，不因新增派生态而多建；既有注入保持「取用即刷新」语义，不改成纯读缓存
+  - 一次状态组装内只取一次发现结果，候选表、不可选条目与损坏态判定共用该次结果
+  - 调度器侧沿用既有探针（同一实例），不自建第二个发现来源
+  - 不引入跨请求缓存
+  - 可观察完成：单测断言一次状态组装内发现被调用一次；断言全包只构造一个探针实例
+  - _Boundary: index 装配面, routes/shared/route-face_
+  - _Depends: 14.1, 14.2, 14.3_
+  - _Requirements: 1.6, 7.4_
+- [x] 16.2 跟随与同源的集成用例
+  - 覆盖：配置新增通道后候选表与不可选条目同步；凭据失效后候选表移除该家而实例不判损坏
+  - 可观察完成：两条集成用例全绿，且断言三处结论来自同一次发现
+  - _Depends: 16.1_
+  - _Requirements: 1.6, 4.6_
+
+- [x] 17. 收尾：特性级校验
+- [x] 17.1 全量套件与覆盖矩阵
+  - 跑一次全量测试套件，输出落盘为验证证据：首行给出 `RC` 与失败清单，末行为退出码
+  - 逐条给出需求 ID 的实现位与测试位，列出未满足项
+  - 跨任务一致性核对：同一契约在实现、测试、文档三处的表述无矛盾
+  - 设计端到端对齐核对：design.md 的组件与契约在代码中均有落点
+  - 可观察完成：`task-back/validate-batch2.md` 存在，结论为 `GO` / `NO-GO` / `MANUAL_VERIFY_REQUIRED` 之一，并点名全部未满足需求 ID
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4, 7.5_
+- [x] 17.2 完成断言
+  - 用例：`FEATURE_GO`（本 feature 可交付）
+  - 新鲜证据：证据产生之后代码无改动；有改动则重跑后再判
+  - 要件逐项核对并各附一线证据：全量套件结果、运行时冒烟、需求覆盖、跨任务集成、设计对齐
+  - 可观察完成：断言结论落盘，`MANUAL_VERIFY_REQUIRED` 时写明缺哪个要件，不得以「测试通过」代替其余要件
+- [x] 17.3 证据落盘与复核
+  - 证据文件首行给出 `RC` 与失败清单，末行为退出码；逐段与逐条款计数按需附上
+  - 确认 V1、V2 与逐任务评审读的是同一份证据，没有各跑一次
+  - 可观察完成：证据文件路径写回 `spec.json` 或 `tasks.md` 末尾，且能按该路径复跑得到相同退出码
+
+> 编译口径：18.2 / 18.3 各票只要求「本边界内用例通过」，全仓类型检查归零由 18.4 这一次收口负责——去掉共享类型上的字段必然让消费方同时报错，分票验收时不假装能绿。
+
+- [x] 18. 基础：凭据来源收敛
+- [x] 18.1 (P) 补齐五家凭据发现目标
+  - 发现目标表为五家面板通道各列一组目标（每家是「命名空间 + 路由键」的数组）：DeepSeek 两家目标并列且按序短路——官方直连路由优先、`llm-deepseek` 命名空间根为回落；Command Code 与 Open Design 指向 DSH 模型配置里与之同名的 provider 键；OpenCode Go 与 OpenRouter 各一家
+  - 不新增发现来源：仍以宿主 settings 服务的只读面为主、配置文件为回落
+  - 表内容由单测逐家钉住，不靠行为用例反推
+  - 可观察完成：逐家断言目标表内容（DeepSeek 两家目标及优先级、其余四家各一家）；把 Command Code 的 provider 键从发现结果移出后该家不再可解析，移回后又可解析
+  - _Boundary: behaviors/harness-providers_
+  - _Requirements: 1.3, 4.6_
+- [x] 18.2 值面、schema 与迁移去凭据字段
+  - 实例形状去掉凭据引用，只剩稳定 id、可空标签、关联 provider、额度类型与三窗口阈值
+  - 读入旧值时剥离该键：不落回新配置、不经状态视图下发、任何界面都拿不到
+  - 旧「按 provider 单份」行里的明文密钥字段保留只作迁移判据（判断这一行当年是否被写入过），不再参与凭据解析
+  - 迁移分支不再产出该字段：旧行迁成实例时只搬关联 provider、额度类型与阈值；`tests/behaviors/config-providers-migration.spec.ts` 与 `config-providers-migration-matrix.spec.ts` 的断言改为「迁移结果不含凭据键」，`tests/behaviors/config.spec.ts` 的 schema 断言同步
+  - 可观察完成：含旧键的配置样例加载后实例可正常读写、再持久化的结果不含该键；三份迁移/schema 用例全绿；本票造成的编译中断点（协议投影、端点载荷、凭据链、装配面）已在回执中列成清单交给 18.4
+  - _Boundary: shared/types, shared/config, behaviors/config, tests/behaviors（迁移两份 + config）_
+  - _Requirements: 1.12, 2.6_
+- [x] 18.3 凭据链收敛为 provider 级单链
+  - 只保留按 provider 解析的一条链：DSH 侧该 provider 的显式密钥 → 该 provider 路由的凭据引用 → 仅 Open Design 的本地 AMR 兜底
+  - 删掉「面板自有 provider 行里的明文密钥」这一级，凭据只有一个来源；删掉按实例解析的两个入口，实例不再参与任何一级
+  - 失败口径不变：不可解析返回统一结论、永不抛错、明文只进请求参数、不回传不落盘
+  - 用例收口：`credentials.spec.ts`（两级优先级与短路、面板自有密钥不再生效）、`credentials-instance.spec.ts` 与 `credentials-instance-own.spec.ts` 合并、`state-instance-credentials.spec.ts` 删除，新建 `provider-credential-source.spec.ts`（逐家目标、短路顺序、AMR 门控）；`credential-chain.spec.ts` 经 `/state` 装配做断言，依赖装配面，归 18.4
+  - `isCredentialRefName` 助手保留：`config-providers-migration-matrix.spec.ts` 依赖它，随实例级入口一并删除会断掉 18.2 刚定稿的迁移用例
+  - 可观察完成：`credentials.spec.ts` 与新建的 `provider-credential-source.spec.ts` 通过；实例级入口与三份旧用例文件（`credentials-instance`、`credentials-instance-own`、`state-instance-credentials`）都不存在
+  - _Boundary: behaviors/credentials, tests/behaviors（credentials 改写；credentials-instance、credentials-instance-own、state-instance-credentials 删除；新建 provider-credential-source）_
+  - _Requirements: 1.3, 1.12, 2.7, 5.7_
+- [x] 18.4 显式集成：投影、调用点与装配面收口（跨面同步，不拆成局部实现票）
+  - 实例投影与协议去掉凭据引用名与「已配置凭据」派生标记；创建与更新载荷同步去该字段，带旧字段的载荷按未知键剥离语义忽略、不报错
+  - 调用点同步切换：状态视图的凭据标记派生（改读 provider 级解析）、调度器取数入口（按实例关联的 provider 解析）、包根导出与注入、`route-face` 的缝取值与成员
+  - 浏览器侧归一层同步：归一处不再解码凭据字段、状态默认值与投影同步，旧宿主缺席时的可选键口径不变；损坏态只读判定仍只读响应字段，不引入凭据面
+  - 约二十份引用该字段或标记的既有用例随类型面同步改：`tests/shared`（protocol-instances、types）、`tests/routes`（state-instances、state-instance-broken、instances、instances-integration、refresh-instances、state-followup-integration、shared/config-write、shared/instance-label）、`tests/behaviors`（credential-chain、discovery-convergence、scheduler-instances、scheduler-recovery）、`tests/client/behaviors`（api、store、instance-broken）、`tests/client/panels`（instance-dialog、instance-strip-card、strip-fixtures）、`tests/client`（three-face-consistency、recovery-three-face）——只改 fixture 与断言口径，不改用例意图
+  - 可观察完成：`pnpm -r typecheck` 退出码 0；状态响应里实例字段集合不含任何凭据键；带旧字段的更新请求成功且该实例其余取值不变
+  - _Boundary: shared/protocol, routes/state（投影与调用点）, routes/shared/route-face, routes/shared/instance-ops, behaviors/balance-scheduler, index 装配面, client/behaviors（api、store、instance-kind）, tests/shared, tests/routes, tests/behaviors（credential-chain、discovery-convergence、scheduler 两份）, tests/client/behaviors, tests/client/panels, tests/client（three-face-consistency、recovery-three-face）_
+  - _Boundary override（18.4，已登记）: 类型连带溢出 12 文件——`src/client/components/settings/{config-provider-card,cost-panel-settings-card,credential-dialog}.tsx`、`tests/client/components/settings/{add-instance-chain,config-provider-card,credential-dialog,delete-chain,settings}.spec`、`tests/behaviors/{credentials,provider-credential-source,balance/balance,scheduler}.spec`；另含 5 个实现面文件（`behaviors/{credentials,credential-state,harness-providers}`、`behaviors/balance/registry`、`client/settings/instance-item`）；以上只做 `InstanceStateView` 去字段的编译连带修正，不改语义（凭据入口与文案键的删除归 19.2 / 19.3）_
+  - _Depends: 18.1, 18.2, 18.3_
+  - _Requirements: 2.6, 5.7, 7.1_
+
+- [x] 19. 核心：界面与候选面的去凭据化
+- [x] 19.1 候选表与不可选说明行改按 provider 级凭据
+  - 候选表 = 存在集合 ∩ 该 provider 在 DSH 侧凭据可解析；与损坏态判定、不可选条目共用同一次发现
+  - 不可选条目的「凭据不可解析」一档保留；Command Code 在凭据可解析后不再落进该档
+  - 面板外的自定义通道仍以「本面板不支持读数」进说明行；本票只改候选面与说明行的数据源与用例，实例投影已在 18.4 收口
+  - 可观察完成：Command Code 在 DSH 侧配了凭据时出现在候选表；其凭据被移除后它进说明行并带「凭据不可解析」原因——损坏判定不在此票断言范围内，归 20.2
+  - _Boundary: routes/state（候选面与说明行）, tests/routes（state-provider-candidates、state-provider-unavailable）_
+  - _Depends: 18.1, 18.4_
+  - _Requirements: 1.3, 1.5, 1.6_
+- [x] 19.2 实例卡与设置卡去凭据面
+  - 实例卡右端不再有凭据入口；实例名后不再出现「未配置凭据」警示标；状态点改按有无可用读数呈现，不再由凭据派生
+  - 卡片只保留状态点、实例名（provider 前缀只读 + 可编辑自定义名）、额度类型标签、当前值与阈值、删除；设置卡不再持有凭据弹层开关
+  - 该 provider 无可用凭据时，实例卡读数位按既有无数据态呈现；额度条与详情的无数据态属既有能力，回归归 20.2
+  - 5.6 已落的「凭据缺失」与「未配置凭据」警示标断言同步改写为「卡面无凭据面」的结构断言，不另立票
+  - 可观察完成：卡片渲染结果里查不到凭据按钮、凭据弹层触发点与凭据状态标记（结构断言）；改名与改阈值仍即时保存
+  - _Boundary: client/settings/config-provider-card, client/settings/cost-panel-settings-card, tests/client/settings_
+  - _Depends: 18.4_
+  - _Requirements: 2.2, 2.4, 2.5, 2.6_
+- [x] 19.3 删除凭据弹层、文案键与设计台凭据屏
+  - 删除凭据弹层组件与其样式表，删除其测试
+  - 删除「凭据」「未配置凭据」两个文案键，中英两侧同步，不留死键；文案键集合断言随之更新
+  - 删除设计台的凭据屏；实例设置屏去掉凭据入口与警示标
+  - 可观察完成：仓库里不再有该弹层组件与那两个键；文案键集合断言与 typecheck 通过；设计台目录内无凭据屏
+  - _Boundary: client/settings/credential-dialog, client/i18n, tests/client/settings（credential-dialog 用例删除）, tests/client/i18n（instances-locales 两处键引用）, design/cost-panel-sidebar_
+  - _Boundary override（19.3，已登记）: 删除面连带 4 处——`tests/client/components/panels/sidebar-strip-panel.spec.tsx`（D4 的 z-index 对照物原指已删的 `credential-dialog.module.css`，改指现存 `add-provider-dialog.module.css`，口径不变）、`tests/client/i18n/locales.spec.ts`（移除四个死键的白名单项）、`src/client/components/panels/instance-dialog.module.css`（遮罩注释去掉对已删文件的对照，改为按现规则自述）、`tests/client/components/settings/config-provider-card.spec.tsx`（C15b 的键路径改字面量，随键退场同步）_
+  - _Depends: 19.2_
+  - _Requirements: 2.6_
+- [x] 20. 集成：一致性回归与文档收口
+- [x] 20.1 同 provider 多实例与三面一致性回归
+  - 同一实例在设置卡、额度条、详情三处给出同一结论（取数入口已在 18.4 切到 provider 级，本票只做回归断言）；不对跨实例的数值关系作断言——凭据同源与否属凭据面，不属显示一致性
+  - 阈值各自独立：改一张的阈值不影响另一张
+  - 新增与删除实例后三处在一个刷新内同步
+  - 可观察完成：三面取值比对用例全绿；两张同 provider 实例的阈值互不影响；不新增跨实例数值相等断言
+  - _Depends: 18.4, 19.1, 19.2_
+  - _Requirements: 2.7, 7.1, 7.2_
+- [x] 20.2 凭据失效与候选跟随的集成用例
+  - 覆盖：凭据失效后该家离开候选表、进说明行，在用实例不判损坏、仍发取数请求并转无数据态（额度条与详情写原因）
+  - 覆盖：凭据恢复后该家回到候选表，实例读数恢复
+  - 覆盖：一次状态组装只触发一次发现，三处结论同源
+  - 可观察完成：该组集成用例全绿，且「不判损坏」与「回到候选表」各有一条断言落在响应字段上
+  - _Depends: 19.1, 18.4_
+  - _Requirements: 1.6, 4.6, 5.7_
+- [x] 20.3 已知限制与版本 lockstep 收口
+  - 已知限制文档里「凭据只读」与「候选面与说明行的三条边界」两条就地改写为凭据面退场后的口径：凭据唯一来源是 DSH 模型配置、实例不再持有凭据、凭据可解析的自定义通道进候选
+  - 包 README 的配置单位表述同步为「provider + 额度类型 + 阈值」
+  - 五处版本号同值递增
+  - 可观察完成：文档中无「实例独立保存凭据」类表述；五处版本取值逐字相等且版本断言用例通过
+  - _Requirements: 1.5, 1.12, 2.6, 4.6_
+
+- [x] 21. 收尾：特性级校验
+- [x] 21.1 全量套件与覆盖矩阵
+  - 跑一次全量测试套件，输出落盘为验证证据：首行给出 `RC` 与失败清单，末行为退出码
+  - 逐条给出需求 ID 的实现位与测试位，列出未满足项
+  - 跨任务一致性核对：同一契约在实现、测试、文档三处的表述无矛盾
+  - 设计端到端对齐核对：design.md 的组件与契约在代码中均有落点
+  - 可观察完成：`task-back/validate-batch3.md` 存在，结论为 `GO` / `NO-GO` / `MANUAL_VERIFY_REQUIRED` 之一，并点名全部未满足需求 ID
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1, 3.2, 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4, 7.5_
+- [x] 21.2 完成断言
+  - 用例：`FEATURE_GO`（本 feature 可交付）
+  - 新鲜证据：证据产生之后代码无改动；有改动则重跑后再判
+  - 要件逐项核对并各附一线证据：全量套件结果、运行时冒烟、需求覆盖、跨任务集成、设计对齐
+  - 可观察完成：断言结论落盘，`MANUAL_VERIFY_REQUIRED` 时写明缺哪个要件，不得以「测试通过」代替其余要件
+- [x] 21.3 证据落盘与复核
+  - 证据文件首行给出 `RC` 与失败清单，末行为退出码；逐段与逐条款计数按需附上
+  - 确认 21.1、21.2 与逐任务评审读的是同一份证据，没有各跑一次
+  - 可观察完成：证据文件路径写回 `spec.json` 或 `tasks.md` 末尾，且能按该路径复跑得到相同退出码
+
+- [x] 22. 修正：Open Design 凭据来源口径（实测 401 的一条）
+- [x] 22.1 Open Design 不入发现表、只认本机 AMR 控制密钥
+  - 发现目标表把 `open-design` 从「指向 DSH 同名 provider 键」改回空数组：DSH 里该家的 key 是模型网关密钥（`amr-link`），对计费接口（`amr-api`）恒 401，两种钥匙不通用
+  - 凭据链对该家只走本地 AMR `profiles.prod.controlKey`，跳过来源一（显式密钥）与来源二（`apiKeyEnv`）——不是「兜底」，是唯一来源；其余四家两族来源不变
+  - 用例同步：`config-providers-migration.spec.ts` 的发现目标断言改为该家空数组；`provider-credential-source.spec.ts` 逐家钉值改为四家 + 该家空；`credentials.spec.ts` 里「DSH 模型密钥优先于 AMR」一项改为「DSH 模型密钥不参与」
+  - `docs/limits/cost-panel.md` 里「凭据唯一来源是 DSH 模型配置」就地补上该家例外，不新起条目
+  - 可观察完成：`pnpm -C packages/dsh-cost-panel test` 与 `pnpm -C packages/dsh-cost-panel typecheck` 均 RC=0；DSH 侧配了该家模型密钥时，解析结果仍为 AMR 控制密钥（断言 `source` 为 `amr-profile`）
+  - _Boundary: behaviors/harness-providers, behaviors/credentials, tests/behaviors, docs/limits/cost-panel.md_
+  - _Requirements: 1.3, 1.12_
+
+- [x] 23. 展示：额度口径与窗口裁剪
+- [x] 23.1 窗口能力真源与阈值行裁剪
+  - `shared/types.ts` 新增 `PROVIDER_WINDOWS`（deepseek / openrouter 空；opencode-go 三窗；command-code 与 open-design 只有 rolling / weekly），作为「某家产出哪些百分比窗口」的唯一真源
+  - 详情弹窗的阈值行（`thresholdTextOf`）与设置卡的阈值列都改读该表，不按固定三窗渲染
+  - 读数行不动：它取自 `percentByWindow` 实际存在的键，已天然裁剪
+  - 可观察完成：Open Design 实例的阈值行只有 5h 与周；DeepSeek / OpenRouter 实例不出现阈值行；OpenCode Go 三窗齐全；设置卡同样按家裁剪
+  - _Boundary: shared/types, client/panels/instance-dialog, client/settings/config-provider-card, tests/client/panels, tests/client/settings_
+  - _Requirements: 8.1, 8.2_
+- [x] 23.2 Command Code 月度金额档
+  - 适配器读上游 `credits.monthlyCredits`（剩余 credits，无上限），实现为 `BalanceView.monthlyRemaining`，不参与百分比、不参与阈值
+  - `instanceQuotaOf` 透传到实例视图；读数行在窗口之后追加「月 <n> credits」（整数或一位小数由实现取定，且不设阈值、不着色）
+  - 可观察完成：Command Code 实例读数行出现月度剩余金额且阈值行无「月」；其他家不出现该档
+  - _Boundary: behaviors/balance/command-code, behaviors/balance-scheduler（instanceQuotaOf 透传）, shared/types, client/panels/instance-dialog, tests/behaviors, tests/client/panels_
+  - _Requirements: 8.3_
+- [x] 23.3 正常档改成功色
+  - `--dcp-ok` 与设计台 `--ok` 改取标准 `success`（深 `#22C55E` / 浅 `#15803D`），深/浅两套成对
+  - `toneOfWindow` 判档逻辑不变（剩余 < 阈值 → 警示；≤ 0 → 危险），只改 normal 档色值
+  - `tests/client/components/settings/tokens.spec.ts` 的钉值同步；WCAG 对比度断言按新值重算
+  - 可观察完成：正常档读数与状态点为绿色；低于阈值仍为警示色；tokens 用例全绿
+  - _Boundary: client/settings/cost-panel-settings-card.module.css, design/cost-panel-sidebar/tokens.css, tests/client/components/settings/tokens.spec.ts_
+  - _Requirements: 8.4_
+- [x] 23.4 百分比整数化
+  - `formatPercent` 改为截断取整（`Math.trunc`），读数与阈值同口径；原「不取整」注释与用例断言同步改写
+  - 可观察完成：`94.92469138` → `93%` 量级的读数显示为整数；阈值显示不受影响；相应用例全绿
+  - _Boundary: client/behaviors/instance-quota, tests/client_
+  - _Requirements: 8.5_

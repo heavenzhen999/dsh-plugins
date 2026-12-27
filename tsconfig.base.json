@@ -1,0 +1,32 @@
+{
+  // 编译开关的固定集。十个插件包在这组取值上完全一致，逐字复制会让「改一处口径」变成
+  // 改十处、漏改还不报错；声明在仓库根一处，包内 tsconfig 只留 extends 与 include。
+  //
+  // 为什么是这 15 个键：它们共同定义「ES2022 + bundler 解析 + react-jsx + 严格模式 +
+  // 不做 emit + type-only 导入显式」这一套编译语义，任何一个取值变了都会改变全仓的类型检查
+  // 结果，因此不进包内。
+  //
+  // verbatimModuleSyntax 开启后，tsc 对「纯类型符号出现在值导入位置」报 TS1484，
+  // R-CODE-IMPORT-TYPE 由此获得判据；本文件是全仓编译开关的唯一来源，包内 tsconfig 只留 extends 与 include。
+  //
+  // types 取 ["node"] 而非空数组：本仓插件含 host 半区（node:http / node:net / Buffer），
+  // 与 dsh-desktop-launcher 同构（官方脚手架只对纯 browser 插件用空 types 数组）。
+  // 类型解析走 devDependencies 里声明的 @deepseek-ai/* npm SDK 包，绝不从 DSH 源码检出解析。
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  }
+}

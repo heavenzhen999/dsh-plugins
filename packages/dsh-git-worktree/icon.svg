@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DSH Git Worktree</title>
+  <rect width="64" height="64" rx="14" fill="#4176e6"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="12.75" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>
+  <path d="M15 17V47" fill="none" stroke="#cfe0ff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M15 32C22 32 22 18.6 31 18.6" fill="none" stroke="#cfe0ff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M15 32C22 32 22 45.6 31 45.6" fill="none" stroke="#cfe0ff" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="15" cy="17.5" r="2.8" fill="#fff"/>
+  <circle cx="15" cy="46.5" r="2.8" fill="#fff"/>
+  <circle cx="15" cy="32" r="4.6" fill="#fff"/>
+  <path d="M31 15.2C31 13.4 32.4 12 34.2 12H37.5C38.6 12 39.6 12.6 40.2 13.5L41.1 14.8H46C47.8 14.8 49.2 16.2 49.2 18V22.4C49.2 24.2 47.8 25.6 46 25.6H34.2C32.4 25.6 31 24.2 31 22.4V15.2Z" fill="#fff"/>
+  <path d="M31 42.2C31 40.4 32.4 39 34.2 39H37.5C38.6 39 39.6 39.6 40.2 40.5L41.1 41.8H46C47.8 41.8 49.2 43.2 49.2 45V49.4C49.2 51.2 47.8 52.6 46 52.6H34.2C32.4 52.6 31 51.2 31 49.4V42.2Z" fill="#fff"/>
+  <path d="M36 20.5H44" fill="none" stroke="#4176e6" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M36 47.5H44" fill="none" stroke="#4176e6" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

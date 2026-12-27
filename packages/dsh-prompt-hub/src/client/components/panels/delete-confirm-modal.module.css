@@ -1,0 +1,55 @@
+/** dsh-prompt-hub — 删除确认弹窗（`packages/dsh-prompt-hub/src/client/components/panels/delete-confirm-modal.tsx` 同源消费）：只放卡片版式，遮罩与居中层由宿主 `Modal` 提供。 */
+
+/**
+ * 宿主 `Modal` 把自身的 `.dialog` 与本组件的 className 合到同一节点：两个同名同特异度的类
+ * 谁后注入谁生效，卡片版式会随注入顺序漂移。类名写两遍抬高特异度，让这里的几何稳定胜出。
+ */
+.dialog.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 320px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(128, 128, 128, 0.35));
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-2, rgba(20, 20, 28, 0.96));
+  box-shadow: var(--dsw-elevation-prominent);
+}
+
+.text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary, #eee);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.action {
+  padding: 2px 8px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #eee);
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.08));
+}
+
+/** 危险动作（删除）：只取平台真正定义过的语义 token（`--dsw-alias-label-error` 主题里未定义，用它会永远落兜底色），取 state-error。 */
+.danger {
+  color: var(--dsw-alias-state-error-primary, #e5484d);
+  border-color: var(--dsw-alias-state-error-secondary, rgba(229, 72, 77, 0.45));
+}
+
+.danger:hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger, rgba(242, 90, 90, 0.15));
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Worktree",
+    "description": "Task-scoped git worktrees for DeepSeek Harness: isolated checkouts under the repository's .dsh/worktree/ directory, a durable per-repo manifest, and manual bring-back, finish, and remove actions."
+  }
+}

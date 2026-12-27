@@ -1,0 +1,186 @@
+/* 侧栏常驻额度条：宽跟随槽位、高 `--dcp-card-h`、两行网格。色值一律引 `--dcp-*`（token 载体在 `settings/settings-card.module.css`），状态点档位映射的唯一来源是 `host/behaviors/status-tier.ts`。*/
+
+.quota {
+  box-sizing: border-box;
+  position: relative;
+  /* 宽度口径 = 跟随槽位，不写死设计像素：100% 按包含块解析，`border-box` 收进边框与内边距，「不超出槽位」由声明本身保证；`--dcp-card-w` 只作镜像与命中区下限的参照，不参与本规则。 */
+  width: 100%;
+  height: var(--dcp-card-h);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: var(--dcp-sp-8);
+  row-gap: var(--dcp-sp-2);
+  padding: 0 9px 0 10px;
+  background: var(--dcp-surface);
+  border: 1px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dcp-shadow);
+  font-family: var(--dcp-font);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.quota:hover {
+  border-color: var(--dcp-idle);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--dcp-text) 7%, transparent);
+}
+
+.quota:focus-visible {
+  outline: 2px solid var(--dcp-accent);
+  outline-offset: 2px;
+}
+
+/* 静态态：无点击行为时去掉 hover 提亮，指针回到默认（设计稿 `.quota.is-static`）。 */
+.quotaStatic {
+  cursor: default;
+}
+
+/* 复合选择器而非 `.quotaStatic:hover`：后者与 `.quota:hover` 同权重，只能靠书写顺序压住；提到 (0,3,0) 后与段落次序无关。 */
+.quota.quotaStatic:hover {
+  border-color: var(--dcp-line);
+  box-shadow: var(--dcp-shadow);
+}
+
+.quotaName {
+  display: flex;
+  align-items: center;
+  gap: var(--dcp-sp-6);
+  min-width: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--dcp-text);
+}
+
+/* 实例名单行省略：超长不换行、不把条撑高。 */
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态点承载位：渲染归宿主 `StateDot`（`size={6}`），档位映射的唯一来源是 `host/behaviors/status-tier.ts`，本包不写点的色值。 */
+.dotSlot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.quotaWhen {
+  font-family: var(--dcp-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.2;
+  align-self: center;
+  color: var(--dcp-muted);
+}
+
+/* 次行：横跨两列；`overflow` / `white-space` 是增补——次行可能写上游派生的原因句，定高 48 里换行会顶出条外。 */
+.quotaRead {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-family: var(--dcp-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.2;
+  color: var(--dcp-muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 数值默认正文色；`.hot` / `.out` 只改这一个数值的颜色，不动整条。 */
+.quotaValue {
+  font-weight: 400;
+  color: var(--dcp-text);
+}
+
+/* 着色只落在数值这一个 `<b>` 上：阈值档暖色、耗尽档危险色，容器与其余窗口不动。 */
+.quotaValue.hot {
+  color: var(--dcp-warn);
+}
+
+.quotaValue.out {
+  color: var(--dcp-danger);
+}
+
+/* 窗口间 2×2 圆点分隔；胶囊圆角取宿主 28px 档（`--dsw-radius-panel`），2px 见方上被钳到 1px。 */
+.sep {
+  flex: none;
+  align-self: center;
+  width: 2px;
+  height: 2px;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dcp-idle);
+}
+
+/* 轮播位指示：左缘 2px 竖条，仅多实例时出现；圆角取宿主 28px 档，2px 宽上被钳到 1px。 */
+.ring {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dcp-text);
+  opacity: 0.9;
+}
+
+.pager {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  display: flex;
+  gap: 3px;
+}
+
+/* 点列的可访问名：视觉点列是 `aria-hidden`，辅助技术读不到位次，故另挂不占布局的文本（绝对定位 + 1×1 + `clip-path` 收边）。 */
+.pagerLabel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 单个点：圆角取宿主 28px 档（3px 见方上被钳到 1.5px，视觉仍是圆点）。 */
+.pagerDot {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dcp-idle);
+}
+
+/* 复合选择器：`.pagerOn` 与 `.pagerDot` 同权重，靠书写顺序压住背景色；提到 (0,2,0) 后与段落次序无关。 */
+.pagerDot.pagerOn {
+  background: var(--dcp-text);
+}
+
+/* 空态：虚线框、透明底、无阴影，整条可点进设置；复合选择器 `.quota.quotaEmpty` 提高特异性，与段落次序无关。 */
+.quota.quotaEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-style: dashed;
+  border-color: var(--dcp-idle);
+  box-shadow: none;
+  background: transparent;
+  color: var(--dcp-muted);
+  font-size: var(--dsw-font-xxs-12-font-size);
+}
+
+.emptyLink {
+  color: var(--dcp-accent);
+}

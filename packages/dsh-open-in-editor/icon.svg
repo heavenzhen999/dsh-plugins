@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DSH Open in Editor</title>
+  <rect width="64" height="64" rx="14" fill="#4176e6"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="12.75" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>
+  <rect x="10" y="18" width="36" height="34" rx="6" fill="none" stroke="#fff" stroke-width="3"/>
+  <path d="M16 25H28" fill="none" stroke="#cfe0ff" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M25 33L18.5 39.5L25 46" fill="none" stroke="#cfe0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M37 33L43.5 39.5L37 46" fill="none" stroke="#cfe0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38.5 29.5L50.5 17.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M43 17.5H50.5V25" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

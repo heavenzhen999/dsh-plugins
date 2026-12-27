@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "UI enhancements",
+    "description": "DeepSeek Harness Web GUI enhancements: a more compact expanded sidebar layout and a one-plugin-per-row footer action slot, controlled by a settings-card switch."
+  }
+}

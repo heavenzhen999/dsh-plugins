@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261129-standards-enforcement",
+  "created_at": "2026-11-29T02:17:36+08:00",
+  "updated_at": "2026-12-02T11:20:21+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "只改条款文案、判定器与门禁口径，无新增或改动屏级界面结构；按 ui-design-gate §三 属「门禁、脚本、文档形态」",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": false
+}

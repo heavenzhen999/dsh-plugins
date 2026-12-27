@@ -1,0 +1,7 @@
+# bundle patch for dsh-session-notification: inserts its plugin row into the web
+# profile roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-session-notification build
+#   dsh plugin --profile web add ./packages/dsh-session-notification
+- insert:
+    - id: heavenzhen999-dsh-session-notification
+      name: '@heavenzhen999/dsh-session-notification'

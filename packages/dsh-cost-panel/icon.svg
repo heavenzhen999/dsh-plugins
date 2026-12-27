@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>DSH Cost Panel</title>
+  <rect width="64" height="64" rx="14" fill="#4176e6"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="12.75" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>
+  <rect x="17" y="26" width="6.5" height="14" rx="3.25" fill="#cfe0ff"/>
+  <rect x="28" y="21" width="6.5" height="19" rx="3.25" fill="#cfe0ff"/>
+  <rect x="39" y="16" width="6.5" height="24" rx="3.25" fill="#cfe0ff"/>
+  <rect x="10.5" y="32" width="43" height="18" rx="7" fill="#fff"/>
+  <rect x="37.5" y="37.5" width="14.5" height="7" rx="3.5" fill="#cfe0ff"/>
+  <circle cx="44.75" cy="41" r="1.7" fill="#345eba"/>
+</svg>

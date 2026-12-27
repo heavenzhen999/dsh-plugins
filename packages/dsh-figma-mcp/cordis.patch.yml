@@ -1,0 +1,9 @@
+# bundle patch for dsh-figma-mcp: inserts its plugin row into the web profile
+# roster. Install with
+#   pnpm --filter @heavenzhen999/dsh-figma-mcp build
+#   dsh plugin --profile web add ./packages/dsh-figma-mcp
+# 注意：本插件不写 profile 的 `cordis.patch.yml`；桥子进程由本插件在首次需要桥的工具调用
+# 或「测试连接」时懒挂载。插入行只保留 id / name：本插件没有配置字段。
+- insert:
+    - id: heavenzhen999-dsh-figma-mcp
+      name: '@heavenzhen999/dsh-figma-mcp'

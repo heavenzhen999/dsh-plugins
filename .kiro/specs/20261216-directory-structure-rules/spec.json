@@ -1,0 +1,35 @@
+{
+  "feature_name": "20261216-directory-structure-rules",
+  "created_at": "2026-12-16T23:03:19+08:00",
+  "updated_at": "2026-12-18T15:25:33+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只重做目录结构条款、判据与索引/维护文档，不改动屏级界面结构、区块划分或组件构成；按 ui-design-gate §三不触及用户可见界面。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": [
+    "task-back/validate-full.md",
+    "task-back/validate-impl.md",
+    "task-back/complete-assertion.md"
+  ]
+}

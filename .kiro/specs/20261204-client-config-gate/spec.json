@@ -1,0 +1,37 @@
+{
+  "feature_name": "20261204-client-config-gate",
+  "created_at": "2026-12-04T11:04:28+08:00",
+  "updated_at": "2026-12-04T12:08:10+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只改写 docs/standards 的条款文本，不新增或改动任何屏级界面结构，无稿面可交付",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "verification": {
+    "full_evidence": "task-back/validate-full.log",
+    "feature_go": "task-back/verify-feature-go.md",
+    "rc": 0,
+    "recorded_at": "2026-12-04T18:23:02+08:00",
+    "evidence_mtime": "2026-12-04T18:20:43+08:00"
+  }
+}

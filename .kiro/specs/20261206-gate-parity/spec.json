@@ -1,0 +1,35 @@
+{
+  "feature_name": "20261206-gate-parity",
+  "created_at": "2026-12-06T22:15:19+08:00",
+  "updated_at": "2026-12-07T17:40:00+08:00",
+  "language": "zh",
+  "phase": "implementation-complete",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "只改判定器与条款口径（scripts/** 与 docs/standards/**），无新增或改动屏级界面结构；按 ui-design-gate §三 属「门禁、脚本、文档形态」",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true,
+  "evidence": [
+    "task-back/validate-full.md",
+    "task-back/validate-15.md",
+    "task-back/closeout.md"
+  ]
+}

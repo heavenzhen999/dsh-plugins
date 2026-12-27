@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "成本面板",
+    "description": "DeepSeek Harness Web GUI 的只读 LLM 服务商余额与会话成本面板：按配置实例在侧栏显示额度条，提供配置页与 session_usage、cost_route_pick 工具。"
+  }
+}

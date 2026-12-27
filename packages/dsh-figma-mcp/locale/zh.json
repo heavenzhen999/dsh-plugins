@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Figma MCP",
+    "description": "通过本机 Figwright 桥读写 Figma 画布：提供 5 个 figma_* 工具、连接测试与状态卡，无需 Personal Access Token。"
+  }
+}
