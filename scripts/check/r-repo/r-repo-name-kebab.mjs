@@ -4,11 +4,11 @@
  * 条款：
  * 仓库内可入库的文件名与目录名遵守 kebab-case 规则：
  *
- * - 文件名以点分段的每一段（含扩展名）都须 kebab-case；固定大写文件名 `THIRD-PARTY-NOTICES.md` 在范围中豁免。
+ * - 文件名以点分段的每一段（含扩展名）都须 kebab-case；固定大写文件名 `THIRD-PARTY-NOTICES.md` 与 `CHANGELOG.md` 在范围中豁免。
  * - 目录名必须为 kebab-case。
  * - 目录名不得以数字结尾（序号命名，如 `part1`、`misc2`），改用语义名。
  *
- * 范围：`** /*`、`!** /LICENSE`、`!** /README*.md`、`!** /AGENTS.md`、`!** /SKILL.md`、`!** /THIRD-PARTY-NOTICES.md`、`!** /.*`、`!** /.* /**`、`!docs/**`
+ * 范围：`** /*`、`!** /LICENSE`、`!** /README*.md`、`!** /AGENTS.md`、`!** /SKILL.md`、`!** /THIRD-PARTY-NOTICES.md`、`!** /CHANGELOG.md`、`!** /.*`、`!** /.* /**`、`!docs/**`
  *
  * @module scripts/check/r-repo/r-repo-name-kebab.mjs
  */
