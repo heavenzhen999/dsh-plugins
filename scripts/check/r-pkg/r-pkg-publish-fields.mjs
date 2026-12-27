@@ -4,7 +4,7 @@
  * 条款：
  * 发布字段与模块入口：
  *
- * - `private` 必须为 true
+ * - 共享包 `private` 必须为 true；插件包不得为 true（字段可省略或为 false）
  * - `description` 必须为非空
  * - `license` 必须为 MIT
  * - `repository.url` 必须合规
@@ -113,7 +113,13 @@ function run() {
   for (const pkg of packages) {
     const file = `packages/${pkg.dir}/package.json`
     const { pkg: json } = pkg
-    if (json.private !== true) addViolation(RULE_NAME, file, '`private` 必须为 true')
+    let privateError
+    if (pkg.isShared) {
+      if (json.private !== true) privateError = '共享包 `private` 必须为 true'
+    } else if (json.private === true) {
+      privateError = '插件包 `private` 不得为 true'
+    }
+    if (privateError !== undefined) addViolation(RULE_NAME, file, privateError)
     const entryProblem = moduleEntryProblem(json, pkg.isShared)
     if (entryProblem !== null) addViolation(RULE_NAME, file, entryProblem)
     if (pkg.isShared) continue

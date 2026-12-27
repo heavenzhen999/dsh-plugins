@@ -10,4 +10,9 @@ export default [
       'packages/dsh-rule-case/package.json': '{"name":"@heavenzhen999/dsh-rule-case"}\n',
     },
   },
+  {
+    files: {
+      'packages/dsh-rule-case/package.json': '{"name":"@heavenzhen999/dsh-rule-case","private":true}\n',
+    },
+  },
 ]
