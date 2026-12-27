@@ -128,11 +128,13 @@ function runExample(id, rulePath, entry) {
 
 const RULE_NAME = 'R-GOV-RULE-CASE-FILE'
 
-function run() {
+function run(options) {
+  const shard = options?.shard ?? { index: 1, total: 1 }
   const ruleFiles = ruleFileMap()
-  const caseFiles = trackableFiles(join(REPO_ROOT, CASE_DIR), (path) => path.startsWith(`${CASE_DIR}/`))
+  const caseFiles = trackableFiles(join(REPO_ROOT, CASE_DIR), (path) => path.startsWith(`${CASE_DIR}/`)).sort()
   const seen = new Set()
-  for (const path of caseFiles) {
+  let filesInShard = 0
+  for (const [fileIndex, path] of caseFiles.entries()) {
     const base = path.split('/').pop() ?? ''
     const match = CASE_FILE.exec(base)
     if (match === null) {
@@ -146,6 +148,8 @@ function run() {
       continue
     }
     seen.add(id)
+    if (fileIndex % shard.total !== shard.index - 1) continue
+    filesInShard += 1
     let mod
     try {
       mod = require(join(REPO_ROOT, path))
@@ -191,6 +195,10 @@ function run() {
   for (const [id, rulePath] of ruleFiles) {
     if (seen.has(id)) continue
     addViolation(RULE_NAME, rulePath, `规则缺少负例覆盖：${id}`, 1)
+  }
+  return {
+    ruleCasesFiles: filesInShard,
+    ...(shard.total > 1 ? { ruleCasesShard: `${shard.index}/${shard.total}` } : {}),
   }
 }
 
