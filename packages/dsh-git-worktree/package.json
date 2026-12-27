@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-git-worktree",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Task-scoped git worktrees for DeepSeek Harness: isolated checkouts under the repository's .dsh/worktree/ directory, a durable per-repo manifest, and manual bring-back, finish, and remove actions.",
   "keywords": [
     "deepseek-harness",
