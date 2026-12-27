@@ -11,6 +11,8 @@
 # 编辑本文件或 docs/项目结构.md 前，可启动动态预览页：
 #   pnpm preview:repo-lint            # 启动 http://127.0.0.1:4174，页面刷新或「重新扫描」读取当前仓库
 # 本文件的布局规则变动后，必须同步更新 docs/项目结构.md 的速查树。
+# 必选/可选记法：文件与目录条目写 required: true 为必备，写 required: false 或省略为可选；
+# type: many 的份数下限由 min 控制（未写 min 即可选）；type: either 用 optional: true 标记可选（省略即必备）。
 # 本文件只判目录布局与文件命名；跨文件关系与内容判定由对应域规则负责。
 mode: strict
 
@@ -242,7 +244,8 @@ layout:
                 type: dir
                 required: true
                 children:
-                  spec.json: {}
+                  spec.json:
+                    required: false
                   $md:
                     type: many
                     pattern: "*.md"
@@ -399,9 +402,12 @@ layout:
               required: true
             THIRD-PARTY-NOTICES.md:
               required: true
-            icon.svg: {}
-            screenshots.json: {}
-            SKILL.md: {}
+            icon.svg:
+              required: false
+            screenshots.json:
+              required: false
+            SKILL.md:
+              required: false
             src:
               type: dir
               required: true
@@ -753,12 +759,14 @@ layout:
                 required: true
               THIRD-PARTY-NOTICES.md:
                 required: true
-              CHANGELOG.md: {}
+              CHANGELOG.md:
+                required: false
               icon.svg:
                 required: true
               screenshots.json:
                 required: true
-              SKILL.md: {}
+              SKILL.md:
+                required: false
               locale:
                 type: dir
                 required: true
