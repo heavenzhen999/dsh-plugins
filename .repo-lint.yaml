@@ -753,6 +753,7 @@ layout:
                 required: true
               THIRD-PARTY-NOTICES.md:
                 required: true
+              CHANGELOG.md: {}
               icon.svg:
                 required: true
               screenshots.json:

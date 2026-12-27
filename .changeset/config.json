@@ -1,5 +1,5 @@
 {
-  "changelog": false,
+  "changelog": ["@changesets/changelog-github", { "repo": "heavenzhen999/dsh-plugins" }],
   "commit": false,
   "fixed": [],
   "linked": [],
