@@ -28,6 +28,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@rikalabs/repo-lint": "2.3.0",

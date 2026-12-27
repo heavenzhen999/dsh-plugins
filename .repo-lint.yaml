@@ -62,6 +62,36 @@ layout:
     THIRD-PARTY-NOTICES.md:
       required: true
 
+    .changeset:
+      type: dir
+      required: true
+      children:
+        config.json:
+          required: true
+        $md:
+          type: many
+          min: 1
+          pattern: "*.md"
+          child:
+            type: file
+            required: true
+
+    .github:
+      type: dir
+      required: true
+      children:
+        workflows:
+          type: dir
+          required: true
+          children:
+            $yml:
+              type: many
+              min: 1
+              pattern: "*.yml"
+              child:
+                type: file
+                required: true
+
     .githooks:
       type: dir
       required: true
