@@ -11,7 +11,7 @@
 
 ### 基于本地
 
-前置：Node `^22.19.0 || >=24.0.0`（本仓 `.nvmrc` 为 22.20.0）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`package.json` 的 `dsh.engines.dsh`）。`$DSH_HOME` 默认 `~/.dsh`（自定义后下文 `~/.dsh/**` 路径随之变化）；
+前置：Node `>=24.9.0`（本仓 `.nvmrc` 为 24.22.2）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`package.json` 的 `dsh.engines.dsh`）。`$DSH_HOME` 默认 `~/.dsh`（自定义后下文 `~/.dsh/**` 路径随之变化）；
 `http://127.0.0.1:3080` = dsh web 默认监听地址。
 
 ```sh

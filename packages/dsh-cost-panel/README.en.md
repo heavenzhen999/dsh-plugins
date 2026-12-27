@@ -13,7 +13,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `^22.19.0 || >=24.0.0` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`dsh.engines.dsh`). `<dir>` = the package directory name under the repository
+Prerequisites: Node `>=24.9.0` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`dsh.engines.dsh`). `<dir>` = the package directory name under the repository
 `packages` directory (this package = `dsh-cost-panel`).
 
 ```sh

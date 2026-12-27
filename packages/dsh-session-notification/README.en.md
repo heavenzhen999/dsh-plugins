@@ -12,7 +12,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node (`engines` allows `^22.19.0 || >=24.0.0`), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`dsh.engines.dsh` in `package.json`). `<dir>` is the package directory name under the
+Prerequisites: Node (`engines` requires `>=24.9.0`), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`dsh.engines.dsh` in `package.json`). `<dir>` is the package directory name under the
 repository's `packages` directory (this package = `dsh-session-notification`). The first installation requires **restarting `dsh web`**; the plugin row is injected by the bundle patch at startup.
 
 ```sh
