@@ -15,7 +15,7 @@ async function mkTmpRepo(): Promise<string> {
 
 async function initRepo(dir: string): Promise<string> {
   const git = createProcessRunner()
-  await git(['init'], dir)
+  await git(['init', '-b', 'main'], dir)
   await git(['config', 'user.email', 'test@test.com'], dir)
   await git(['config', 'user.name', 'Test'], dir)
   await git(['config', 'commit.gpgsign', 'false'], dir)

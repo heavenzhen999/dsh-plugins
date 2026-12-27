@@ -9,7 +9,7 @@ import { GIT_WORKTREE_API } from '../../../src/shared/protocol.ts'
 async function mkTmpRepo(): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dsh-smoke-'))
   const git = createProcessRunner()
-  await git(['init'], dir)
+  await git(['init', '-b', 'main'], dir)
   await git(['config', 'user.email', 'test@test.com'], dir)
   await git(['config', 'user.name', 'Test'], dir)
   // 测试必须自持：宿主 git config 可能设 commit.gpgsign（如 1Password），headless 提交会失败。

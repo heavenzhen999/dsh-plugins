@@ -16,7 +16,7 @@ import { createProcessRunner, type GitRunner } from '../../../src/host/behaviors
 async function mkTmpRepo(): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dsh-test-'))
   const git = createProcessRunner()
-  await git(['init'], dir)
+  await git(['init', '-b', 'main'], dir)
   await git(['config', 'user.email', 'test@test.com'], dir)
   await git(['config', 'user.name', 'Test'], dir)
   // 测试必须自持：宿主 git config 可能设 commit.gpgsign（如 1Password），headless 提交会失败。
@@ -1341,7 +1341,7 @@ describe('listManagement（v5, 02）', () => {
     const git = createProcessRunner()
     const mgr = createWorktreeManager({ git })
     try {
-      await git(['init'], dir)
+      await git(['init', '-b', 'main'], dir)
       const result = await mgr.listManagement(dir)
       expect(result.kind).toBe('list')
       if (result.kind !== 'list') return

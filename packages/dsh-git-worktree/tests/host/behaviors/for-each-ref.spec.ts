@@ -60,7 +60,7 @@ describe('· parseForEachRefHeads（P 组 fixture 单测）', () => {
 async function mkTmpRepo(): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dsh-fer-'))
   const git = createProcessRunner()
-  await git(['init'], dir)
+  await git(['init', '-b', 'main'], dir)
   await git(['config', 'user.email', 'test@test.com'], dir)
   await git(['config', 'user.name', 'Test'], dir)
   await git(['config', 'commit.gpgsign', 'false'], dir)

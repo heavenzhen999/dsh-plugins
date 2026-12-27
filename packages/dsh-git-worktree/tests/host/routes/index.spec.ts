@@ -1129,7 +1129,7 @@ describe('· POST admin/prune 端点（v5 写，整仓失效清理）', () => {
 async function mkTmpRepo(): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dsh-rts-'))
   const git = createProcessRunner()
-  await git(['init'], dir)
+  await git(['init', '-b', 'main'], dir)
   await git(['config', 'user.email', 'test@test.com'], dir)
   await git(['config', 'user.name', 'Test'], dir)
   await git(['config', 'commit.gpgsign', 'false'], dir)

@@ -11,7 +11,7 @@ import {
   createScheduler,
   type FetchBalanceFn,
 } from '../../../src/host/behaviors/balance-scheduler.ts'
-import type { ChannelBinding } from '../../../src/host/behaviors/registry.ts'
+import { fetchBalance as fetchBalanceFromRegistry, type ChannelBinding } from '../../../src/host/behaviors/registry.ts'
 import type { HarnessActiveProviders } from '../../../src/host/behaviors/harness-providers.ts'
 import type { CredentialResolution } from '../../../src/host/behaviors/credentials.ts'
 
@@ -441,6 +441,12 @@ describe('balance-scheduler', () => {
       getActive: () => ACTIVE,
       getConfig: () => makeConfig(),
       keyResolver: () => undefined,
+      // 固定 AMR 档案：无档案时 open-design 会先判「无端点」，不进入无凭据分支。
+      fetchBalance: (binding, keyResolver, options) =>
+        fetchBalanceFromRegistry(binding, keyResolver, {
+          ...options,
+          amrProfile: () => ({ apiUrl: 'https://amr.test', controlKey: 'test' }),
+        }),
     })
     const balances = await scheduler.refreshNow()
     expect(fetchSpy).not.toHaveBeenCalled()
