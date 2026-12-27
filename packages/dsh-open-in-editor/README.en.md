@@ -15,7 +15,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `^22.19.0 || >=24.0.0` (see [.nvmrc](../../.nvmrc)), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0`;
+Prerequisites: Node `>=24.9.0` (see [.nvmrc](../../.nvmrc)), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0`;
 the GUI address `http://127.0.0.1:3080` in the example below is the default dsh web listen address (it varies with launch arguments).
 
 ```sh

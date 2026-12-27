@@ -13,7 +13,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `^22.19.0 || >=24.0.0` (this repo's `.nvmrc` is 22.20.0), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`package.json` `dsh.engines.dsh`). `$DSH_HOME` defaults to `~/.dsh` (after
+Prerequisites: Node `>=24.9.0` (this repo's `.nvmrc` is 24.22.2), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`package.json` `dsh.engines.dsh`). `$DSH_HOME` defaults to `~/.dsh` (after
 customizing, the `~/.dsh/**` paths below change accordingly); `http://127.0.0.1:3080` = default dsh web listen address.
 
 ```sh

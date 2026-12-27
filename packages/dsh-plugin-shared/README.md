@@ -10,7 +10,7 @@
 
 ### 基于本地
 
-前置：Node `^22.19.0 || >=24.0.0`（`engines`）、pnpm 11.x。本包无产物（源码直出），"安装"即让消费包引用它：在消费包 `package.json` 的 `devDependencies` 加一条 `"@heavenzhen999/dsh-plugin-shared": "workspace:*"`，再在仓库根同步 workspace：
+前置：Node `>=24.9.0`（`engines`）、pnpm 11.x。本包无产物（源码直出），"安装"即让消费包引用它：在消费包 `package.json` 的 `devDependencies` 加一条 `"@heavenzhen999/dsh-plugin-shared": "workspace:*"`，再在仓库根同步 workspace：
 
 ```sh
 # 仓库根

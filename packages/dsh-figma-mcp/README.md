@@ -10,7 +10,7 @@ Figma 读写插件（**host + client**）：把本机 Figwright 桥（`@figwrigh
 
 ### 基于本地
 
-前置：Node `^22.19.0 || >=24.0.0`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`dsh.engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-figma-mcp`）。
+前置：Node `>=24.9.0`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`dsh.engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-figma-mcp`）。
 
 **使用前置**（缺一项则所有 Figma 工具不可用）：
 

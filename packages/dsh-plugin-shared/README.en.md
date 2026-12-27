@@ -11,7 +11,7 @@ This package is an unofficial community project, not affiliated with DeepSeek or
 
 ### Local mode
 
-Prerequisite: Node `^22.19.0 || >=24.0.0` (`engines`), pnpm 11.x. This package has no build output (source-only); "installing" it means making a consumer
+Prerequisite: Node `>=24.9.0` (`engines`), pnpm 11.x. This package has no build output (source-only); "installing" it means making a consumer
 package reference it: add `"@heavenzhen999/dsh-plugin-shared": "workspace:*"` to `devDependencies` in the consumer package's `package.json`, then sync the workspace at
 the repository root:
 

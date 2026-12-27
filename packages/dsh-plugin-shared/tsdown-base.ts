@@ -161,7 +161,7 @@ export function createPluginTsdownConfig(options: PluginTsdownOptions): UserConf
     fixedExtension: false,
     dts: false,
     clean: false,
-    external: ['@deepseek-ai/cordis'],
+    deps: { neverBundle: ['@deepseek-ai/cordis'] },
     plugins: [cssModulesPlugin(packageName, shortName)],
   }
 
@@ -179,7 +179,13 @@ export function createPluginTsdownConfig(options: PluginTsdownOptions): UserConf
     // 插件代码在 Vite 模块图之外加载，自带 bundle 需携带 ts/tsx 映射供浏览器侧工具链。
     sourcemap: true,
     clean: false,
-    external: [...CLIENT_EXTERNALS],
+    deps: {
+      neverBundle: [...CLIENT_EXTERNALS],
+      // 冻结表外的包一律内联（loader 表答不了的 require 必炸）。
+      alwaysBundle: (id: string) => (CLIENT_EXTERNALS.includes(id) ? undefined : true),
+    },
+    // CJS 是宿主闭包加载器（banner/footer）的契约，不能换成 ESM；关闭 tsdown 的迁移提示。
+    checks: { legacyCjs: false },
     // 浏览器 bundle 会内联读 process.env.NODE_ENV / import.meta.env.MODE 的依赖
     // （zustand/immer 等）；cjs 产物无法携带 import.meta，必须在此替换否则工厂启动即抛。
     define: {
@@ -187,8 +193,6 @@ export function createPluginTsdownConfig(options: PluginTsdownOptions): UserConf
       'import.meta.env.MODE': JSON.stringify(MODE),
       'import.meta.env': JSON.stringify({ MODE }),
     },
-    // 冻结表外的包一律内联（loader 表答不了的 require 必炸）。
-    noExternal: (id: string) => (CLIENT_EXTERNALS.includes(id) ? undefined : true),
     outputOptions: {
       entryFileNames: 'client.js',
       banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(packageName)}, factory: (require) => {`,

@@ -75,5 +75,5 @@ dsh plugin --profile web add @heavenzhen999/dsh-open-in-editor
 
 ## 环境
 
-- Node：`22.20.0`（见 [.nvmrc](.nvmrc)；包级 engines 允许 `^22.19.0 || >=24.0.0`，与 dsh-web 家族一致）
+- Node：`24.22.2`（见 [.nvmrc](.nvmrc)；包级 engines 要求 `>=24.9.0`，与 dsh 0.2.2-rc.2 起的宿主一致）
 - pnpm：11.x（项目级 store 落在仓库根 `.pnpm-store/`，已 gitignore）
