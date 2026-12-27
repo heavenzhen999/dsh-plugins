@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-session-notification",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Session event audio notifications for DeepSeek Harness Web GUI: play bundled voice clips when the session tree becomes idle, asks a question, or requests approval.",
   "keywords": [
     "audio",
