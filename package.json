@@ -21,6 +21,7 @@
     "check:rule-cases": "node scripts/check/r-gov/index.mjs R-GOV-RULE-CASE-FILE",
     "check:all": "node scripts/check-all/index.mjs",
     "smoke": "node scripts/install/smoke.mjs",
+    "preview:overview": "node scripts/preview/overview/server.mjs",
     "preview:repo-lint": "node scripts/preview/repo-lint/server.mjs",
     "preview:rules": "node scripts/preview/rules/server.mjs",
     "install:local": "node scripts/install/install-local.mjs",

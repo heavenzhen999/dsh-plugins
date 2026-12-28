@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>overview.png 预览（← / → 切换）</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    background: #eceef2;
+    color: #1c2330;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 20px;
+    background: #fff;
+    border-bottom: 1px solid #dfe3ea;
+  }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  .meta { display: flex; align-items: center; gap: 12px; color: #5b6475; font-size: 13px; }
+  .pill {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #f1f3f7;
+    font-variant-numeric: tabular-nums;
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    gap: 12px;
+  }
+  .stage {
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #6b7484;
+  }
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 10px;
+    box-shadow: 0 12px 40px rgba(20, 30, 50, .16), 0 1px 3px rgba(20, 30, 50, .12);
+    background: #fff;
+  }
+  img[hidden] { display: none; }
+  button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid #d5dae3;
+    border-radius: 50%;
+    background: #fff;
+    color: #1c2330;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .12s ease, transform .12s ease;
+  }
+  button:hover { background: #f4f6fa; }
+  button:active { transform: scale(.94); }
+  button:focus-visible { outline: 2px solid #4763ff; outline-offset: 2px; }
+  footer {
+    padding: 8px 20px 14px;
+    text-align: center;
+    color: #6b7484;
+    font-size: 12px;
+  }
+  kbd {
+    padding: 1px 6px;
+    border: 1px solid #cfd5df;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: #fff;
+    font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>overview.png 预览</h1>
+  <div class="meta">
+    <span class="pill" id="name">—</span>
+    <span class="pill" id="dims">—</span>
+    <span class="pill" id="counter">— / —</span>
+  </div>
+</header>
+<main>
+  <button id="prev" type="button" aria-label="上一张">‹</button>
+  <div class="stage">
+    <span id="empty">加载中…</span>
+    <img id="shot" alt="" hidden>
+  </div>
+  <button id="next" type="button" aria-label="下一张">›</button>
+</main>
+<footer>按 <kbd>←</kbd> / <kbd>→</kbd> 切换参考稿的 overview.png</footer>
+<script>
+  const img = document.getElementById("shot");
+  const empty = document.getElementById("empty");
+  const nameEl = document.getElementById("name");
+  const dimsEl = document.getElementById("dims");
+  const counterEl = document.getElementById("counter");
+  let shots = [];
+  let index = 0;
+
+  function render() {
+    if (shots.length === 0) {
+      empty.textContent = "没有找到 overview.png";
+      img.hidden = true;
+      return;
+    }
+    const shot = shots[index];
+    empty.hidden = true;
+    img.hidden = false;
+    img.src = `images/${shot.pkg}.png?ts=${Date.now()}`;
+    img.alt = `${shot.title} overview.png`;
+    nameEl.textContent = `${shot.title} · ${shot.pkg}`;
+    dimsEl.textContent = shot.width && shot.height ? `${shot.width} × ${shot.height}` : "—";
+    counterEl.textContent = `${index + 1} / ${shots.length}`;
+    history.replaceState(null, "", `#${index + 1}`);
+  }
+
+  function go(step) {
+    if (shots.length === 0) return;
+    index = (index + step + shots.length) % shots.length;
+    render();
+  }
+
+  document.getElementById("prev").addEventListener("click", () => go(-1));
+  document.getElementById("next").addEventListener("click", () => go(1));
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") { event.preventDefault(); go(-1); }
+    if (event.key === "ArrowRight") { event.preventDefault(); go(1); }
+  });
+
+  fetch("/api/shots")
+    .then((response) => response.json())
+    .then((payload) => {
+      shots = payload.shots ?? [];
+      const hash = Number.parseInt(location.hash.slice(1), 10);
+      if (Number.isInteger(hash) && hash >= 1 && hash <= shots.length) index = hash - 1;
+      shots.forEach((shot) => { new Image().src = `images/${shot.pkg}.png`; });
+      render();
+    })
+    .catch(() => { empty.textContent = "加载失败"; });
+</script>
+</body>
+</html>
