@@ -70,6 +70,8 @@ jobs:
       - name: Version packages and open or update PR
         id: version
         uses: changesets/action/version@v2
+        with:
+          github-token: ${{ secrets.CHANGESETS_TOKEN }}
 
       - name: Enable auto-merge on release PR
         if: steps.version.outputs.pr-number != ''
