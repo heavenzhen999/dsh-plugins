@@ -269,8 +269,9 @@ describe('balance-scheduler · 按实例取数（3.3）', () => {
 
   it('失败归一：四态互不合并，实例其余信息保持（需求 3.3 / 3.4）', async () => {
     const transport = stubTransport((url) => {
-      if (url.startsWith('https://unauth.test')) return makeResponse({}, 401)
-      if (url.startsWith('https://fail.test')) return makeResponse({}, 500)
+      const origin = new URL(url).origin
+      if (origin === 'https://unauth.test') return makeResponse({}, 401)
+      if (origin === 'https://fail.test') return makeResponse({}, 500)
       return makeResponse({ data: { total_credits: 10, total_usage: 1 } })
     })
     const keys = new Map<ChannelId, string>([
