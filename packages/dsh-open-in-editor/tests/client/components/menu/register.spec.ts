@@ -1,24 +1,19 @@
 /**
- * 槽注册装配辅助（`register.ts`，node 环境；纯 TS 无 JSX）：
- * `readShowMenuItems` 的三态（undefined / 非 ready / 显式 false）+ meta 唯一构造点。
+ * 设置读取装配辅助（`register.ts`，node 环境；纯 TS 无 JSX）：
+ * `readShowMenuItems` 的三态（undefined / 非 ready / 显式 false）+ 工作区菜单配置读面。
  */
 import { describe, expect, it } from 'vitest'
 import {
-  OPEN_MENU_SLOT_ID,
-  OPEN_MENU_SLOT_ORDER,
-  openInAppMenuSlotMeta,
   readShowMenuItems,
   readWorkspaceMenuConfig,
   type SettingsScopeLike,
 } from '../../../../src/client/components/menu/register.ts'
-import { CONVERSATION_SESSION_HEADER_UTILITIES_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
-import { NS } from '../../../../src/client/i18n/index.ts'
 
 function scopeOf(status: 'ready' | 'loading' | 'unavailable', value?: { showMenuItems?: boolean }): SettingsScopeLike {
   return { getSnapshot: () => ({ status, value }) } as unknown as SettingsScopeLike
 }
 
-describe('01 · menu/register · readShowMenuItems（语义：是否注册自建打开菜单）', () => {
+describe('01 · menu/register · readShowMenuItems（语义：是否显示会话菜单）', () => {
   it('缺 scope → true（fail-open 默认开启）', () => {
     expect(readShowMenuItems(undefined)).toBe(true)
   })
@@ -36,23 +31,6 @@ describe('01 · menu/register · readShowMenuItems（语义：是否注册自建
   it('ready 且 showMenuItems === true → true；**仅显式 false 关闭**', () => {
     expect(readShowMenuItems(scopeOf('ready', { showMenuItems: true }))).toBe(true)
     expect(readShowMenuItems(scopeOf('ready', { showMenuItems: false }))).toBe(false)
-  })
-})
-
-describe('01 · menu/register · 槽常量与 meta（唯一构造点）', () => {
-  it('新注册 id / order 0', () => {
-    expect(OPEN_MENU_SLOT_ID).toBe('dsh-open-in-editor-open-menu')
-    expect(OPEN_MENU_SLOT_ORDER).toBe(0)
-  })
-
-  it('meta：name/id/order/locale 逐字段落地，inject 面直出 scope', () => {
-    const scope = scopeOf('ready', { showMenuItems: true })
-    const meta = openInAppMenuSlotMeta(scope, NS)
-    expect(meta.name).toBe(CONVERSATION_SESSION_HEADER_UTILITIES_SLOT)
-    expect(meta.id).toBe(OPEN_MENU_SLOT_ID)
-    expect(meta.order).toBe(OPEN_MENU_SLOT_ORDER)
-    expect(meta.locale).toBe(NS)
-    expect(meta.inject()).toEqual({ openInEditorSettings: scope })
   })
 })
 

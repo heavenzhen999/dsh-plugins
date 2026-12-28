@@ -7,7 +7,7 @@ import type { ConfigFieldSpec } from '@heavenzhen999/dsh-plugin-shared/client'
 import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
 import { KEY } from '../../i18n/index.ts'
 
-/** 两项配置：会话头打开菜单覆盖、工作区菜单打开行（默认全开）。 */
+/** 两项配置：会话菜单打开方式、工作区菜单打开行（默认全开）。 */
 export const FIELDS: readonly ConfigFieldSpec[] = [
   {
     kind: 'boolean',

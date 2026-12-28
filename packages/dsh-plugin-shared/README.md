@@ -90,7 +90,7 @@ import {
 | `CONVERSATION_INPUT_LEFT_SLOT`               | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_INPUT_OVERLAY_SLOT`            | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` | `dsh-git-worktree` |
-| `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
+| `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` | `dsh-git-worktree`                                                                             |
 | `createRouteErrorWriter`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
 | `guardRoute`                                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
 | `isDirectoryPath`                            | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
@@ -167,8 +167,7 @@ import {
   spec.ts`
 - **`CONVERSATION_INPUT_OVERLAY_SLOT`**：`packages/dsh-prompt-hub/src/client/components/panels/register.ts`、`packages/dsh-prompt-hub/tests/client/components/panels/register.spec.ts`
 - **`CONVERSATION_SESSION_HEADER_ACTIONS_SLOT`**：`packages/dsh-git-worktree/src/client/index.ts`、`packages/dsh-git-worktree/tests/client-index.spec.ts` 等 2 处
-- **`CONVERSATION_SESSION_HEADER_UTILITIES_SLOT`**：`packages/dsh-git-worktree/src/client/index.ts`、`packages/dsh-git-worktree/tests/client-index.spec.ts`、
-  `packages/dsh-open-in-editor/src/client/index.ts` 等 8 处
+- **`CONVERSATION_SESSION_HEADER_UTILITIES_SLOT`**：`packages/dsh-git-worktree/tests/client-index.spec.ts`
 - **`createRouteErrorWriter`**：`packages/*/src/host/routes/route-face.ts`、`packages/dsh-open-in-editor/src/host/routes/route-error.ts`
 - **`guardRoute`**：`packages/*/src/host/routes/**` 的围栏首段
 - **`isDirectoryPath`**：`packages/dsh-git-worktree/src/host/routes/route-face.ts`、`packages/dsh-open-in-editor/src/host/routes/route-deps.ts`

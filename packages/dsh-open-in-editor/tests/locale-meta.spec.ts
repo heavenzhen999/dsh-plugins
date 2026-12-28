@@ -10,13 +10,13 @@ const readJson = <T>(relativePath: string): T =>
 const EXPECTED_ZH_META = {
   title: '在编辑器中打开',
   description:
-    '在会话头部提供打开菜单，并在工作区行菜单提供本包的打开菜单：把会话工作区交给本机检测到的编辑器打开，名册含 35 项内置编辑器，列表随附内联图标。',
+    '在会话「更多」菜单与会话行菜单提供打开方式入口，并在工作区行菜单提供本包的打开菜单：把会话工作区交给本机检测到的编辑器打开，名册含 35 项内置编辑器，列表随附内联图标。',
 }
 
 const EXPECTED_EN_META = {
   title: 'Open in editor',
   description:
-    'Open the session workspace in editors detected on this machine: an open menu in the session header, a workspace row menu contribution, and inline icons for the 35-editor catalog.',
+    'Open the session workspace in editors detected on this machine: an Open with entry in the session More and session-row menus, a workspace row menu contribution, and inline icons for the 35-editor catalog.',
 }
 
 describe('在编辑器中打开插件的 locale 元数据与包清单对齐', () => {
@@ -47,6 +47,16 @@ describe('在编辑器中打开插件的 locale 元数据与包清单对齐', ()
     const pkg = readJson<PackageManifest>('../package.json')
     const en = readJson<LocaleFile>('../locale/en.json')
     expect(pkg.description).toBe(en.meta?.description)
+  })
+
+  it('locale 元数据与包描述不再含旧「覆盖」/Override 口径', () => {
+    const zhMeta = readJson<LocaleFile>('../locale/zh.json').meta?.description ?? ''
+    const enMeta = readJson<LocaleFile>('../locale/en.json').meta?.description ?? ''
+    const pkg = readJson<PackageManifest>('../package.json').description
+    expect(zhMeta).not.toContain('覆盖')
+    expect(enMeta).not.toMatch(/override/i)
+    expect(typeof pkg).toBe('string')
+    expect(pkg).not.toMatch(/override/i)
   })
 
   it('package.json 声明 locale 导出映射并将 locale 列入发布文件', () => {

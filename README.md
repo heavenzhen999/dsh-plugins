@@ -10,7 +10,7 @@ DSH Web 插件源码仓（pnpm monorepo）：支持从本地源码仓构建安�
 
 | 目录 | 角色 | 一句话 |
 | --- | --- | --- |
-| [packages/dsh-open-in-editor](packages/dsh-open-in-editor/README.md) | 插件（host+client） | 自持 35 项编辑器名册与内联图标的打开菜单：会话头自建菜单 + 工作区上下文菜单贡献 + 复制目录 |
+| [packages/dsh-open-in-editor](packages/dsh-open-in-editor/README.md) | 插件（host+client） | 自持 35 项编辑器名册与内联图标的打开菜单：会话菜单打开方式贡献（会话头与会话行）+ 工作区上下文菜单贡献 + 复制目录 |
 | [packages/dsh-session-notification](packages/dsh-session-notification/README.md) | 插件（host+client） | 会话事件声音提醒：整棵会话树停稳 / 向你提问 / 请求授权时播放提示音 |
 | [packages/dsh-git-worktree](packages/dsh-git-worktree/README.md) | 插件（host+client） | git worktree 任务隔离：建树于 `<仓库>/.dsh/worktree/`，`/worktree` 命令 + 会话面板 |
 | [packages/dsh-cost-panel](packages/dsh-cost-panel/README.md) | 插件（host+client） | 只读用量与余额面板：侧边栏 Config Provider 实例额度条 + 设置页实例卡 + 只读工具 `session_usage` |

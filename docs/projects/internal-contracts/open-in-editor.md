@@ -72,7 +72,7 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
 - 缓存：`makeIconStore` 按 id 缓存提取 promise（成功与失败都缓存；同一进程内不再重试：应用重装或换图标需重启 dsh web 才重新提取），缓存寿命随 fiber，路由重挂不重建。
 - 取不到图像（来源缺失、来源类型与取图链不匹配、包内无可用图形、提取超时或非零退出）或 `icon` 为 `null`/空串、加载失败时，回落该 id 的随包线稿 `iconOf(id)`（名册外 id 回落通用兜底图形）。失败不隐藏节点：界面上始终是一个可见图标，不出现空框，也不写 `console.error`。随包只带名册 35 项线稿与一张通用兜底图形；各行图形与官方
   `open-in-app` 不保证逐项一致。工作区菜单的动作 `icon` 为 `{ key: editorMenuIconKey(id, entry.default ? 'default' : 'regular'), ...(entry.icon === null ? {} : { src: entry.icon }) }`，`context-menu-register.ts` 把宿主注入的
-  `icon?.src` 传给 `EditorMenuIcon`。
+  `icon?.src` 传给 `EditorMenuIcon`；会话菜单贡献的编辑器子项使用同一图标 key 与 `src` 规则。
 
 ## 4 配置内部契约
 
@@ -87,10 +87,11 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
 
 ## 5 菜单、跨插件服务、国际化与路径解析内部契约
 
-- **会话头菜单**：在会话头部 `conversation.session.header.utilities` 槽注册自建 split button；槽注册 meta 的 `id = 'dsh-open-in-editor-open-menu'`、`order = 0`、`locale = NS`、`inject` 注入 `openInEditorSettings` scope（唯一构造点
-  `src/client/components/menu/register.ts` 的 `openInAppMenuSlotMeta`）。`showMenuItems` 读取走 `readShowMenuItems`；scope 变更时先 dispose 再重注册；`showMenuItems` 关闭时不注册该槽（工作区行菜单由 `showWorkspaceMenu` 单独控制，两者互不影响）。
-- **默认态**：默认编辑器由服务端持久化记录决定，列表条目自带 `default` 布尔标记；会话头菜单取 `entries.find((entry) => entry.default)` 作为当前项（无默认项时主按钮禁用、下拉仍可用，不回退把第一条标为默认）；工作区菜单按条目 `default` 选择普通/默认图标变体。打开成功后用 `openEditor`
-  返回值替换本地状态（缓存中所有条目的 `default` 同时重写为仅本次 `editorId` 命中）；编辑器行打开失败不关菜单、不改记录、行内提示可重试；复制目录成功关菜单，失败行内提示并保持打开。已无浏览器本地记忆写入。
+- **会话菜单贡献**：`src/client/components/menu/session-menu-contribution.ts` 经宿主 `ctx.contextMenus` 在 `session`（会话行/标题菜单）与 `sessionHeader`（会话头「更多」菜单）两个目标注册同一贡献（`id: 'dsh-open-in-editor.openWith'`、`order: 500`，与官方打开插件同级）。`resolve` 先按会话 id 经 `resolveWorkspacePath` 解析路径（显式 `path` → worktree 归属 → 会话 cwd；取不到返回 `[]`），再调用 `listInstalledEditors(signal)`：有已装编辑器时返回父动作（`id: 'openWith'`、`label` 取 `menu.toggle`、图标 `OPEN_WITH_MENU_ICON_KEY`、无 `run`、`children` 为按名册顺序的编辑器子项与末尾 `copy-path`）；`sessionHeader` 目标的父动作与顶层复制动作带 `separatorBefore`；无已装编辑器时只返回顶层 `copy-path` 动作。编辑器子项 `id: 'editor:<editorId>'`、应用名走 `appLabelKeyOf` 本地化、图标按默认态取 `editorMenuIconKey(id, 'default' | 'regular')` 并带内联 `icon.src`；打开失败经 `contextMenus.notify(openEditorFailureText(cause, t))` 提示，复制失败抛携带 `copyPath.failed` 文案的 `Error` 供动作 `failureLabel` 展示；`inFlight` 按编辑器 id 去重并发点击。`observe` 返回 locale 可观察源与会话列表可观察源（`ctx.sessions.list`，由组合根结构化判空后传入）；注销函数幂等并同时回收两个目标，注销后 `resolve` 返回空；中止以 `AbortError` 拒绝、不产出动作。
+- **会话菜单开关**：由 `showMenuItems` 单独控制（`readShowMenuItems`，缺省 / 非 ready 视为 `true`，仅显式 `false` 关闭）；组合根在开关值变化时注销/重挂会话双目标贡献，与 `showWorkspaceMenu` 控制的工作区贡献互不影响；两个开关都关闭时设置卡仍可访问。
+- **与官方 `open-in-app` 共存**：`cordis.patch.yml` 只含自身插件插入行，本包运行时不读取、不修改官方插件的启用状态，也不写入其停用配置；两者同时启用时官方与本包的会话打开入口在会话头「更多」菜单与会话行/标题菜单中同时出现、互不覆盖，官方的文件树、文档预览、交付物打开按钮与快捷键保持可用；只想显示本包入口时由用户在宿主插件列表手动停用官方 `open-in-app` 插件；历史 profile 已物化的官方停用行（`ui-open-in-app` 的 `disabled: true`）不会被本包自动清理，需重新应用本包补丁或在插件列表手动重新启用官方插件（详见包 README 与 [docs/limits/open-in-editor.md](../../limits/open-in-editor.md)）。
+- **默认态**：默认编辑器由服务端持久化记录决定，列表条目自带 `default` 布尔标记；会话菜单贡献与工作区菜单贡献的编辑器子项按条目 `default` 选择普通/默认图标变体（不回落把第一条标为默认）。打开成功后用 `openEditor`
+  返回值替换本地状态（缓存中所有条目的 `default` 同时重写为仅本次 `editorId` 命中）；打开失败不改记录、经宿主提示可重试；跨插件复用组件 `OpenInAppMenu` 的打开失败保持菜单打开并在组件内行内提示、复制目录成功关菜单、失败行内提示并保持打开。已无浏览器本地记忆写入。
 - **工作区菜单贡献**：`src/client/components/menu/workspace-menu-contribution.ts` 经宿主 `ctx.contextMenus` 注册 `workspace` 贡献（order 400），`resolve` 使用 `listInstalledEditors(signal)` 的全部条目（按最终列表顺序）与末尾「复制目录」；贡献门 =
   `showWorkspaceMenu` 单布尔（`readWorkspaceMenuConfig` 返回 `{ enabled }`，缺省 / 非 ready 视为 `true`，仅显式 `false` 关闭，同值复用同一引用）；关闭时整块贡献（包括复制目录行）不注册。贡献缺席或宿主不提供上下文菜单服务时 fail-open（不报错、不注入 DOM）；服务晚于本插件就绪时由子 fiber 等待后补挂；动作失败经宿主
   `contextMenus.notify` 或动作 `failureLabel` 呈现，见 [docs/limits/open-in-editor.md](../../limits/open-in-editor.md)。
@@ -101,15 +102,16 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
   `registerPluginLocale(ctx.locale, NS, { zh, en })` 注册、组件 `t()` 渲染。host 只返回**稳定错误码**（信封 `{ error: { code, detail? } }`，8 码），文案由 client 按当前语言映射插值（`openErrorMessage`）——wire 上不出现整串文案；字典含 8
   个错误码对应文案键与未知码兜底键。
 - **工作区路径解析**：`src/client/behaviors/session-path.ts` 的 `resolveWorkspacePath({ path, sessionId })` 优先级 `path`（行级显式路径，最高优先、不查表）→ 注入的 worktree 命中（`worktreeSessionLookup` 服务 `pathOf(sessionId)`，对端缺席 /
-  抛错 / 非 string / 空串视为未命中）→ 会话 cwd（注入 `sessionCwd` 优先，否则模块内注册表）→ `null`；恒 resolve 不 reject、不报错、不 `console.error`（fail-open）。`setSessionCwd` 在渲染期同步会话 cwd 进模块内注册表（进程内、无持久化、只增不减）；`setWorkspacePathDeps` 在
-  `apply` 期安装一次，旧 disposer 晚到不清新 deps。
+  抛错 / 非 string / 空串视为未命中）→ 会话 cwd（注入 `sessionCwd` 优先，否则模块内注册表）→ `null`；恒 resolve 不 reject、不报错、不 `console.error`（fail-open）。组合根在 `apply` 期把
+  `lookupWorktreePath`（`ctx.get('worktreeSessionLookup')` 的 `pathOf`）与 `sessionCwd`（`sessionList?.getSnapshot()?.byId?.[sessionId]?.cwd`，`sessionList` 为结构化判空后的会话列表源）经 `setWorkspacePathDeps` 一次安装（旧 disposer 晚到不清新 deps）；`sessionCwd` 注入存在时以它为会话 cwd 唯一来源（`readSessionCwd` 不回读模块内注册表），未安装 deps 或未提供
+  `sessionCwd` 时回落模块内注册表；`setSessionCwd` 保留为模块内兜底（进程内、无持久化、只增不减）。组合根以结构化判空适配 `sessions.list`（需 `getSnapshot` / `subscribe`）：形状不全时 `sessionList` 为 `undefined`，仍注入恒返回 `undefined` 的 `sessionCwd` 回调且不传 `sessionsSource`（observe 仅含 locale 源）；此时会话菜单路径只有 worktree 命中可用、否则为 `null`，菜单仍可注册、贡献返回空数组、不注入空菜单。
 
 ## 6 配置页注册与字段面
 
 - 配置页注册走 shared 的 `registerBundleConfigPage`（`src/client/components/settings/register.ts`；跨包槽契约见 [配置页整包配置槽契约](../配置页整包配置槽契约.md)）：`packageName = '@heavenzhen999/dsh-open-in-editor'`（槽 key 逐字取包名）、
-  `namespace = NS`、`fields = OPEN_IN_EDITOR_FIELDS`、`card = SettingsCard`；注册项不带 `order`，卡序由宿主决定，配置按本包 profile 条目 id 取数。整包配置成一页、一张卡，卡只渲染自有字段面；卡头、版本行与保存行由宿主承担，包内不自渲染，也不依赖官方 `PluginCard`
+  `namespace = NS`、`fields = FIELDS`、`card = SettingsCard`；注册项不带 `order`，卡序由宿主决定，配置按本包 profile 条目 id 取数。整包配置成一页、一张卡，卡只渲染自有字段面；卡头、版本行与保存行由宿主承担，包内不自渲染，也不依赖官方 `PluginCard`
   的卡壳几何与共享 `dsh-plugin-shared-*` chrome 类。
-- 字段表 `src/client/components/settings/open-in-editor-fields.ts` 的 `OPEN_IN_EDITOR_FIELDS`：两项布尔（`showMenuItems` / `showWorkspaceMenu`，键序即屏序），逐项带 `labelKey` / `hintKey` / `defaultValue`（默认值取
+- 字段表 `src/client/components/settings/fields.ts` 的 `FIELDS`：两项布尔（`showMenuItems` / `showWorkspaceMenu`，键序即屏序；设置显示名分别为「会话菜单打开方式」/「工作区菜单打开行」，英文为 `Session menu Open with` / `Workspace menu open row`；`showMenuItems` 说明为控制会话头「更多」菜单与会话行菜单中的本包「打开方式」子菜单且与「工作区菜单打开行」彼此独立），逐项带 `labelKey` / `hintKey` / `defaultValue`（默认值取
   `CONFIG_DEFAULTS`）。
 - 设置卡 `src/client/components/settings/settings-card.tsx` 用 shared `SettingsFieldRow` 渲染两行（标签在控件上方、行内是控件、右侧常驻「恢复默认」文字按钮，取值等于默认值时禁用），编辑只改草稿（`actions.edit` / `actions.reset` 不写盘），
   保存唯一入口是宿主配置页底部操作行；无第三行、无联动禁用与原因文案。
@@ -117,8 +119,7 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
 
 ## 7 源码与测试布局
 
-- 入口与组合根：`packages/dsh-open-in-editor/src/host/index.ts`（host 半区：`inject`、根导出 `Config`、`lastOpenedStore` 装配与关闭、OR 门路由挂载与 volatile 重判）、`src/index.ts`（根代理）、`src/client/index.ts`（browser 半区最终接线：字典注册、服务出口、槽位注册、设置卡与工作区菜单装配）
-  。
+- 入口与组合根：`packages/dsh-open-in-editor/src/host/index.ts`（host 半区：`inject`、根导出 `Config`、`lastOpenedStore` 装配与关闭、OR 门路由挂载与 volatile 重判）、`src/index.ts`（根代理）、`src/client/index.ts`（browser 半区最终接线：字典注册、服务出口、会话 cwd 注入、设置读取、设置卡与会话/工作区菜单贡献装配）。
 - 共用面：`src/shared/config.ts`（`Config` 值面与 `CONFIG_DEFAULTS`，两键）、`src/shared/editor-catalog.ts`（35 项名册、定位链与 argv 模板）、`src/shared/protocol.ts`（`OPEN_IN_EDITOR_API`、请求/响应与 `OpenErrorCode`）、
   `src/shared/text.ts`。
 - host 行为：`src/host/behaviors/config.ts`（schema）、`src/host/behaviors/editors.ts`（`EditorRuntime`）、`src/host/behaviors/locator.ts`（三平台定位链，含 `fixed`）、`src/host/behaviors/exec.ts`（分离启动与错误判定）、
@@ -126,13 +127,13 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
   `src/host/behaviors/platform.ts`。
 - 路由：`src/host/routes/index.ts`（组合面清单，注册顺序 editors → openEditor）、`src/host/routes/editors.ts`、`src/host/routes/open-editor.ts`、`src/host/routes/route-error.ts`（错误码 → HTTP 状态满键表与 `GET_GUARD` /
   `ROUTE_GUARD`）、`src/host/routes/route-deps.ts`。
-- client：`src/client/i18n/index.ts`（字典与 `NS`）、`src/client/components/menu/`（`register.ts` 槽注册 meta、`service.ts` 服务面、`open-in-app-menu.tsx` / `open-in-app-menu-seat.tsx` /
+- client：`src/client/i18n/index.ts`（字典与 `NS`）、`src/client/components/menu/`（`register.ts` 设置读取辅助、`service.ts` 服务面、`open-in-app-menu.tsx` /
   `open-in-app-menu.module.css`、`editors-api.ts`、`editor-icon.tsx`、`editor-menu-icon.tsx` / `editor-menu-icon.module.css`、`copy-path-menu-icon.tsx`、`context-menu-register.ts`、
-  `workspace-menu-contribution.ts`、`editor-failure.ts`、`app-labels.ts`、`icon-paths.ts`）、`src/client/components/settings/`（`register.ts`、`open-in-editor-fields.ts`、`settings-card.tsx`）、
+  `session-menu-contribution.ts`、`workspace-menu-contribution.ts`、`editor-failure.ts`、`app-labels.ts`、`icon-paths.ts`）、`src/client/components/settings/`（`fields.ts`、`register.ts`、`settings-card.tsx`）、
   `src/client/behaviors/session-path.ts`、`src/client/contracts/`（`slot-contract.ts`、`css-modules.d.ts`）、`src/client/index.ts`。
 - 测试基座：`packages/dsh-open-in-editor/vitest.config.ts`；默认测试环境 `node`，需要 DOM 的 spec 用文件头 `// @vitest-environment jsdom` 切换（本包 `tests/client/**` 的组件测试用 jsdom）；`tests/stubs/ui-primitives.ts` 为替身。测试命令
   `pnpm -C packages/dsh-open-in-editor test` 跑全包（`-- <name>` 过滤不生效）。
 - 测试目录：`tests/host/behaviors/`（config / desktop-entries / editor-locator / editors-core / exec / icons / index / last-opened-store / locator / windows-registry）、`tests/host/routes/`（editors /
-  host-integration / index / open-editor）、`tests/client/`（client-index、`behaviors/session-path.spec.ts`、`i18n/` error-message / locales、`menu/` app-labels / context-menu-icons / context-menu-register /
-  editors-api / icon / menu-service-integration / open-in-app-menu / register / service / service-face / workspace-menu-contribution、`settings/` open-in-editor-fields / settings-card）、
-  `tests/shared/`（editor-catalog / protocol）、`tests/locale-meta.spec.ts`、`tests/stubs/ui-primitives.ts`。
+  host-integration / index / open-editor）、`tests/client/`（`behaviors/session-path.spec.ts`、`i18n/` error-message / locales、`components/menu/` app-labels / context-menu-icons / context-menu-register /
+  editors-api / icon / menu-service-integration / open-in-app-menu / register / service / service-face / session-menu-contribution / workspace-menu-contribution、`components/settings/` open-in-editor-fields / settings-card）、
+  `tests/shared/`（editor-catalog / protocol）、`tests/client-index.spec.ts`、`tests/cordis-patch.spec.ts`、`tests/locale-meta.spec.ts`、`tests/stubs/ui-primitives.ts`。

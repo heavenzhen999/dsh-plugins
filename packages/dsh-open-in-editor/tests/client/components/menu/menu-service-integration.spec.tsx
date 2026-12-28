@@ -9,7 +9,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Context } from '@deepseek-ai/cordis'
 import {
   CONTEXT_MENU_ICON_SLOT,
-  CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
   PLUGINS_BUNDLE_CONFIG_SLOT,
   type ConfigCardActions,
   type ConfigCardState,
@@ -17,6 +16,8 @@ import {
   type ContextMenuContribution,
   type ContextMenuTargetKind,
   type ContextMenusLike,
+  type SessionHeaderMenuTarget,
+  type SessionMenuTarget,
   type WorkspaceMenuTarget,
 } from '@heavenzhen999/dsh-plugin-shared/client'
 import { inject } from '../../../../src/client/index.ts'
@@ -33,8 +34,11 @@ import { APP_LABEL_KEY } from '../../../../src/client/components/menu/app-labels
 import { iconOf } from '../../../../src/client/components/menu/icon-paths.ts'
 import {
   COPY_PATH_MENU_ICON_KEY,
+  OPEN_WITH_MENU_ICON_KEY,
   editorMenuIconKey,
 } from '../../../../src/client/components/menu/context-menu-register.ts'
+import { SESSION_MENU_CONTRIBUTION_ID } from '../../../../src/client/components/menu/session-menu-contribution.ts'
+import { WORKSPACE_MENU_CONTRIBUTION_ID } from '../../../../src/client/components/menu/workspace-menu-contribution.ts'
 import { OpenInAppMenu } from '../../../../src/client/components/menu/open-in-app-menu.tsx'
 import { SettingsCard } from '../../../../src/client/components/settings/settings-card.tsx'
 
@@ -42,6 +46,18 @@ const TARGET: WorkspaceMenuTarget = {
   workspaceId: 'workspace-1',
   path: '/ws/dsh-plugins',
   displayTitle: 'workspace',
+}
+
+const SESSION_ID = 'session-1'
+const SESSION_TARGET: SessionMenuTarget = { sessionId: SESSION_ID, displayTitle: 'Session 1' }
+const SESSION_HEADER_TARGET: SessionHeaderMenuTarget = { sessionId: SESSION_ID }
+
+function deferred<T = void>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
 }
 
 type Translate = (key: string, params?: Record<string, string | number | undefined>) => string
@@ -169,6 +185,7 @@ function makeLocale(initial: 'zh' | 'en' = 'zh') {
       }
     },
     getLocale: () => ({ active, revision }),
+    getSnapshot: () => ({ active, revision }),
     subscribe(listener: () => void): () => void {
       listeners.add(listener)
       return () => {
@@ -235,29 +252,70 @@ function makeSlots() {
   return { slots, registrations, injections }
 }
 
+interface SessionsFixture {
+  readonly list: {
+    getSnapshot: () => { readonly byId: Record<string, { readonly cwd?: string } | undefined> }
+    subscribe: (listener: () => void) => () => void
+  }
+  readonly setCwd: (sessionId: string, cwd: string | undefined) => void
+}
+
+function makeSessions(initial: Record<string, string | undefined>): SessionsFixture {
+  const toById = (
+    entries: Readonly<Record<string, string | undefined>>,
+  ): Record<string, { readonly cwd?: string } | undefined> => {
+    const byId: Record<string, { readonly cwd?: string } | undefined> = {}
+    for (const [id, cwd] of Object.entries(entries)) byId[id] = cwd === undefined ? undefined : { cwd }
+    return byId
+  }
+  let entries: Record<string, string | undefined> = { ...initial }
+  let snapshot = { byId: toById(entries) }
+  const listeners = new Set<() => void>()
+  const list: SessionsFixture['list'] = {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+  return {
+    list,
+    setCwd: (sessionId, cwd) => {
+      entries = { ...entries, [sessionId]: cwd }
+      snapshot = { byId: toById(entries) }
+      for (const listener of [...listeners]) listener()
+    },
+  }
+}
+
 interface ContributionRecord {
-  readonly contribution: ContextMenuContribution<'workspace'>
+  readonly contribution: ContextMenuContribution<ContextMenuTargetKind>
+  readonly target: ContextMenuTargetKind
   active: boolean
   readonly dispose: () => void
 }
 
 function makeContextMenus() {
   const registrations: ContributionRecord[] = []
-  const activeIds = new Set<string>()
+  const activeKeys = new Set<string>()
   const notify = vi.fn<(text: string, success?: boolean) => void>()
   const impl: ContextMenusLike = {
     register<K extends ContextMenuTargetKind>(contribution: ContextMenuContribution<K>): () => void {
-      const entry = contribution as unknown as ContextMenuContribution<'workspace'>
-      if (activeIds.has(entry.id)) throw new Error(`重复的上下文菜单贡献 id：${entry.id}`)
-      activeIds.add(entry.id)
+      const target: ContextMenuTargetKind = contribution.target
+      const key = `${target}:${contribution.id}`
+      if (activeKeys.has(key)) throw new Error(`重复的上下文菜单贡献：${key}`)
+      activeKeys.add(key)
       const record: ContributionRecord = {
-        contribution: entry,
+        contribution: contribution as unknown as ContextMenuContribution<ContextMenuTargetKind>,
+        target,
         active: true,
-        dispose: () => {
+        dispose: vi.fn((): void => {
           if (!record.active) return
           record.active = false
-          activeIds.delete(entry.id)
-        },
+          activeKeys.delete(key)
+        }),
       }
       registrations.push(record)
       return record.dispose
@@ -268,8 +326,11 @@ function makeContextMenus() {
     impl,
     registrations,
     notify,
-    activeContributions: (): ContextMenuContribution<'workspace'>[] =>
+    activeFor: (target: ContextMenuTargetKind): ContextMenuContribution<ContextMenuTargetKind>[] =>
+      registrations.filter((record) => record.active && record.target === target).map((record) => record.contribution),
+    activeContributions: (): ContextMenuContribution<ContextMenuTargetKind>[] =>
       registrations.filter((record) => record.active).map((record) => record.contribution),
+    activeKeys: (): string[] => [...activeKeys],
   }
 }
 
@@ -280,16 +341,19 @@ interface MountedPlugin {
   readonly locale: ReturnType<typeof makeLocale>
   readonly slots: ReturnType<typeof makeSlots>
   readonly contextMenus: ReturnType<typeof makeContextMenus>
+  readonly sessions: SessionsFixture
   readonly t: Translate
 }
 
 async function mountPlugin(
   initial: Record<string, unknown> = { showMenuItems: true, showWorkspaceMenu: true },
+  sessionsInitial: Record<string, string | undefined> = { [SESSION_ID]: '/ws/session-project' },
 ): Promise<MountedPlugin> {
   const scope = makeScope(initial)
   const locale = makeLocale('zh')
   const slots = makeSlots()
   const contextMenus = makeContextMenus()
+  const sessions = makeSessions(sessionsInitial)
   const root = new Context()
   await root.plugin({
     name: 'fake-slots',
@@ -299,7 +363,7 @@ async function mountPlugin(
   await root.plugin({
     name: 'fake-sessions',
     inject: [],
-    apply: (ctx: Context) => ctx.provide('sessions', { list: { getSnapshot: () => ({ items: [] }) } }),
+    apply: (ctx: Context) => ctx.provide('sessions', { list: sessions.list }),
   })
   await root.plugin({
     name: 'fake-workspaces',
@@ -328,7 +392,7 @@ async function mountPlugin(
   })
   const face = root.get(OPEN_IN_EDITOR_MENU_SERVICE) as OpenInEditorMenuFace | undefined
   if (face === undefined) throw new Error('openInEditorMenu service missing')
-  return { root, Face: face.OpenInAppMenu, scope, locale, slots, contextMenus, t: locale.bind(NS) }
+  return { root, Face: face.OpenInAppMenu, scope, locale, slots, contextMenus, sessions, t: locale.bind(NS) }
 }
 
 function tOf(t: Translate, id: string): string {
@@ -402,7 +466,28 @@ function snapshotMenu(editorCount: number): MenuView {
 }
 
 function activeWorkspaceContributions(mounted: MountedPlugin): ContextMenuContribution<'workspace'>[] {
-  return mounted.contextMenus.activeContributions()
+  return mounted.contextMenus.activeFor('workspace') as ContextMenuContribution<'workspace'>[]
+}
+
+async function resolveSession(
+  mounted: MountedPlugin,
+  kind: 'session' | 'sessionHeader',
+): Promise<readonly ContextMenuAction[]> {
+  const contribution = mounted.contextMenus
+    .activeFor(kind)
+    .find((candidate) => candidate.id === SESSION_MENU_CONTRIBUTION_ID)
+  expect(contribution, `缺少本包会话贡献：${kind}`).toBeDefined()
+  const resolve = (
+    contribution as unknown as {
+      resolve(
+        target: unknown,
+        signal: AbortSignal,
+      ): readonly ContextMenuAction[] | Promise<readonly ContextMenuAction[]>
+    }
+  ).resolve.bind(contribution)
+  return await Promise.resolve(
+    resolve(kind === 'session' ? SESSION_TARGET : SESSION_HEADER_TARGET, new AbortController().signal),
+  )
 }
 
 async function resolveWorkspace(mounted: MountedPlugin): Promise<readonly ContextMenuAction[]> {
@@ -540,6 +625,60 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
       expect(view.mainIconSrc, `${label}主按钮图标`).toBe(defaultEntry.icon ?? null)
     }
     expect(service).toEqual(header)
+
+    expect(
+      mounted.slots.registrations.some(
+        (registration) =>
+          registration.slot === CONTEXT_MENU_ICON_SLOT && registration.spec.key === OPEN_WITH_MENU_ICON_KEY,
+      ),
+    ).toBe(true)
+    const sessionActions = await resolveSession(mounted, 'session')
+    const headerActions = await resolveSession(mounted, 'sessionHeader')
+    for (const [label, actions] of [
+      ['会话行菜单', sessionActions],
+      ['会话头更多菜单', headerActions],
+    ] as const) {
+      expect(
+        actions.map((action) => action.id),
+        `${label}顶层`,
+      ).toEqual(['openWith'])
+      const parent = actions[0]!
+      expect(parent.label, `${label}父动作标题`).toBe(t('menu.toggle'))
+      expect(parent.icon?.key, `${label}父动作图标`).toBe(OPEN_WITH_MENU_ICON_KEY)
+      expect(parent.run, `${label}父动作无直接执行`).toBeUndefined()
+      const children = parent.children ?? []
+      expect(
+        children.map((action) => action.id),
+        `${label}子项`,
+      ).toEqual(expectedIds)
+      expect(
+        children.slice(0, LIST.length).map((action) => action.label),
+        `${label}应用名`,
+      ).toEqual(editorTexts)
+      expect(children.at(-1)!.label, `${label}复制文案`).toBe(t('menu.item.copyPath'))
+      expect(children.at(-1)!.icon?.key).toBe(COPY_PATH_MENU_ICON_KEY)
+      expect(children.at(-1)!.failureLabel).toBe(t('copyPath.failed'))
+      expect(children.at(-1)!.separatorBefore).toBe(true)
+      expect(
+        children
+          .slice(0, LIST.length)
+          .filter((action) => action.icon?.key.includes('.default.'))
+          .map((action) => action.id),
+        `${label}默认态`,
+      ).toEqual([`editor:${defaultEntry.id}`])
+      for (const [index, entry] of LIST.entries()) {
+        const action = children[index]!
+        expect(action.icon?.key).toBe(editorMenuIconKey(entry.id, entry.default === true ? 'default' : 'regular'))
+        expect(action.icon?.src).toBe(entry.icon ?? undefined)
+        const rendered = workspaceIconRender(mounted, action)
+        expect(rendered.src).toBe(entry.icon ?? null)
+        expect(rendered.fallbackPaths).toEqual(expectedFallbackPaths[index])
+        expect(rendered.hasDefaultMark).toBe(entry.default === true)
+      }
+    }
+    expect(sessionActions[0]!.separatorBefore).toBeUndefined()
+    expect(headerActions[0]!.separatorBefore).toBe(true)
+
     expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.editors))).toHaveLength(1)
     expect(
       calls.every((call) => call.url === OPEN_IN_EDITOR_API.editors || call.url === OPEN_IN_EDITOR_API.openEditor),
@@ -591,6 +730,14 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     expect(workspaceIconRender(mounted, actionById(afterHeader, 'editor:vscode')).fallbackPaths).toEqual(
       iconOf('vscode').d,
     )
+    const sessionAfterHeader = await resolveSession(mounted, 'session')
+    expect(actionById(sessionAfterHeader[0]!.children!, 'editor:cursor').icon).toEqual({
+      key: editorMenuIconKey('cursor', 'default'),
+      src: ICON_CURSOR,
+    })
+    expect(actionById(sessionAfterHeader[0]!.children!, 'editor:vscode').icon).toEqual({
+      key: editorMenuIconKey('vscode', 'regular'),
+    })
 
     render(createElement(mounted.Face, { path: TARGET.path }))
     await openCard(t)
@@ -606,6 +753,14 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
       key: editorMenuIconKey('ghostty', 'default'),
     })
     expect(actionById(afterWorkspace, 'editor:cursor').icon).toEqual({
+      key: editorMenuIconKey('cursor', 'regular'),
+      src: ICON_CURSOR,
+    })
+    const sessionAfterWorkspace = await resolveSession(mounted, 'sessionHeader')
+    expect(actionById(sessionAfterWorkspace[0]!.children!, 'editor:ghostty').icon).toEqual({
+      key: editorMenuIconKey('ghostty', 'default'),
+    })
+    expect(actionById(sessionAfterWorkspace[0]!.children!, 'editor:cursor').icon).toEqual({
       key: editorMenuIconKey('cursor', 'regular'),
       src: ICON_CURSOR,
     })
@@ -668,47 +823,53 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     expect(actionById(afterWorkspaceFailure, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
     expect(actionById(afterWorkspaceFailure, 'editor:cursor').icon?.key).toBe(editorMenuIconKey('cursor', 'regular'))
 
+    const sessionActions = await resolveSession(mounted, 'session')
+    expect(actionById(sessionActions[0]!.children!, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
+    await actionById(sessionActions[0]!.children!, 'editor:cursor').run?.()
+    expect(mounted.contextMenus.notify).toHaveBeenCalledTimes(2)
+    expect(mounted.contextMenus.notify.mock.calls[1]![0]).toBe(t('error.launch-failed'))
+    const sessionAfterFailure = await resolveSession(mounted, 'sessionHeader')
+    expect(actionById(sessionAfterFailure[0]!.children!, 'editor:zed').icon?.key).toBe(
+      editorMenuIconKey('zed', 'default'),
+    )
+    expect(actionById(sessionAfterFailure[0]!.children!, 'editor:cursor').icon?.key).toBe(
+      editorMenuIconKey('cursor', 'regular'),
+    )
+
     render(createElement(mounted.Face, { path: TARGET.path }))
     await openCard(t)
     expect(selectedTexts()).toEqual([tOf(t, 'zed')])
     expect(snapshotMenu(2).mainLabel).toBe(t('open.title', { app: tOf(t, 'zed') }))
     cleanup()
 
-    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))).toHaveLength(2)
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))).toHaveLength(3)
     await mounted.root.fiber.dispose()
   })
 })
 
 describe('配置门控集成：两菜单开关独立与设置卡可访问', () => {
-  it('工作区关闭 → 整块贡献（含复制目录）消失且会话头保留；会话头关闭 → 工作区保留；双关时设置卡仍注册/渲染并可恢复', async () => {
+  it('工作区关闭 → 整块贡献（含复制目录）消失；双关时设置卡仍注册/渲染并可恢复', async () => {
     stubFetch({ installed: ['cursor', 'terminal'] })
     const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true })
     const t = mounted.t
-    const headerInjections = (): SlotInjection[] =>
-      mounted.slots.injections.filter((injection) => injection.slot === CONVERSATION_SESSION_HEADER_UTILITIES_SLOT)
-    const activeHeader = (): SlotInjection[] => headerInjections().filter((injection) => !injection.disposed)
     const expectedActions = ['editor:cursor', 'editor:terminal', 'copy-path']
 
-    expect(activeHeader()).toHaveLength(1)
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
     expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
 
     mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false })
     expect(activeWorkspaceContributions(mounted)).toEqual([])
     expect(await activeWorkspaceActions(mounted)).toEqual([])
-    expect(activeHeader()).toHaveLength(1)
     render(createElement(OpenInAppMenu, { path: TARGET.path, t }))
     await openCard(t)
     expect(itemTexts()).toEqual([tOf(t, 'cursor'), tOf(t, 'terminal'), t('menu.item.copyPath')])
     cleanup()
 
     mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
-    expect(activeHeader()).toHaveLength(0)
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
     expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
 
     mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false })
-    expect(activeHeader()).toHaveLength(0)
     expect(activeWorkspaceContributions(mounted)).toEqual([])
     expect(await activeWorkspaceActions(mounted)).toEqual([])
     expect(mounted.root.get(OPEN_IN_EDITOR_MENU_SERVICE)).toBeDefined()
@@ -752,10 +913,196 @@ describe('配置门控集成：两菜单开关独立与设置卡可访问', () =
     cleanup()
 
     mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
-    expect(activeHeader()).toHaveLength(1)
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
     expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
 
     await mounted.root.fiber.dispose()
+  })
+
+  it('会话开关独立摘挂两个会话目标：重开后恢复可解析，无关设置变化不重挂，工作区开关不影响会话', async () => {
+    stubFetch({ installed: ['cursor', 'terminal'] })
+    const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true })
+    const sessionKeys = [`session:${SESSION_MENU_CONTRIBUTION_ID}`, `sessionHeader:${SESSION_MENU_CONTRIBUTION_ID}`]
+    const workspaceKey = `workspace:${WORKSPACE_MENU_CONTRIBUTION_ID}`
+    expect(mounted.contextMenus.activeKeys().sort()).toEqual([...sessionKeys, workspaceKey].sort())
+    expect(mounted.contextMenus.registrations).toHaveLength(3)
+    const workspaceRecord = mounted.contextMenus.registrations.find((record) => record.target === 'workspace')!
+    const sessionRecords = mounted.contextMenus.registrations.filter((record) => record.target !== 'workspace')
+
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
+    for (const record of sessionRecords) expect(record.dispose).toHaveBeenCalledTimes(1)
+    expect(workspaceRecord.active).toBe(true)
+    expect(workspaceRecord.dispose).not.toHaveBeenCalled()
+    expect(mounted.contextMenus.activeKeys().sort()).toEqual([workspaceKey])
+
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false })
+    expect(mounted.contextMenus.activeKeys()).toEqual([])
+    expect(mounted.contextMenus.registrations).toHaveLength(3)
+
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    expect(mounted.contextMenus.registrations).toHaveLength(5)
+    expect(mounted.contextMenus.activeKeys().sort()).toEqual(sessionKeys.sort())
+    expect((await resolveSession(mounted, 'session')).map((action) => action.id)).toEqual(['openWith'])
+    expect((await resolveSession(mounted, 'sessionHeader')).map((action) => action.id)).toEqual(['openWith'])
+
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false, showWorkspaceEditorRows: false })
+    expect(mounted.contextMenus.registrations).toHaveLength(5)
+
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    expect(mounted.contextMenus.activeKeys().sort()).toEqual([...sessionKeys, workspaceKey].sort())
+    await mounted.root.fiber.dispose()
+  })
+})
+
+describe('会话入口集成：cwd 晚到、官方风格共存与卸载生命周期', () => {
+  it('会话贡献 observe 暴露会话列表源；cwd 晚到后按最新 cwd 解析并打开', async () => {
+    const calls = stubFetch({ installed: ['cursor', 'terminal'], openEditor: 'ok' })
+    const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true }, {})
+    const sessionRegistration = mounted.contextMenus.registrations.find(
+      (record) => record.target === 'session' && record.contribution.id === SESSION_MENU_CONTRIBUTION_ID,
+    )!
+    const sources =
+      (sessionRegistration.contribution as ContextMenuContribution<'session'>).observe?.(SESSION_TARGET) ?? []
+    expect(sources).toContain(mounted.sessions.list)
+    expect(sources.some((source) => source !== mounted.sessions.list)).toBe(true)
+
+    await expect(resolveSession(mounted, 'session')).resolves.toEqual([])
+    await expect(resolveSession(mounted, 'sessionHeader')).resolves.toEqual([])
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.editors))).toHaveLength(0)
+
+    mounted.sessions.setCwd(SESSION_ID, '/ws/late-session')
+    const actions = await resolveSession(mounted, 'session')
+    expect(actions.map((action) => action.id)).toEqual(['openWith'])
+    expect(actions[0]!.children?.map((action) => action.id)).toEqual(['editor:cursor', 'editor:terminal', 'copy-path'])
+    const headerActions = await resolveSession(mounted, 'sessionHeader')
+    expect(headerActions[0]!.separatorBefore).toBe(true)
+    expect(headerActions[0]!.children?.map((action) => action.id)).toEqual([
+      'editor:cursor',
+      'editor:terminal',
+      'copy-path',
+    ])
+
+    await actionById(actions[0]!.children!, 'editor:cursor').run?.()
+    const openCalls = calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))
+    expect(openCalls).toHaveLength(1)
+    expect(JSON.parse(String(openCalls[0]!.init?.body))).toEqual({
+      editorId: 'cursor',
+      cwd: '/ws/late-session',
+    })
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.editors))).toHaveLength(1)
+    await mounted.root.fiber.dispose()
+  })
+
+  it('同 order 500 的官方风格贡献与本包会话贡献同时注册：均被接受且互不覆盖，开关只摘挂本包', async () => {
+    stubFetch({ installed: ['cursor'] })
+    const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true })
+    const officialSession: ContextMenuContribution<'session'> = {
+      id: 'ui-open-in-app.openWith',
+      target: 'session',
+      order: 500,
+      resolve: async () => [{ id: 'official-session-open', label: '打开方式（官方）' }],
+    }
+    const officialHeader: ContextMenuContribution<'sessionHeader'> = {
+      id: 'ui-open-in-app.openWith',
+      target: 'sessionHeader',
+      order: 500,
+      resolve: async () => [{ id: 'official-header-open', label: '打开方式（官方）' }],
+    }
+    const disposeOfficialSession = mounted.contextMenus.impl.register(officialSession)
+    const disposeOfficialHeader = mounted.contextMenus.impl.register(officialHeader)
+
+    for (const target of ['session', 'sessionHeader'] as const) {
+      const active = mounted.contextMenus.activeFor(target)
+      expect(active.map((contribution) => contribution.id).sort()).toEqual(
+        [SESSION_MENU_CONTRIBUTION_ID, 'ui-open-in-app.openWith'].sort(),
+      )
+      expect(active.map((contribution) => contribution.order)).toEqual([500, 500])
+    }
+    expect((await resolveSession(mounted, 'session')).map((action) => action.id)).toEqual(['openWith'])
+    expect((await resolveSession(mounted, 'sessionHeader')).map((action) => action.id)).toEqual(['openWith'])
+    await expect(officialSession.resolve(SESSION_TARGET, new AbortController().signal)).resolves.toEqual([
+      { id: 'official-session-open', label: '打开方式（官方）' },
+    ])
+    await expect(officialHeader.resolve(SESSION_HEADER_TARGET, new AbortController().signal)).resolves.toEqual([
+      { id: 'official-header-open', label: '打开方式（官方）' },
+    ])
+
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
+    for (const target of ['session', 'sessionHeader'] as const) {
+      expect(mounted.contextMenus.activeFor(target).map((contribution) => contribution.id)).toEqual([
+        'ui-open-in-app.openWith',
+      ])
+    }
+
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    for (const target of ['session', 'sessionHeader'] as const) {
+      expect(
+        mounted.contextMenus
+          .activeFor(target)
+          .map((contribution) => contribution.id)
+          .sort(),
+      ).toEqual([SESSION_MENU_CONTRIBUTION_ID, 'ui-open-in-app.openWith'].sort())
+    }
+    disposeOfficialSession()
+    disposeOfficialHeader()
+    await mounted.root.fiber.dispose()
+  })
+
+  it('卸载后旧会话动作失效且不重挂；同一编辑器并发重复点击只启动一次', async () => {
+    const openGate = deferred<void>()
+    const calls: FetchCall[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const target = String(url)
+        calls.push({ url: target, init })
+        if (target.includes(OPEN_IN_EDITOR_API.editors)) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              editors: [
+                { id: 'cursor', name: 'cursor', resolved: '/usr/local/bin/cursor', default: false, icon: null },
+              ],
+            }),
+          } as unknown as Response
+        }
+        if (target.includes(OPEN_IN_EDITOR_API.openEditor)) {
+          await openGate.promise
+          return { ok: true, status: 200, json: async () => ({ result: {} }) } as unknown as Response
+        }
+        throw new Error(`unexpected fetch: ${target}`)
+      }),
+    )
+    const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true })
+    const actions = await resolveSession(mounted, 'session')
+    const editorAction = actionById(actions[0]!.children!, 'editor:cursor')
+    const first = Promise.resolve(editorAction.run!())
+    const second = Promise.resolve(editorAction.run!())
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))).toHaveLength(1)
+    openGate.resolve()
+    await Promise.all([first, second])
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))).toHaveLength(1)
+    expect(mounted.contextMenus.notify).not.toHaveBeenCalled()
+
+    const sessionRecord = mounted.contextMenus.registrations.find(
+      (record) => record.target === 'session' && record.contribution.id === SESSION_MENU_CONTRIBUTION_ID,
+    )!
+    const registeredCount = mounted.contextMenus.registrations.length
+    await mounted.root.fiber.dispose()
+    expect(sessionRecord.active).toBe(false)
+    await editorAction.run!()
+    expect(calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))).toHaveLength(1)
+    expect(mounted.contextMenus.notify).not.toHaveBeenCalled()
+    await expect(
+      (sessionRecord.contribution as ContextMenuContribution<'session'>).resolve(
+        SESSION_TARGET,
+        new AbortController().signal,
+      ),
+    ).resolves.toEqual([])
+
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false })
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    expect(mounted.contextMenus.registrations).toHaveLength(registeredCount)
   })
 })

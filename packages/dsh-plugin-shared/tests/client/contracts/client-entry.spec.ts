@@ -10,6 +10,7 @@ import {
   type ContextMenuTargetKind,
   type ContextMenuTargetMapLike,
   type ContextMenusLike,
+  type SessionMenuTarget,
   type WorkspaceMenuTarget,
 } from '../../../src/client/index.ts'
 
@@ -25,6 +26,7 @@ describe('client 入口上下文菜单导出', () => {
 
   it('经 client 入口导出的窄契约类型可承载贡献注册与解析', () => {
     const target: WorkspaceMenuTarget = { workspaceId: 'w1', path: '/repo', displayTitle: 'repo' }
+    const sessionTarget: SessionMenuTarget = { sessionId: 's2', displayTitle: '会话' }
     const action: ContextMenuAction = { id: 'copy', label: '复制目录' }
     const contribution: ContextMenuContribution<'workspace'> = {
       id: 'test.workspace',
@@ -47,18 +49,37 @@ describe('client 入口上下文菜单导出', () => {
     }
     const map: ContextMenuTargetMapLike = {
       workspace: target,
+      session: sessionTarget,
       sessionHeader: { sessionId: 's1' },
     }
-    const kind: ContextMenuTargetKind = 'workspace'
+    const kind: ContextMenuTargetKind = 'session'
     const icon: ContextMenuIcon = { key: CONTEXT_MENU_ICON_SLOT }
     const snapshot: ContextMenuObservableSnapshot<string> = {
       getSnapshot: () => 'x',
       subscribe: () => () => {},
     }
     expect(menus.register(contribution)).toBeTypeOf('function')
-    expect(map[kind]).toBe(target)
+    expect(map[kind]).toBe(sessionTarget)
+    expect(map.workspace).toBe(target)
+    expect(map.sessionHeader).toEqual({ sessionId: 's1' })
     expect(icon.key).toBe('contextMenu.icon')
     expect(snapshot.getSnapshot()).toBe('x')
+  })
+
+  it('经 client 入口导出的动作可携带递归子动作列表', () => {
+    const leaf: ContextMenuAction = { id: 'copy-path', label: '复制目录' }
+    const nested: ContextMenuAction = {
+      id: 'nested',
+      label: '嵌套',
+      children: [leaf],
+    }
+    const parent: ContextMenuAction = {
+      id: 'open-with',
+      label: '打开方式',
+      children: [leaf, nested],
+    }
+    expect(parent.children?.map((child) => child.id)).toEqual(['copy-path', 'nested'])
+    expect(parent.children?.[1]?.children).toEqual([leaf])
   })
 
   it('client 入口只导出当前 13 条槽名常量', async () => {

@@ -1,5 +1,5 @@
 /**
- * dsh-open-in-editor — 自建打开菜单（跨插件组件）。
+ * dsh-open-in-editor — 跨插件打开菜单组件。
  *
  * @module dsh-open-in-editor/client/components/menu/open-in-app-menu
  */
@@ -136,7 +136,7 @@ export function createOpenInEditorMenuFace(
   return WrappedOpenInAppMenu
 }
 
-/** 跨插件自建打开菜单：外观与官方一致的 split button + 平台 `Menu` dense 卡片。 */
+/** 跨插件打开菜单组件：外观与官方一致的 split button + 平台 `Menu` dense 卡片。 */
 export function OpenInAppMenu(props: OpenInAppMenuProps): JSX.Element | null {
   const { path, sessionId, showCopyPath, onError } = props
   const t: Translate = props.t ?? ((key) => key)

@@ -123,9 +123,9 @@ const APP_PRODUCT_NAMES = {
 /** zh 字典（自定义层；键集基准）。 */
 export const zh = {
   [KEY.title]: '在编辑器中打开',
-  [KEY.showMenuItemsLabel]: '覆盖会话打开菜单',
+  [KEY.showMenuItemsLabel]: '会话菜单打开方式',
   [KEY.showMenuItemsDescription]:
-    '在会话头部用本插件自建的打开菜单覆盖官方打开入口；关闭后该菜单不再显示。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
+    '在会话头「更多」菜单与会话行菜单提供本包的「打开方式」子菜单（已装编辑器与「复制目录」）；关闭后这两个菜单里不显示本包的入口。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
   [KEY.showWorkspaceMenuLabel]: '工作区菜单打开行',
   [KEY.showWorkspaceMenuDescription]:
     '在工作区行的「…」菜单显示本包的打开菜单（全部已装应用行与「复制目录」行）；关闭后整块不显示。',
@@ -142,7 +142,8 @@ export const zh = {
   [KEY.errorSpawnFailed]: '启动进程失败',
   [KEY.errorLaunchFailed]: '启动失败',
   [KEY.errorUnknown]: '打开失败',
-  [KEY.description]: '控制会话头打开菜单的覆盖，以及工作区行菜单是否显示本包的打开菜单。',
+  [KEY.description]:
+    '控制会话「更多」菜单与会话行菜单是否显示本包的打开方式入口，以及工作区行菜单是否显示本包的打开菜单。',
   [KEY.menuToggle]: '打开方式',
   [KEY.openTitle]: '用 {app} 打开',
   [KEY.openError]: '打开失败',
@@ -159,9 +160,9 @@ export const zh = {
 /** en 镜像：键集由 {@link OpenInEditorKey} 锁定（缺键 / 多键都在 typecheck 报错）。 */
 export const en = {
   [KEY.title]: 'Open in Editor',
-  [KEY.showMenuItemsLabel]: 'Override the session open menu',
+  [KEY.showMenuItemsLabel]: 'Session menu Open with',
   [KEY.showMenuItemsDescription]:
-    'Override the header open entry with the open menu this plugin builds; turning it off hides that menu. This switch and the workspace-row menu switch are independent: changing one never removes the other menu.',
+    "Show this plugin's Open with submenu (installed editors and Copy directory) in the session header More menu and the session row menu; when off, these two menus do not show this plugin's entry. This switch and the workspace-row menu switch are independent: changing one never affects the other menu.",
   [KEY.showWorkspaceMenuLabel]: 'Workspace menu open row',
   [KEY.showWorkspaceMenuDescription]:
     'Show this plugin\'s open menu (all installed app rows and the Copy directory row) in the workspace row "…" menu; when off, the whole block is hidden.',
@@ -179,7 +180,7 @@ export const en = {
   [KEY.errorLaunchFailed]: 'Launch failed',
   [KEY.errorUnknown]: 'Failed to open',
   [KEY.description]:
-    "Control whether the open menu overrides the session header, and whether the workspace row menu shows this plugin's open menu.",
+    "Control whether the session More menu and session row menu show this plugin's Open with entry, and whether the workspace row menu shows this plugin's open menu.",
   [KEY.menuToggle]: 'Open with',
   [KEY.openTitle]: 'Open with {app}',
   [KEY.openError]: 'Failed to open',

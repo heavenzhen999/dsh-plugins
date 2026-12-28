@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * `registerContextMenuIcons`：单次 `contextMenu.icon` 注入、key 覆盖名册编辑器（含 `terminal`）与复制行、
+ * `registerContextMenuIcons`：单次 `contextMenu.icon` 注入、key 覆盖名册编辑器（含 `terminal`）、复制行与打开方式父动作、
  * 槽组件把宿主注入的 `icon.src` 传给菜单图标组件、disposer 可回收。
  */
 import { createElement, type ComponentType } from 'react'
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { CONTEXT_MENU_ICON_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 import {
+  OPEN_WITH_MENU_ICON_KEY,
   registerContextMenuIcons,
   type ContextMenuIconSlotProps,
   type ContextMenuSlotsLike,
@@ -81,7 +82,7 @@ function expectedKeys(): string[] {
   for (const id of EDITOR_ORDER) {
     keys.push(`dsh-open-in-editor.editor.${id}`, `dsh-open-in-editor.editor.default.${id}`)
   }
-  keys.push('dsh-open-in-editor.copy-path')
+  keys.push('dsh-open-in-editor.copy-path', OPEN_WITH_MENU_ICON_KEY)
   return keys
 }
 
@@ -101,13 +102,16 @@ describe('menu/context-menu-register · 图标槽注册助手', () => {
     expect(fake.registeredOutsideInject()).toBe(0)
   })
 
-  it('注册 key 集合等于名册全部编辑器普通/默认 key（含 terminal）与复制目录 key', () => {
+  it('注册 key 集合等于名册全部编辑器普通/默认 key（含 terminal）、复制目录 key 与打开方式父动作 key', () => {
     const fake = makeSlots()
     registerContextMenuIcons(fake.slots)
     const keys = fake.registrations.map((entry) => entry.key)
+    expect(OPEN_WITH_MENU_ICON_KEY).toBe('dsh-open-in-editor.open-with')
     expect(keys).toEqual(expectedKeys())
     expect(keys).toContain('dsh-open-in-editor.editor.terminal')
     expect(keys).toContain('dsh-open-in-editor.editor.default.terminal')
+    expect(keys).toContain('dsh-open-in-editor.copy-path')
+    expect(keys).toContain(OPEN_WITH_MENU_ICON_KEY)
     expect(new Set(keys).size).toBe(keys.length)
     expect(fake.registrations.every((entry) => entry.name === CONTEXT_MENU_ICON_SLOT)).toBe(true)
   })
@@ -187,6 +191,17 @@ describe('menu/context-menu-register · 图标槽注册助手', () => {
     expect(defaultIcon.container.querySelector('img')).toBeNull()
     expect(defaultIcon.container.querySelectorAll('svg')).toHaveLength(2)
     defaultIcon.unmount()
+  })
+
+  it('打开方式父动作 key 渲染通用的兜底线稿', () => {
+    const fake = makeSlots()
+    registerContextMenuIcons(fake.slots)
+    const parent = render(createElement(componentOf(fake, OPEN_WITH_MENU_ICON_KEY)))
+    expect(parent.container.querySelector('img')).toBeNull()
+    const svg = parent.container.querySelector('svg')
+    expect(svg).not.toBeNull()
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 16 16')
+    expect(svg?.querySelectorAll('path').length).toBe(iconOf('').d.length)
   })
 
   it('返回的 disposer 回收注入与全部 key 注册', () => {

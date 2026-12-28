@@ -6,9 +6,5 @@
     - id: heavenzhen999-dsh-open-in-editor
       name: '@heavenzhen999/dsh-open-in-editor'
 
-# Retire the shipped browser split button and take over its header cell. The
-# host half (`open-in-app`) stays mounted: it owns /open-in-app/apps,
-# /open-in-app/icon/<id>, /open-in-app/open — the data source this menu reads.
-# Requires a dsh web restart to take effect (patchReload: startup).
-- id: ui-open-in-app
-  disabled: true
+# This patch only inserts this package's own plugin row and does not change
+# any other plugin's enabled state.

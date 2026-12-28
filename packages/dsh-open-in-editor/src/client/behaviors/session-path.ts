@@ -37,7 +37,7 @@ export function setWorkspacePathDeps(deps: WorkspacePathDeps): () => void {
   }
 }
 
-/** Seat 渲染期同步会话 cwd 进模块内注册表（幂等；同 sessionId 重复写 = 覆盖）。 */
+/** 会话 cwd 写入模块内注册表（幂等；同 sessionId 重复写 = 覆盖）；旧 Seat 已移除，保留为模块内兜底。 */
 export function setSessionCwd(sessionId: string, cwd: string): void {
   registry.set(sessionId, cwd)
 }

@@ -16,9 +16,16 @@ export interface SessionHeaderMenuTarget {
   readonly sessionId: string
 }
 
+/** 宿主会话行或标题菜单目标值。 */
+export interface SessionMenuTarget {
+  readonly sessionId: string
+  readonly displayTitle: string
+}
+
 /** 本仓消费的上下文菜单目标种类与目标值形状映射。 */
 export interface ContextMenuTargetMapLike {
   workspace: WorkspaceMenuTarget
+  session: SessionMenuTarget
   sessionHeader: SessionHeaderMenuTarget
 }
 
@@ -39,6 +46,7 @@ export interface ContextMenuAction {
   readonly disabled?: boolean
   readonly separatorBefore?: boolean
   readonly failureLabel?: string
+  readonly children?: readonly ContextMenuAction[]
   readonly run?: () => void | Promise<void>
 }
 
