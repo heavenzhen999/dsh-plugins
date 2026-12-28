@@ -200,6 +200,17 @@ describe('· 文案接线与无覆盖徽章', () => {
     )
   })
 
+  it('会话菜单开关显示名与说明逐字为新文案，卡体不再出现旧「覆盖官方」口径', () => {
+    render(<CardHarness />)
+
+    const row = rows()[0]!
+    expect(row.querySelector('[data-settings-field-label]')?.textContent).toBe('会话菜单打开方式')
+    expect(row.querySelector('[data-settings-field-hint]')?.textContent).toBe(
+      '在会话头「更多」菜单与会话行菜单提供本包的「打开方式」子菜单（已装编辑器与「复制目录」）；关闭后这两个菜单里不显示本包的入口。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
+    )
+    expect(document.body.textContent).not.toContain('覆盖')
+  })
+
   it('卡体不渲染覆盖徽章与空徽章容器：字段行内零 Tag、禁用文案零命中', () => {
     render(<CardHarness texts={{ showMenuItems: 'false', showWorkspaceMenu: 'false' }} />)
 

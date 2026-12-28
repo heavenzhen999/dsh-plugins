@@ -19,7 +19,7 @@ const CARD_FIELDS: readonly BooleanFieldSpec[] = FIELDS.filter(
   (spec): spec is BooleanFieldSpec => spec.kind === 'boolean' && spec.field !== undefined,
 )
 
-/** 配置卡：两个布尔字段行（会话头打开菜单覆盖 / 工作区菜单打开行）。 */
+/** 配置卡：两个布尔字段行（会话菜单打开方式 / 工作区菜单打开行）。 */
 export function SettingsCard({ state, actions, t }: ConfigCardProps): JSX.Element {
   const editable = state.writable && !state.saving
 

@@ -7,26 +7,21 @@ import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 // type-only：ctx.configForms + 设置槽 SlotMap 合并（settings.trigger/header/action/close/section…）
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// type-only：header.utilities SlotMap（自建打开菜单落点）
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   registerPluginLocale,
-  CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
   type ContextMenuObservableSnapshot,
   type ContextMenusLike,
 } from '@heavenzhen999/dsh-plugin-shared/client'
 import { en, NS, zh, type OpenInEditorKey } from './i18n/index.ts'
 import { createOpenInEditorMenuFace } from './components/menu/open-in-app-menu.tsx'
-import { OpenInAppMenuSeat } from './components/menu/open-in-app-menu-seat.tsx'
 import { OPEN_IN_EDITOR_MENU_SERVICE } from './components/menu/service.ts'
 import { setWorkspacePathDeps } from './behaviors/session-path.ts'
-import {
-  openInAppMenuSlotMeta,
-  readShowMenuItems,
-  readWorkspaceMenuConfig,
-  type SettingsScopeLike,
-} from './components/menu/register.ts'
+import { readShowMenuItems, readWorkspaceMenuConfig, type SettingsScopeLike } from './components/menu/register.ts'
 import { registerContextMenuIcons, type ContextMenuSlotsLike } from './components/menu/context-menu-register.ts'
+import {
+  registerSessionMenuContribution,
+  type SessionListSourceLike,
+} from './components/menu/session-menu-contribution.ts'
 import { registerWorkspaceMenuContribution } from './components/menu/workspace-menu-contribution.ts'
 import { registerSettingsCard } from './components/settings/register.ts'
 import type { ConfigValues } from '../shared/types/index.ts'
@@ -48,8 +43,8 @@ type SettingsScopeOf<T> = SettingsScopeLike<T> & { subscribe(listener: () => voi
 
 // 声明两处必须同步：本数组（服务名）+ package.json 的 dsh.client.inject（运行期模块 id）；漏声明会在真实 fiber 链上抛。
 /**
- * 需要的服务：sessions（槽位标准 props 的会话面）、slots（槽位注册）、locale（字典注册/绑定）、configForms（设置命名空间读取；
- * fail-open）。
+ * 需要的服务：sessions（会话 cwd 快照与观察源）、slots（图标槽与设置卡槽注册）、locale（字典注册/绑定）、
+ * configForms（设置命名空间读取；fail-open）、workspaces。
  */
 export const inject = ['sessions', 'slots', 'locale', 'configForms', 'workspaces']
 
@@ -64,6 +59,21 @@ function contextMenusOf(value: unknown): ContextMenusLike | undefined {
   const candidate = value as ContextMenusCandidate
   if (typeof candidate.register !== 'function' || typeof candidate.notify !== 'function') return undefined
   return value as unknown as ContextMenusLike
+}
+
+interface SessionListCandidate {
+  getSnapshot?: unknown
+  subscribe?: unknown
+}
+
+/** 适配注入的 `sessions` 服务为会话贡献使用的列表可观察源；形状不全时返回 `undefined`（fail-open）。 */
+function sessionListOf(sessions: unknown): SessionListSourceLike | undefined {
+  if (typeof sessions !== 'object' || sessions === null) return undefined
+  const list = (sessions as { list?: unknown }).list
+  if (typeof list !== 'object' || list === null) return undefined
+  const candidate = list as SessionListCandidate
+  if (typeof candidate.getSnapshot !== 'function' || typeof candidate.subscribe !== 'function') return undefined
+  return list as SessionListSourceLike
 }
 
 interface LocaleObservableCandidate {
@@ -109,9 +119,9 @@ function contextMenuSlotsOf(slots: unknown): ContextMenuSlotsLike {
   return slots as ContextMenuSlotsLike
 }
 
-/** Client plugin body：字典注册 + 服务出口 + 自建打开菜单槽位 + 设置卡。 */
+/** Client plugin body：字典注册 + 服务出口 + 会话/工作区菜单贡献 + 设置卡。 */
 export function apply(ctx: ClientContext): void {
-  // 字典必须先注册：槽注册的 locale: NS 依赖它；ctx.effect 卸载时回收注册。
+  // 字典必须先注册：槽注册与菜单文案的 locale: NS 依赖它；ctx.effect 卸载时回收注册。
   ctx.effect(() => {
     void registerPluginLocale(ctx.locale, NS, { zh, en })
     return NOOP
@@ -133,6 +143,9 @@ export function apply(ctx: ClientContext): void {
     'dsh-open-in-editor: openInEditorMenu service',
   )
 
+  // 会话列表 snapshot：既作为 sessionCwd 读取面，也作为会话菜单贡献的观察源（形状不全时 fail-open）。
+  const sessionList = sessionListOf((ctx as unknown as { sessions?: unknown }).sessions)
+
   // 解析依赖在早退前安装一次；闭包调用时才 ctx.get，对端缺席时降级到会话 cwd 注册表。
   ctx.effect(
     () =>
@@ -141,6 +154,7 @@ export function apply(ctx: ClientContext): void {
           (
             ctx.get('worktreeSessionLookup') as { pathOf?: (sessionId: string) => Promise<string | null> } | undefined
           )?.pathOf?.(id) ?? null,
+        sessionCwd: (id) => sessionList?.getSnapshot()?.byId?.[id]?.cwd,
       }),
     'dsh-open-in-editor: session path deps',
   )
@@ -151,29 +165,6 @@ export function apply(ctx: ClientContext): void {
   // 早退只挡菜单注入；服务与设置卡已在上面完成。
   if (scope === undefined) return
 
-  // 头部菜单：仅由覆盖会话菜单开关控制；设置快照变化只在开关值改变时摘挂槽位。
-  ctx.effect(() => {
-    let dispose: (() => void) | undefined
-    let mounted: boolean | undefined
-    const mount = (): void => {
-      const next = readShowMenuItems(scope)
-      if (mounted === next) return
-      mounted = next
-      dispose?.()
-      dispose = undefined
-      if (!next) return
-      dispose = ctx.slots.inject(CONVERSATION_SESSION_HEADER_UTILITIES_SLOT, () =>
-        ctx.slots.register(openInAppMenuSlotMeta(scope, NS), OpenInAppMenuSeat),
-      )
-    }
-    mount()
-    const stop = scope.subscribe(mount)
-    return () => {
-      stop()
-      dispose?.()
-    }
-  }, 'dsh-open-in-editor: open menu')
-
   // 上下文菜单服务是可选依赖：本插件 apply 时它可能尚未就绪（上下文菜单插件的激活依赖
   // shortcuts 链，晚于本插件依赖的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
   // 服务缺席或残缺时保持 fail-open。
@@ -183,6 +174,33 @@ export function apply(ctx: ClientContext): void {
       () => registerContextMenuIcons(contextMenuSlotsOf(hostCtx.slots)),
       'dsh-open-in-editor: context menu icons',
     )
+
+    // 会话菜单：仅由会话菜单开关控制；设置快照变化只在开关值改变时摘挂双目标贡献。
+    hostCtx.effect(() => {
+      let disposeContribution: (() => void) | undefined
+      let mountedEnabled: boolean | undefined
+      const mountContribution = (): void => {
+        const next = readShowMenuItems(scope)
+        if (mountedEnabled === next) return
+        mountedEnabled = next
+        disposeContribution?.()
+        disposeContribution = undefined
+        if (!next) return
+        disposeContribution = registerSessionMenuContribution({
+          contextMenus,
+          t: localeTranslateOf(hostCtx.locale, NS),
+          localeSource: localeSourceOf(hostCtx.locale),
+          sessionsSource: sessionList,
+        })
+      }
+      mountContribution()
+      const stop = scope.subscribe(mountContribution)
+      return () => {
+        stop()
+        disposeContribution?.()
+        disposeContribution = undefined
+      }
+    }, 'dsh-open-in-editor: session menu')
 
     // 工作区菜单整块贡献：仅由工作区菜单开关控制；开关值改变时摘挂，清理时停止订阅并幂等注销。
     hostCtx.effect(() => {

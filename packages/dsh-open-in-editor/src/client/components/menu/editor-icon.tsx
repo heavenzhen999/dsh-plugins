@@ -13,7 +13,7 @@ export interface EditorIconProps {
   readonly id: string
   /** 内联图标数据（PNG/SVG data URI）；缺省、空串或加载失败时回落随包线稿。 */
   readonly icon?: string | null
-  /** 边长（像素）：会话头菜单 18、主按钮 15、工作区行 14。 */
+  /** 边长（像素）：菜单条目 18、主按钮 15、工作区行 14。 */
   readonly size: number
   /** 外层元素（`img` 或线稿 `svg`）的附加类名（由调用方的布局与配色决定，组件不自带样式）。 */
   readonly className?: string

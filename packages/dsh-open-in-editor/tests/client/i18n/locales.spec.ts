@@ -177,6 +177,29 @@ describe('· locales 字典（L1-L4）', () => {
     expect(en['settings.showWorkspaceMenu.description']).toContain('Copy directory')
   })
 
+  it('L1j: 会话菜单开关新文案逐字对齐 design，且无旧「覆盖」/Override 口径', () => {
+    expect(zh['settings.showMenuItems.label']).toBe('会话菜单打开方式')
+    expect(en['settings.showMenuItems.label']).toBe('Session menu Open with')
+    expect(zh['settings.showMenuItems.description']).toBe(
+      '在会话头「更多」菜单与会话行菜单提供本包的「打开方式」子菜单（已装编辑器与「复制目录」）；关闭后这两个菜单里不显示本包的入口。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
+    )
+    expect(en['settings.showMenuItems.description']).toBe(
+      "Show this plugin's Open with submenu (installed editors and Copy directory) in the session header More menu and the session row menu; when off, these two menus do not show this plugin's entry. This switch and the workspace-row menu switch are independent: changing one never affects the other menu.",
+    )
+    expect(zh['settings.description']).toBe(
+      '控制会话「更多」菜单与会话行菜单是否显示本包的打开方式入口，以及工作区行菜单是否显示本包的打开菜单。',
+    )
+    expect(en['settings.description']).toBe(
+      "Control whether the session More menu and session row menu show this plugin's Open with entry, and whether the workspace row menu shows this plugin's open menu.",
+    )
+    for (const [key, value] of Object.entries(zh)) {
+      expect(value, `zh ${key} 仍含旧覆盖口径`).not.toContain('覆盖')
+    }
+    for (const [key, value] of Object.entries(en)) {
+      expect(value, `en ${key} 仍含 Override 口径`).not.toMatch(/override/i)
+    }
+  })
+
   it('L1e: app-labels 的 35 项键位全部在本包字典内（键位真源同源，不漂移）', () => {
     const keys = Object.values(APP_LABEL_KEY).slice().sort()
     expect(keys).toHaveLength(35)

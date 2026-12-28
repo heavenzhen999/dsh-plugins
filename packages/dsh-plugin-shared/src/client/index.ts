@@ -68,6 +68,7 @@ export type {
   ContextMenuTargetMapLike,
   ContextMenusLike,
   SessionHeaderMenuTarget,
+  SessionMenuTarget,
   WorkspaceMenuTarget,
 } from './contracts/context-menu.ts'
 /** 按包配置槽注册器：一次调用完成「取命名空间、造表单模型、包装卡组件、注入 `plugins.bundle.config`」。 */

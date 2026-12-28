@@ -10,7 +10,7 @@ This repository is an unofficial community project, not affiliated with DeepSeek
 
 | Directory | Role | One-line summary |
 | --- | --- | --- |
-| [packages/dsh-open-in-editor](packages/dsh-open-in-editor/README.md) | Plugin (host+client) | Open-in-editor menu backed by its own roster of 35 editors and inline icons: session header menu + workspace context-menu contribution + copy directory |
+| [packages/dsh-open-in-editor](packages/dsh-open-in-editor/README.md) | Plugin (host+client) | Open-in-editor menu backed by its own roster of 35 editors and inline icons: session menu Open with contribution (session header and session rows) + workspace context-menu contribution + copy directory |
 | [packages/dsh-session-notification](packages/dsh-session-notification/README.md) | Plugin (host+client) | Session-tree sound alerts for completion, questions, and authorization |
 | [packages/dsh-git-worktree](packages/dsh-git-worktree/README.md) | Plugin (host+client) | git worktree isolation: `/worktree` command + session panel |
 | [packages/dsh-cost-panel](packages/dsh-cost-panel/README.md) | Plugin (host+client) | Read-only usage and balance panel + `session_usage` tool |

@@ -14,7 +14,7 @@
   - 字面量：`PLUGINS_BUNDLE_CONFIG_SLOT` / `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` /
     `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` / `CONVERSATION_INPUT_OVERLAY_SLOT` /
     `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT`（载体同为 `src/client/contracts/slot-names.ts`，声明者是上游 `ui-plugin-manager` / `ui-conversation` / `ui-layout` / `ui-context-menu`）
-  - 失效后果：上游槽改名 / 删槽 → `slots.inject(槽名)` **永不回调** → 消费包对应入口**静默失效**（按包配置页、徽章、用量视图、余额入口、会话头菜单、上下文菜单图标、输入框按钮、输入区浮层、hero 选项区、根级浮层、剪藏入口），无报错；其中 `CONVERSATION_CHAT_NODE_SLOT` /
+  - 失效后果：上游槽改名 / 删槽 → `slots.inject(槽名)` **永不回调** → 消费包对应入口**静默失效**（按包配置页、徽章、用量视图、余额入口、上下文菜单图标、输入框按钮、输入区浮层、hero 选项区、根级浮层、剪藏入口），无报错；其中 `CONVERSATION_CHAT_NODE_SLOT` /
     `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_VIEW_SLOT` 本仓当前**零消费方**（常量与 `tests/client/contracts/slot-names.spec.ts` 的十三条钉值保留，仅存声明面）。守卫边界：钉值只保证本仓常量与表一致，**不保证**上游仍用这些名字
 - **官方设计 token 名**
   - 字面量：`src/client/components/base/setting-row.module.css` 引用的 `--dsw-alias-*` 系列（`border-l2` / `label-primary` / `label-tertiary` / `state-error-primary`）

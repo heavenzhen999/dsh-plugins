@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
 /**
- * `OpenInAppMenu` / `OpenInAppMenuSeat` 组件测试（座位件在 `packages/dsh-open-in-editor/src/client/components/menu/open-in-app-menu-seat.tsx`）。
+ * `OpenInAppMenu` 组件测试。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { OpenInAppMenu, type OpenInAppMenuProps } from '../../../../src/client/components/menu/open-in-app-menu.tsx'
-import {
-  OpenInAppMenuSeat,
-  type OpenInAppMenuSeatProps,
-} from '../../../../src/client/components/menu/open-in-app-menu-seat.tsx'
 import { resetEditorsApiCache } from '../../../../src/client/components/menu/editors-api.ts'
 import { setSessionCwd, setWorkspacePathDeps } from '../../../../src/client/behaviors/session-path.ts'
 import { APP_LABEL_KEY } from '../../../../src/client/components/menu/app-labels.ts'
@@ -677,61 +673,6 @@ describe('· OpenInAppMenu · 语言即时性', () => {
     rerender(<OpenInAppMenu path="/ws/dsh-plugins" t={tTagged} />)
     await waitFor(() => {
       expect(itemTexts()).toContain('Cursor/xx')
-    })
-  })
-})
-
-describe('· OpenInAppMenuSeat（槽位适配层）', () => {
-  function seatProps(overrides: Record<string, unknown> = {}): OpenInAppMenuSeatProps {
-    return {
-      sessionId: 's1',
-      useSessions: (selector: (state: { byId: Record<string, { cwd?: string }> }) => unknown) =>
-        selector({ byId: { s1: { cwd: '/sessions/seat' } } }),
-      t,
-      openInEditorSettings: {
-        getSnapshot: () => ({ status: 'ready' as const, value: { showMenuItems: true } }),
-        subscribe: () => () => {},
-      },
-      ...overrides,
-    } as unknown as OpenInAppMenuSeatProps
-  }
-
-  it('Seat 取 sessionId + 会话 cwd 写入注册表，行集合与行级场景同形（无自定义命令行）', async () => {
-    stubFetch({ installed: ['cursor'] })
-    render(<OpenInAppMenuSeat {...seatProps()} />)
-    await openCardSettled()
-    await waitFor(() => {
-      expect(itemTexts()).toEqual([tOf('cursor'), t('menu.item.copyPath')])
-    })
-    const { resolveWorkspacePath } = await import('../../../../src/client/behaviors/session-path.ts')
-    await expect(resolveWorkspacePath({ sessionId: 's1' })).resolves.toBe('/sessions/seat')
-  })
-
-  it('A17b: Seat 的复制行目标路径 = 会话 cwd', async () => {
-    stubFetch({ installed: ['cursor'] })
-    render(<OpenInAppMenuSeat {...seatProps()} />)
-    await openCardSettled()
-    await waitFor(() => {
-      expect(screen.getByText(t('menu.item.copyPath'))).toBeTruthy()
-    })
-    fireEvent.click(screen.getByText(t('menu.item.copyPath')))
-    await waitFor(() => {
-      expect(clipboard.last).toBe('/sessions/seat')
-    })
-  })
-
-  it('A17c: 会话 cwd 缺失（非会话上下文）→ Seat 不渲染', async () => {
-    stubFetch({ installed: ['cursor'] })
-    const { container } = render(
-      <OpenInAppMenuSeat
-        {...seatProps({
-          useSessions: (selector: (state: { byId: Record<string, { cwd?: string }> }) => unknown) =>
-            selector({ byId: {} }),
-        })}
-      />,
-    )
-    await waitFor(() => {
-      expect(container.firstChild).toBeNull()
     })
   })
 })

@@ -6,11 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { apply, inject } from '../../../../src/client/index.ts'
 import { OPEN_IN_EDITOR_MENU_SERVICE } from '../../../../src/client/components/menu/service.ts'
-import {
-  CONTEXT_MENU_ICON_SLOT,
-  CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
-  PLUGINS_BUNDLE_CONFIG_SLOT,
-} from '@heavenzhen999/dsh-plugin-shared/client'
+import { CONTEXT_MENU_ICON_SLOT, PLUGINS_BUNDLE_CONFIG_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 
 function fakeSlots(): {
   impl: {
@@ -140,10 +136,10 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     expect(OPEN_IN_EDITOR_MENU_SERVICE).toBe('openInEditorMenu')
   })
 
-  it('正向：服务齐备 → apply 注册头部槽位与设置卡；**跨 fiber** `ctx.get("openInEditorMenu")` 取到 face 且 OpenInAppMenu 为函数', async () => {
+  it('正向：服务齐备 → apply 注册设置卡；**跨 fiber** `ctx.get("openInEditorMenu")` 取到 face 且 OpenInAppMenu 为函数', async () => {
     const { root, slots, fiber } = await mountPlugin(inject, true)
     await fiber
-    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONVERSATION_SESSION_HEADER_UTILITIES_SLOT])
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
     const face = root.get(OPEN_IN_EDITOR_MENU_SERVICE) as { OpenInAppMenu?: unknown } | undefined
     expect(face).toBeDefined()
     expect(typeof face?.OpenInAppMenu).toBe('function')
@@ -166,10 +162,10 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     await root.fiber.dispose()
   })
 
-  it('contextMenus 晚于本插件就绪：服务出现后补挂图标槽与工作区菜单贡献', async () => {
+  it('contextMenus 晚于本插件就绪：服务出现后补挂图标槽、会话菜单与工作区菜单贡献', async () => {
     const { root, slots, fiber } = await mountPlugin(inject, true)
     await fiber
-    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONVERSATION_SESSION_HEADER_UTILITIES_SLOT])
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
 
     const menus = fakeContextMenus()
     await root.plugin({
@@ -181,12 +177,12 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
       setTimeout(resolve, 0)
     })
 
-    expect(menus.registered).toEqual(['dsh-open-in-editor.workspace'])
-    expect(slots.injectCalls).toEqual([
-      PLUGINS_BUNDLE_CONFIG_SLOT,
-      CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
-      CONTEXT_MENU_ICON_SLOT,
+    expect(menus.registered).toEqual([
+      'dsh-open-in-editor.openWith',
+      'dsh-open-in-editor.openWith',
+      'dsh-open-in-editor.workspace',
     ])
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONTEXT_MENU_ICON_SLOT])
     await root.fiber.dispose()
   })
 
@@ -194,14 +190,14 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     const buggy = inject.filter((name) => name !== 'workspaces')
     const { root, slots, fiber } = await mountPlugin(buggy, true)
     await fiber
-    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONVERSATION_SESSION_HEADER_UTILITIES_SLOT])
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
     await root.fiber.dispose()
   })
 
   it('正向：五服务齐备 → 第 7 步装配完成；fiber dispose 可回收（无残留、不抛）', async () => {
     const { root, slots, fiber } = await mountPlugin(inject, true)
     await fiber
-    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONVERSATION_SESSION_HEADER_UTILITIES_SLOT])
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
     await expect(root.fiber.dispose()).resolves.toBeUndefined()
   })
 })
