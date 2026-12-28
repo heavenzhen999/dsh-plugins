@@ -23,6 +23,11 @@ import { resetTrackableCaches } from '../../base/core/repo.mjs'
 
 const CONFIG_REL = '.repo-lint.yaml'
 const RULE = 'R-REPO-LAYOUT'
+
+function errorDetail(error) {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error)
+}
+
 function parseArgs(argv) {
   const base = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
   const out = {
@@ -107,7 +112,8 @@ function collectRules() {
     }
     return { rules: rules.sort((a, b) => a.id.localeCompare(b.id)), error: null }
   } catch (error) {
-    return { rules: [], error: error instanceof Error ? error.message : String(error) }
+    console.error(`规范条款读取失败：${errorDetail(error)}`)
+    return { rules: [], error: '规范条款读取失败' }
   }
 }
 
@@ -142,7 +148,8 @@ function rulePreviewData(root, id) {
       if (!absolute.startsWith(resolve(root) + sep)) throw new Error('规则文件路径越界')
       ruleFile = { path: rel, language: languageOf(rel), content: readFileSync(absolute, 'utf8') }
     } catch (error) {
-      ruleFileError = '读取规则文件失败：' + (error instanceof Error ? error.message : String(error))
+      console.error(`读取规则文件失败（${rel}）：${errorDetail(error)}`)
+      ruleFileError = '读取规则文件失败'
     }
   }
   return { id, doc, ruleFile, ruleFileError }
@@ -160,11 +167,12 @@ function collect(root) {
   let engineViolations = []
   let engineError = null
   if (!existsSync(bin)) {
-    engineError = '未找到 repo-lint 可执行文件：' + bin
+    engineError = '未找到 repo-lint 可执行文件'
   } else {
     const result = runCommand(bin, ['check', '--json', '--no-cache', '--config', CONFIG_REL], root)
     if (result.error !== undefined) {
-      engineError = 'repo-lint 启动失败：' + result.error.message
+      console.error(`repo-lint 启动失败：${errorDetail(result.error)}`)
+      engineError = 'repo-lint 启动失败'
     } else {
       try {
         const parsed = JSON.parse(result.stdout)
@@ -172,11 +180,12 @@ function collect(root) {
         engineSummary = parsed.summary ?? null
         engineViolations = parsed.violations
         if (result.status !== 0 && engineViolations.length === 0) {
-          engineError =
-            'repo-lint 退出码 ' + result.status + '：' + ((result.stderr ?? '').trim().slice(0, 300) || '无输出')
+          console.error(`repo-lint 退出码 ${result.status}：${(result.stderr ?? '').trim() || '无输出'}`)
+          engineError = 'repo-lint 退出码 ' + result.status
         }
       } catch (error) {
-        engineError = 'repo-lint 输出无法解析（退出码 ' + result.status + '）：' + error.message
+        console.error(`repo-lint 输出无法解析（退出码 ${result.status}）：${errorDetail(error)}`)
+        engineError = 'repo-lint 输出无法解析（退出码 ' + result.status + '）'
       }
     }
   }
@@ -189,15 +198,17 @@ function collect(root) {
     const result = runCommand(process.execPath, [wrapperScript, RULE], root)
     wrapperRaw = (result.stdout ?? '') + (result.stderr ?? '')
     if (result.error !== undefined) {
-      wrapperError = 'R-REPO-LAYOUT 检查无法启动：' + result.error.message
+      console.error(`R-REPO-LAYOUT 检查无法启动：${errorDetail(result.error)}`)
+      wrapperError = 'R-REPO-LAYOUT 检查无法启动'
     } else {
       wrapperViolations = parseWrapperOutput(result.stdout ?? '')
       if (result.status !== 0 && wrapperViolations.length === 0) {
-        wrapperError = 'R-REPO-LAYOUT 检查退出码 ' + result.status + '：' + wrapperRaw.trim().slice(0, 400)
+        console.error(`R-REPO-LAYOUT 检查退出码 ${result.status}：${wrapperRaw.trim() || '无输出'}`)
+        wrapperError = 'R-REPO-LAYOUT 检查退出码 ' + result.status
       }
     }
   } else {
-    wrapperError = '未找到 ' + wrapperScript
+    wrapperError = '未找到 R-REPO-LAYOUT 检查脚本'
   }
 
   // 如果包装脚本没有产出任何文本，退回到 repo-lint 原始结果，避免页面空白。
@@ -237,11 +248,12 @@ function collect(root) {
       try {
         layout = JSON.parse(result.stdout)
       } catch (error) {
-        layoutError = '布局树输出无法解析：' + error.message
+        console.error(`布局树输出无法解析：${errorDetail(error)}`)
+        layoutError = '布局树输出无法解析'
       }
     } else {
-      layoutError =
-        'repo-lint inspect layout 失败：' + ((result.stderr ?? '').trim().slice(0, 300) || '退出码 ' + result.status)
+      console.error(`repo-lint inspect layout 失败：${(result.stderr ?? '').trim() || '退出码 ' + result.status}`)
+      layoutError = 'repo-lint inspect layout 失败'
     }
   }
 
@@ -957,7 +969,8 @@ function refreshResponse(response) {
   try {
     sendJson(response, 200, { ok: true, data: rescan() })
   } catch (error) {
-    sendJson(response, 500, { ok: false, error: lastError ?? String(error) })
+    console.error(`重新扫描失败：${errorDetail(error)}`)
+    sendJson(response, 500, { ok: false, error: '扫描失败，请查看服务端日志' })
   }
 }
 
@@ -979,7 +992,7 @@ function handleRequest(request, response) {
         return
       }
       if (cache === null) {
-        sendJson(response, 503, { ok: false, error: lastError ?? '尚未扫描仓库' })
+        sendJson(response, 503, { ok: false, error: '尚未扫描仓库' })
         return
       }
       sendJson(response, 200, { ok: true, data: cache })
@@ -1018,10 +1031,8 @@ function handleRequest(request, response) {
         data: { path: filePath, language: languageOf(filePath), content: readFileSync(absolute, 'utf8') },
       })
     } catch (error) {
-      sendJson(response, 404, {
-        ok: false,
-        error: '读取文件失败：' + (error instanceof Error ? error.message : String(error)),
-      })
+      console.error(`读取文件失败：${errorDetail(error)}`)
+      sendJson(response, 404, { ok: false, error: '读取文件失败' })
     }
     return
   }
@@ -1043,10 +1054,8 @@ function handleRequest(request, response) {
       }
       sendJson(response, 200, { ok: true, data })
     } catch (error) {
-      sendJson(response, 500, {
-        ok: false,
-        error: '读取规则预览失败：' + (error instanceof Error ? error.message : String(error)),
-      })
+      console.error(`读取规则预览失败：${errorDetail(error)}`)
+      sendJson(response, 500, { ok: false, error: '读取规则预览失败' })
     }
     return
   }
@@ -1078,8 +1087,8 @@ const server = createServer((request, response) => {
   try {
     handleRequest(request, response)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (!response.headersSent) sendJson(response, 500, { ok: false, error: message })
+    console.error(`请求处理失败：${errorDetail(error)}`)
+    if (!response.headersSent) sendJson(response, 500, { ok: false, error: '服务器内部错误' })
     else response.end()
   }
 })

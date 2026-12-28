@@ -303,7 +303,7 @@ describe('桥客户端 · NDJSON 帧', () => {
     const pending = client.call('ping', {})
     const callId = await handshakeAndFirstCallId(h)
 
-    h.children[0].emitStdout(resultLine(callId, { content: [{ type: 'text', text: 'crlf' }] }).replace('\n', '\r\n'))
+    h.children[0].emitStdout(resultLine(callId, { content: [{ type: 'text', text: 'crlf' }] }).replace(/\n/g, '\r\n'))
 
     await expect(pending).resolves.toEqual({ ok: true, content: [{ type: 'text', text: 'crlf' }] })
   })

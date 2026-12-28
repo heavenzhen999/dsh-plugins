@@ -129,6 +129,92 @@ export function actionFiles(faceDirAbs, face) {
   })
 }
 
+/** 跳过仅由 `[ \t\r\n]` 组成的空白（不吞注释）。 */
+function skipSpacesOnly(text, at) {
+  while (at < text.length) {
+    const char = text[at]
+    if (char === ' ' || char === '\t' || char === '\r' || char === '\n') {
+      at += 1
+      continue
+    }
+    break
+  }
+  return at
+}
+
+/** 跳过空白与块注释（键名与冒号之间、或简写键与定界符之间允许夹入）。 */
+function skipIgnorable(text, at) {
+  while (at < text.length) {
+    if (/\s/.test(text[at])) {
+      at += 1
+      continue
+    }
+    if (text[at] === '/' && text[at + 1] === '*') {
+      const close = text.indexOf('*/', at + 2)
+      if (close === -1) break
+      at = close + 2
+      continue
+    }
+    break
+  }
+  return at
+}
+
+/**
+ * 读取对象字面量的直接层键。
+ *
+ * 显式键接受引号字符串或标识符，且键后允许空白 / 块注释再跟冒号；简写键只接受标识符，
+ * 键后允许空白 / 块注释并保留 `,` / `}` 等定界符不消费。线性扫描，避免嵌套量词回溯。
+ *
+ * @param {string} text - 文件全文。
+ * @param {number} at - 起始下标。
+ * @param {boolean} shorthand - 是否只读简写属性键。
+ * @returns {{ name: string, end: number } | null} 匹配到的键名与结束下标。
+ */
+function readKey(text, at, shorthand) {
+  let cursor = skipSpacesOnly(text, at)
+  let name
+  const quote = text[cursor]
+  if (!shorthand && (quote === "'" || quote === '"')) {
+    cursor += 1
+    const start = cursor
+    while (cursor < text.length && text[cursor] !== "'" && text[cursor] !== '"') cursor += 1
+    if (text[cursor] !== quote) return null
+    name = text.slice(start, cursor)
+    cursor += 1
+  } else {
+    const first = text[cursor]
+    if (
+      first === undefined ||
+      !((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z') || first === '_' || first === '$')
+    ) {
+      return null
+    }
+    const start = cursor
+    cursor += 1
+    while (cursor < text.length) {
+      const char = text[cursor]
+      if (
+        (char >= 'A' && char <= 'Z') ||
+        (char >= 'a' && char <= 'z') ||
+        (char >= '0' && char <= '9') ||
+        char === '_' ||
+        char === '$'
+      ) {
+        cursor += 1
+        continue
+      }
+      break
+    }
+    name = text.slice(start, cursor)
+  }
+  cursor = skipIgnorable(text, cursor)
+  if (shorthand) {
+    return text[cursor] === ',' || text[cursor] === '}' ? { name, end: cursor } : null
+  }
+  return text[cursor] === ':' ? { name, end: cursor + 1 } : null
+}
+
 /**
  * 求某个 `{` 块的**直接层**键名集合（该块内深度为 1 的位置出现的 `key:` 与简写属性两形态）。
  *
@@ -147,11 +233,6 @@ export function actionFiles(faceDirAbs, face) {
  */
 function directKeys(text, openIndex) {
   const keys = new Set()
-  // 显式键 `key:`；键与冒号之间允许块注释夹入（`name /*c*/:`），不做注释剥离。
-  const keyPattern = /[ \t\r\n]*(?:(['"])([^'"]*)\1|([A-Za-z_$][\w$]*))(?:\s*\/\*[\s\S]*?\*\/\s*|[ \t\r\n])*:/y
-  // 简写属性键：裸标识符后接 `,` 或 `}`。定界符只作前瞻、留给主循环按 `,` / `}` 处理，
-  // 否则手工会把已经消费掉的逗号漏判成 `expectKey` 的转换点。
-  const shorthandKey = /[ \t\r\n]*([A-Za-z_$][\w$]*)(?:\s*\/\*[\s\S]*?\*\/\s*|[ \t\r\n])*(?=[,}])/y
   let depth = 0
   let at = openIndex
   let expectKey = true
@@ -169,21 +250,18 @@ function directKeys(text, openIndex) {
       continue
     }
     if (depth === 1 && expectKey) {
-      keyPattern.lastIndex = at
-      const keyMatch = keyPattern.exec(text)
-      const name = keyMatch === null ? undefined : (keyMatch[2] ?? keyMatch[3])
-      if (keyMatch !== null && name !== undefined) {
-        keys.add(name)
+      const keyMatch = readKey(text, at, false)
+      if (keyMatch !== null) {
+        keys.add(keyMatch.name)
         expectKey = false
-        at = keyPattern.lastIndex
+        at = keyMatch.end
         continue
       }
-      shorthandKey.lastIndex = at
-      const shorthandMatch = shorthandKey.exec(text)
+      const shorthandMatch = readKey(text, at, true)
       if (shorthandMatch !== null) {
-        keys.add(shorthandMatch[1])
+        keys.add(shorthandMatch.name)
         expectKey = false
-        at = shorthandKey.lastIndex
+        at = shorthandMatch.end
         continue
       }
       expectKey = false
@@ -239,7 +317,6 @@ function directElements(text, openIndex) {
  * @returns {string | undefined} 路径字面量内容；取不到时为 `undefined`。
  */
 function directPathValue(text, openIndex) {
-  const keyPattern = /[ \t\r\n]*(?:(['"])([^'"]*)\1|([A-Za-z_$][\w$]*))(?:\s*\/\*[\s\S]*?\*\/\s*|[ \t\r\n])*:/y
   const valuePattern = /[ \t\r\n]*(['"])([^'"\n]*)\1/y
   let depth = 0
   let at = openIndex
@@ -258,16 +335,15 @@ function directPathValue(text, openIndex) {
       continue
     }
     if (depth === 1 && expectKey) {
-      keyPattern.lastIndex = at
-      const keyMatch = keyPattern.exec(text)
+      const keyMatch = readKey(text, at, false)
       if (keyMatch !== null) {
-        if ((keyMatch[2] ?? keyMatch[3]) === 'path') {
-          valuePattern.lastIndex = keyPattern.lastIndex
+        if (keyMatch.name === 'path') {
+          valuePattern.lastIndex = keyMatch.end
           const valueMatch = valuePattern.exec(text)
           return valueMatch === null ? undefined : valueMatch[2]
         }
         expectKey = false
-        at = keyPattern.lastIndex
+        at = keyMatch.end
         continue
       }
       expectKey = false

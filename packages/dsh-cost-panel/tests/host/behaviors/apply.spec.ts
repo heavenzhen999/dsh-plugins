@@ -423,7 +423,7 @@ describe('host 组合根 apply() · 真实装配', () => {
     expect(refresh.captured.status).toBe(200)
 
     expect(requests.length).toBeGreaterThanOrEqual(2)
-    expect(requests.every((request) => request.url.startsWith(AMR_API_URL))).toBe(true)
+    expect(requests.every((request) => new URL(request.url).origin === new URL(AMR_API_URL).origin)).toBe(true)
     expect(requests.some((request) => request.url.includes('open-design-channel'))).toBe(false)
     expect(requests.every((request) => request.authorization === `Bearer ${CONTROL_KEY}`)).toBe(true)
     // 宿主凭据面的隔离：既没取过值、也没问过描述。
@@ -1059,7 +1059,7 @@ describe('服务延迟挂载与全缺席（3.3 / 3.4）', () => {
     expect(refresh.captured.status).toBe(200)
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(1)
     for (const [url, init] of fetchMock.mock.calls) {
-      expect(String(url).startsWith('https://openrouter.ai')).toBe(true)
+      expect(new URL(String(url)).origin).toBe('https://openrouter.ai')
       expect(init?.headers?.authorization).toBe(`Bearer ${placeholderSecret(EVENT_REF)}`)
     }
 
@@ -1175,7 +1175,7 @@ describe('状态路由输出形状不变（4.1 – 4.6 / 5.2）', () => {
     const refresh = makeExchange({ method: 'POST', url: PATH_REFRESH })
     await handlerFor(stub, PATH_REFRESH)(refresh.req, refresh.res)
     expect(requests.length).toBeGreaterThanOrEqual(2)
-    expect(requests.every((request) => request.url.startsWith(AMR_API_URL))).toBe(true)
+    expect(requests.every((request) => new URL(request.url).origin === new URL(AMR_API_URL).origin)).toBe(true)
     expect(requests.every((request) => request.authorization === `Bearer ${AMR_CONTROL_KEY}`)).toBe(true)
     // 全程不读宿主凭据面：AMR 是 Open Design 的唯一来源。
     expect(credentials.resolveCalls).toEqual([])

@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-open-design-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Connect the Open Design MCP server running on this machine to DeepSeek Harness sessions: parse and register pasted configuration, probe the endpoint, and test the connection from the settings card.",
   "keywords": [
     "deepseek-harness",
@@ -80,7 +80,7 @@
     "tsdown": "0.22.2",
     "typescript": "~5.7.2",
     "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",

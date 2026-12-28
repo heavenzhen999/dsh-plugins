@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-prompt-hub",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Prompt library for DeepSeek Harness: a composer-side prompt button, an in-conversation overlay panel, and clip-to-library, with prompts stored through the host route.",
   "keywords": [
     "clipboard",
@@ -72,7 +72,7 @@
     "tsdown": "0.22.2",
     "typescript": "~5.7.2",
     "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",

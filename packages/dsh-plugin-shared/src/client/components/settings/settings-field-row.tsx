@@ -92,12 +92,35 @@ const VALUE_PREFIX_MARKERS: readonly string[] = ['Bearer ']
 const VALUE_INLINE_MARKERS: readonly string[] = ['-----BEGIN ']
 
 function tokenizeFieldName(fieldName: string): readonly string[] {
+  const isUpper = (char: string): boolean => char >= 'A' && char <= 'Z'
+  const isLower = (char: string): boolean => char >= 'a' && char <= 'z'
+  const isDigit = (char: string): boolean => char >= '0' && char <= '9'
   const tokens: string[] = []
   for (const chunk of fieldName.split(/[^A-Za-z0-9]+/)) {
-    if (chunk === '') continue
-    const parts = chunk.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g)
-    if (parts === null) continue
-    for (const part of parts) tokens.push(part.toLowerCase())
+    let index = 0
+    while (index < chunk.length) {
+      const start = index
+      if (isUpper(chunk[index])) {
+        while (index < chunk.length && isUpper(chunk[index])) index += 1
+        if (index < chunk.length && isLower(chunk[index])) {
+          if (index - start > 1) {
+            tokens.push(chunk.slice(start, index - 1).toLowerCase())
+            index -= 1
+            continue
+          }
+          while (index < chunk.length && isLower(chunk[index])) index += 1
+        }
+        tokens.push(chunk.slice(start, index).toLowerCase())
+        continue
+      }
+      if (isLower(chunk[index])) {
+        while (index < chunk.length && isLower(chunk[index])) index += 1
+        tokens.push(chunk.slice(start, index).toLowerCase())
+        continue
+      }
+      while (index < chunk.length && isDigit(chunk[index])) index += 1
+      tokens.push(chunk.slice(start, index).toLowerCase())
+    }
   }
   return tokens
 }

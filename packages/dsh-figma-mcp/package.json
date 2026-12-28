@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-figma-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Read and write the Figma canvas through the Figwright bridge on this machine: five figma_* tools, a connection test, and a status card, with no Personal Access Token required.",
   "keywords": [
     "deepseek-harness",
@@ -80,7 +80,7 @@
     "tsdown": "0.22.2",
     "typescript": "~5.7.2",
     "vite-tsconfig-paths": "^6.1.1",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",
