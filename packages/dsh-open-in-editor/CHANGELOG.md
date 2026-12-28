@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-open-in-editor
 
+## 0.2.0
+
+### Minor Changes
+
+- [#18](https://github.com/heavenzhen999/dsh-plugins/pull/18) [`7c0a59b`](https://github.com/heavenzhen999/dsh-plugins/commit/7c0a59be5236aa2dab1e0ea268c220d06e73069f) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 会话菜单改用宿主上下文菜单贡献：在会话头「更多」菜单与会话行/标题菜单提供「打开方式」入口（已安装编辑器与「复制目录」），恢复官方 `open-in-app` 插件并移除停用补丁；设置项显示名改为「会话菜单打开方式」，同步共享契约、文档与测试。
+
 ## 0.1.3
 
 ### Patch Changes
