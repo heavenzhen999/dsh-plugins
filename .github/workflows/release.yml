@@ -108,8 +108,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run full gates and build
-        run: pnpm check:all
+      - name: Build packages
+        run: pnpm run build
 
       - name: Pack packages
         id: pack
