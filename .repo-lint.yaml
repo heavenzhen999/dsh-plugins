@@ -323,9 +323,13 @@ layout:
           type: dir
           required: true
           children:
+            ci.mjs:
+              required: true
             gates.mjs:
               required: true
             index.mjs:
+              required: true
+            run.mjs:
               required: true
         install:
           type: dir

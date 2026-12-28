@@ -24,7 +24,7 @@ jobs:
 
       - name: Build gate matrix
         id: matrix
-        run: echo "matrix=$(node scripts/check-all/index.mjs --ci-matrix)" >> "$GITHUB_OUTPUT"
+        run: echo "matrix=$(node scripts/check-all/ci.mjs --matrix)" >> "$GITHUB_OUTPUT"
 
   check:
     needs: plan
