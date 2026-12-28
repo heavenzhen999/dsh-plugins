@@ -157,6 +157,9 @@ function makeCtx(
       effectNames.push(name ?? '')
       return disposer
     },
+    inject:
+      (_deps: readonly string[], _callback: (ctx: Context) => void): (() => void) =>
+      () => {},
   })
   return {
     ctx,

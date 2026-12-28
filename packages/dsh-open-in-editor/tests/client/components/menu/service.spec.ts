@@ -7,6 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { apply, inject } from '../../../../src/client/index.ts'
 import { OPEN_IN_EDITOR_MENU_SERVICE } from '../../../../src/client/components/menu/service.ts'
 import {
+  CONTEXT_MENU_ICON_SLOT,
   CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
   PLUGINS_BUNDLE_CONFIG_SLOT,
 } from '@heavenzhen999/dsh-plugin-shared/client'
@@ -69,6 +70,23 @@ function fakeSessions(): { list: { getSnapshot: () => { items: never[] } } } {
 
 function fakeWorkspaces(): { list: { getSnapshot: () => { items: never[] } } } {
   return { list: { getSnapshot: () => ({ items: [] }) } }
+}
+
+function fakeContextMenus(): {
+  impl: { register: (contribution: { id: string }) => () => void; notify: () => void }
+  registered: string[]
+} {
+  const registered: string[] = []
+  return {
+    impl: {
+      register: (contribution) => {
+        registered.push(contribution.id)
+        return () => {}
+      },
+      notify: () => {},
+    },
+    registered,
+  }
 }
 
 async function mountPlugin(
@@ -145,6 +163,30 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     await fiber
     expect(slots.injectCalls).toHaveLength(0)
     expect(root.get(OPEN_IN_EDITOR_MENU_SERVICE)).toBeUndefined()
+    await root.fiber.dispose()
+  })
+
+  it('contextMenus 晚于本插件就绪：服务出现后补挂图标槽与工作区菜单贡献', async () => {
+    const { root, slots, fiber } = await mountPlugin(inject, true)
+    await fiber
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONVERSATION_SESSION_HEADER_UTILITIES_SLOT])
+
+    const menus = fakeContextMenus()
+    await root.plugin({
+      name: 'late-context-menus',
+      inject: [],
+      apply: (ctx: Context) => ctx.provide('contextMenus', menus.impl),
+    })
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0)
+    })
+
+    expect(menus.registered).toEqual(['dsh-open-in-editor.workspace'])
+    expect(slots.injectCalls).toEqual([
+      PLUGINS_BUNDLE_CONFIG_SLOT,
+      CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
+      CONTEXT_MENU_ICON_SLOT,
+    ])
     await root.fiber.dispose()
   })
 

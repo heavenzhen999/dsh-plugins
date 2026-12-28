@@ -151,9 +151,6 @@ export function apply(ctx: ClientContext): void {
   // 早退只挡菜单注入；服务与设置卡已在上面完成。
   if (scope === undefined) return
 
-  // 可选读取上下文菜单服务（不写进 inject；服务缺席或残缺时只跳过菜单贡献，其它注册照常）。
-  const contextMenus = contextMenusOf(ctx.get('contextMenus'))
-
   // 头部菜单：仅由覆盖会话菜单开关控制；设置快照变化只在开关值改变时摘挂槽位。
   ctx.effect(() => {
     let dispose: (() => void) | undefined
@@ -177,34 +174,50 @@ export function apply(ctx: ClientContext): void {
     }
   }, 'dsh-open-in-editor: open menu')
 
-  if (contextMenus === undefined) return
+  // 上下文菜单服务是可选依赖：本插件 apply 时它可能尚未就绪（上下文菜单插件的激活依赖
+  // shortcuts 链，晚于本插件依赖的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
+  // 服务缺席或残缺时保持 fail-open。
+  const mountContextMenuFeatures = (hostCtx: ClientContext, contextMenus: ContextMenusLike): void => {
+    // 图标槽注册与双开关无关，随宿主 ctx.effect 生命周期回收。
+    hostCtx.effect(
+      () => registerContextMenuIcons(contextMenuSlotsOf(hostCtx.slots)),
+      'dsh-open-in-editor: context menu icons',
+    )
 
-  // 图标槽注册与双开关无关，随插件 ctx.effect 生命周期回收。
-  ctx.effect(() => registerContextMenuIcons(contextMenuSlotsOf(ctx.slots)), 'dsh-open-in-editor: context menu icons')
+    // 工作区菜单整块贡献：仅由工作区菜单开关控制；开关值改变时摘挂，清理时停止订阅并幂等注销。
+    hostCtx.effect(() => {
+      let disposeContribution: (() => void) | undefined
+      let mountedEnabled: boolean | undefined
+      const mountContribution = (): void => {
+        const next = readWorkspaceMenuConfig(scope).enabled
+        if (mountedEnabled === next) return
+        mountedEnabled = next
+        disposeContribution?.()
+        disposeContribution = undefined
+        if (!next) return
+        disposeContribution = registerWorkspaceMenuContribution({
+          contextMenus,
+          t: localeTranslateOf(hostCtx.locale, NS),
+          localeSource: localeSourceOf(hostCtx.locale),
+        })
+      }
+      mountContribution()
+      const stop = scope.subscribe(mountContribution)
+      return () => {
+        stop()
+        disposeContribution?.()
+        disposeContribution = undefined
+      }
+    }, 'dsh-open-in-editor: workspace menu')
+  }
 
-  // 工作区菜单整块贡献：仅由工作区菜单开关控制；开关值改变时摘挂，清理时停止订阅并幂等注销。
-  ctx.effect(() => {
-    let disposeContribution: (() => void) | undefined
-    let mountedEnabled: boolean | undefined
-    const mountContribution = (): void => {
-      const next = readWorkspaceMenuConfig(scope).enabled
-      if (mountedEnabled === next) return
-      mountedEnabled = next
-      disposeContribution?.()
-      disposeContribution = undefined
-      if (!next) return
-      disposeContribution = registerWorkspaceMenuContribution({
-        contextMenus,
-        t: localeTranslateOf(ctx.locale, NS),
-        localeSource: localeSourceOf(ctx.locale),
-      })
-    }
-    mountContribution()
-    const stop = scope.subscribe(mountContribution)
-    return () => {
-      stop()
-      disposeContribution?.()
-      disposeContribution = undefined
-    }
-  }, 'dsh-open-in-editor: workspace menu')
+  const contextMenus = contextMenusOf(ctx.get('contextMenus'))
+  if (contextMenus !== undefined) {
+    mountContextMenuFeatures(ctx, contextMenus)
+  } else {
+    ctx.inject(['contextMenus'], (menusCtx) => {
+      const resolved = contextMenusOf(menusCtx.get('contextMenus'))
+      if (resolved !== undefined) mountContextMenuFeatures(menusCtx, resolved)
+    })
+  }
 }
