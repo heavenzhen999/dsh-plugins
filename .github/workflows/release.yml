@@ -76,7 +76,7 @@ jobs:
       - name: Enable auto-merge on release PR
         if: steps.version.outputs.pr-number != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CHANGESETS_TOKEN }}
           PR_NUMBER: ${{ steps.version.outputs.pr-number }}
         run: |
           if [ "$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')" != "true" ]; then
