@@ -25,6 +25,10 @@ const PAGE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'index.html')
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 4173
 
+function errorDetail(error) {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error)
+}
+
 function parseArgs(argv) {
   let host = process.env.HOST || DEFAULT_HOST
   let port = Number(process.env.PORT || DEFAULT_PORT)
@@ -180,7 +184,8 @@ function refreshResponse(response) {
   try {
     sendJson(response, 200, { ok: true, data: rescan() })
   } catch (error) {
-    sendJson(response, 500, { ok: false, error: lastError ?? String(error) })
+    console.error(`重新扫描失败：${errorDetail(error)}`)
+    sendJson(response, 500, { ok: false, error: '扫描失败，请查看服务端日志' })
   }
 }
 
@@ -202,7 +207,7 @@ function handleRequest(request, response) {
         return
       }
       if (cache === null) {
-        sendJson(response, 503, { ok: false, error: lastError ?? '尚未扫描规范文档' })
+        sendJson(response, 503, { ok: false, error: '尚未扫描规范文档' })
         return
       }
       sendJson(response, 200, { ok: true, data: cache })
@@ -245,8 +250,8 @@ const server = createServer((request, response) => {
   try {
     handleRequest(request, response)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (!response.headersSent) sendJson(response, 500, { ok: false, error: message })
+    console.error(`请求处理失败：${errorDetail(error)}`)
+    if (!response.headersSent) sendJson(response, 500, { ok: false, error: '服务器内部错误' })
     else response.end()
   }
 })

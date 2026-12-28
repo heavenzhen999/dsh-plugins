@@ -246,7 +246,7 @@ describe('计费端点先于凭据解析', () => {
       `${AMR_BASE}/api/v1/workspaces/current`,
       `${AMR_BASE}/api/v1/workspaces/ws-identity/billing/funding-check`,
     ])
-    expect(calls.every((call) => call.url.startsWith(AMR_BASE))).toBe(true)
+    expect(calls.every((call) => new URL(call.url).origin === new URL(AMR_BASE).origin)).toBe(true)
   })
 
   it('command-code：通道缺地址也命中固定计费根（需求 1.1）', async () => {

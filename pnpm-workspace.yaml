@@ -10,6 +10,15 @@ autoInstallPeers: false
 # 另：`.volatile()` 只在 @deepseek-ai 这条 fork 线存在，裸 `schemastery` 无此方法。
 overrides:
   '@deepseek-ai/schemastery': ^3.18.4
+  # 安全修复：统一覆盖到已修补版本（部分宿主包把旧传递版本写死）。
+  '@modelcontextprotocol/client': 2.3.0
+  'ansi-regex@5.0.0': 5.0.1
+  cross-spawn: 7.1.1
+  parse5: 8.1.1
+  semver: 7.8.6
+  undici: 8.12.2
+  vite: 8.4.6
+  ws: 8.23.0
 
 # pnpm 11 的 minimumReleaseAge 会拦新发布的 rc 包；显式豁免本插件用到的条目。
 minimumReleaseAgeExclude:
