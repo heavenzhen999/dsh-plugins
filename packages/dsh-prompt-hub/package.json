@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-prompt-hub",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Prompt library for DeepSeek Harness: a composer-side prompt button, an in-conversation overlay panel, and clip-to-library, with prompts stored through the host route.",
   "keywords": [
     "clipboard",
