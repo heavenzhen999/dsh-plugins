@@ -20,6 +20,10 @@ const PAGE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'index.html')
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 4175
 
+function errorDetail(error) {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error)
+}
+
 function parseArgs(argv) {
   let host = process.env.HOST || DEFAULT_HOST
   let port = Number(process.env.PORT || DEFAULT_PORT)
@@ -151,8 +155,8 @@ const server = createServer((request, response) => {
   try {
     handleRequest(request, response)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (!response.headersSent) sendJson(response, 500, { ok: false, error: message })
+    console.error(`请求处理失败：${errorDetail(error)}`)
+    if (!response.headersSent) sendJson(response, 500, { ok: false, error: '服务器内部错误' })
     else response.end()
   }
 })
