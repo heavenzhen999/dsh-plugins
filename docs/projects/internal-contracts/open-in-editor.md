@@ -92,7 +92,7 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
 - **默认态**：默认编辑器由服务端持久化记录决定，列表条目自带 `default` 布尔标记；会话头菜单取 `entries.find((entry) => entry.default)` 作为当前项（无默认项时主按钮禁用、下拉仍可用，不回退把第一条标为默认）；工作区菜单按条目 `default` 选择普通/默认图标变体。打开成功后用 `openEditor`
   返回值替换本地状态（缓存中所有条目的 `default` 同时重写为仅本次 `editorId` 命中）；编辑器行打开失败不关菜单、不改记录、行内提示可重试；复制目录成功关菜单，失败行内提示并保持打开。已无浏览器本地记忆写入。
 - **工作区菜单贡献**：`src/client/components/menu/workspace-menu-contribution.ts` 经宿主 `ctx.contextMenus` 注册 `workspace` 贡献（order 400），`resolve` 使用 `listInstalledEditors(signal)` 的全部条目（按最终列表顺序）与末尾「复制目录」；贡献门 =
-  `showWorkspaceMenu` 单布尔（`readWorkspaceMenuConfig` 返回 `{ enabled }`，缺省 / 非 ready 视为 `true`，仅显式 `false` 关闭，同值复用同一引用）；关闭时整块贡献（包括复制目录行）不注册。贡献缺席或宿主不提供上下文菜单服务时 fail-open（不报错、不注入 DOM）；动作失败经宿主
+  `showWorkspaceMenu` 单布尔（`readWorkspaceMenuConfig` 返回 `{ enabled }`，缺省 / 非 ready 视为 `true`，仅显式 `false` 关闭，同值复用同一引用）；关闭时整块贡献（包括复制目录行）不注册。贡献缺席或宿主不提供上下文菜单服务时 fail-open（不报错、不注入 DOM）；服务晚于本插件就绪时由子 fiber 等待后补挂；动作失败经宿主
   `contextMenus.notify` 或动作 `failureLabel` 呈现，见 [docs/limits/open-in-editor.md](../../limits/open-in-editor.md)。
 - **跨插件复用**：client cordis service `openInEditorMenu` 只暴露 `{ OpenInAppMenu }` 组件（服务面形状 `OpenInEditorMenuFace` 冻结，见 `src/client/components/menu/service.ts`）；`ctx.effect` 内 `ctx.provide` 在早退之前注册，宿主裁剪
   `ui-settings` 时服务仍在。包装层 `createOpenInEditorMenuFace(ctx.locale)` 只持 locale 坐席、不再接收设置 scope（跨插件只传四 props 时编辑器名仍由本包字典解析）；跨插件 props 四字段 `path` / `sessionId` / `showCopyPath` / `onError`，`showCopyPath`

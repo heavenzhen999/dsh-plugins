@@ -21,7 +21,7 @@
   - 字面量：client cordis service `openInEditorMenu` / `worktreeSessionLookup`
   - 失效后果：对端缺席时按降级路径处理：菜单不渲染或回落会话 cwd，**不报错、不写 console.error**（静默失效）
 - **宿主上下文菜单服务（`ctx.contextMenus`，可选服务）**
-  - 字面量：`ctx.get('contextMenus')` 读取、不进插件 `inject`；`ContextMenusLike` 窄契约只有 `register(contribution)`（返回注销函数）与 `notify(text, success?)`；`workspace` 目标值形状 `{ workspaceId, path, displayTitle }`
+  - 字面量：`ctx.get('contextMenus')` 读取、不进插件 `inject`；apply 时服务尚未就绪则以 `ctx.inject(['contextMenus'], …)` 子 fiber 等待其出现后再挂菜单贡献与图标槽；`ContextMenusLike` 窄契约只有 `register(contribution)`（返回注销函数）与 `notify(text, success?)`；`workspace` 目标值形状 `{ workspaceId, path, displayTitle }`
   - 失效后果：服务缺席或残缺（非对象或缺少 `register`/`notify`）→ 不注册工作区菜单贡献与图标槽（**fail-open**，不报错、不注入任何 DOM 菜单项）；自建会话头菜单、设置卡与两条 host 路由照常可用
 - **工作区菜单贡献的注册契约**
   - 字面量：`id: 'dsh-open-in-editor.workspace'`、`target: 'workspace'`、`order: 400`（位于宿主 `workspace.rename` 100 / `workspace.delete` 300 之后）；`resolve(target, signal)` 异步返回编辑器动作 `id: 'editor:<editorId>'`（按最终列表顺序）与末尾复制动作 `id: 'copy-path'`；打开失败经 `contextMenus.notify` 提示，复制失败经动作 `failureLabel` 交宿主提示；`observe` 接 locale 可观察源
