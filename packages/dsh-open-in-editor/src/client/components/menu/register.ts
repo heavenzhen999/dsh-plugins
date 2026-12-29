@@ -3,7 +3,7 @@
  *
  * @module dsh-open-in-editor/client/components/menu/register
  */
-import type { SettingsScopeSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 
 /** 本模块消费的设置值面（会话菜单开关）。 */
 export interface SessionMenuSettingsView {
@@ -15,14 +15,14 @@ export interface WorkspaceMenuSettingsView {
   showWorkspaceMenu?: boolean
 }
 
-/** 设置快照/scope 的最小读取面（与 `SettingsScopeSnapshot` 同形，fail-open 读取）。 */
+/** 设置快照/scope 的最小读取面（与 `ConfigFormSnapshot` 同形，fail-open 读取）。 */
 export type SettingsScopeRead = {
   subscribe(listener: () => void): () => void
-  getSnapshot(): SettingsScopeSnapshot<SessionMenuSettingsView>
+  getSnapshot(): ConfigFormSnapshot<SessionMenuSettingsView>
 }
 /** `readShowMenuItems` 的入参面（结构类型：真 scope 与上列读面都兼容）。 */
 export type SettingsScopeLike<T = SessionMenuSettingsView> = {
-  getSnapshot(): SettingsScopeSnapshot<T>
+  getSnapshot(): ConfigFormSnapshot<T>
 }
 
 /** 读面入参的**最小**结构（只需 `status` + `value`；真 scope 与轻量测试面都兼容）。 */

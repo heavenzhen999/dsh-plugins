@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** 配置卡：共享卡面（`ConfigCardProps`）+ 单行共享字段行。 */
 import { act, createElement, useState } from 'react'
+import type { JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ConfigCardActions, ConfigCardState } from '@heavenzhen999/dsh-plugin-shared/client'

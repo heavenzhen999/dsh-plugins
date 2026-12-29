@@ -162,7 +162,12 @@ async function mountPlugin(
   await root.plugin({
     name: 'fake-ui-session',
     inject: [],
-    apply: (ctx: Context) => ctx.provide('uiSession', opts.uiSession ?? {}),
+    apply: (ctx: Context) => {
+      const ui = opts.uiSession ?? {}
+      ctx.provide('uiSession', ui)
+      const status = (ui as { sessionStatus?: unknown }).sessionStatus
+      if (status !== undefined) ctx.provide('uiSession.sessionStatus', status)
+    },
   })
   await root.plugin({
     name: 'fake-settings',
@@ -293,7 +298,7 @@ describe('宿主世代兼容（alpha.2 sessionStatus / alpha.1 pendingInteractio
     await root.fiber.dispose()
   })
 
-  it('A3 fail-open: uiSession 无任何状态面 → 激活成功、不启动引擎、不碰会话列表', async () => {
+  it('A3 无状态面: uiSession 缺 sessionStatus → 不抛错、不启动引擎、不碰会话列表', async () => {
     const sessions = fakeSessions({ ids: [], byId: {} })
     const { root, fiber } = await mountPlugin({ uiSession: {}, sessions })
     await expect(fiber).resolves.toBeDefined()

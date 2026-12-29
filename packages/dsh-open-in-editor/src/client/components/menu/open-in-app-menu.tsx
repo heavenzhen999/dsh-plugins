@@ -4,6 +4,7 @@
  * @module dsh-open-in-editor/client/components/menu/open-in-app-menu
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { JSX } from 'react'
 import {
   IconChevronDownOutlineRegular,
   IconCopyOutlineRegular,

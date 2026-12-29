@@ -1,8 +1,8 @@
 /** client inject 契约 + cordis 注入守卫回归：fake ctx 直接挂属性会命中 Reflect.has 提前返回、暴露不了守卫，故用真实 cordis Context 复现（提供方 `ctx.provide`、消费方 `ctx.plugin`）；环境 node。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import type { EngineDeps, StatusRow } from '../src/client/behaviors/engine.ts'
-import { PLUGINS_BUNDLE_CONFIG_SLOT, SETTINGS_PLUGIN_ITEM_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
+import { PLUGINS_BUNDLE_CONFIG_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 
 const PACKAGE_NAME = '@heavenzhen999/dsh-session-notification'
 const LOCAL_NS = 'heavenzhen999-dsh-session-notification'
@@ -299,6 +299,8 @@ async function mountPlugin(
     config?: Record<string, unknown>
     scope?: unknown
     statusSourceMissing?: boolean
+    /** 0.3.0-rc.1 形态：sessionStatus 是独立子服务 `uiSession.sessionStatus`，不在 uiSession 对象上。 */
+    nestedStatusService?: boolean
     listSubscribeThrows?: boolean
   } = {},
 ): Promise<{
@@ -332,7 +334,22 @@ async function mountPlugin(
   await root.plugin({
     name: 'fake-ui-session',
     inject: [],
-    apply: (ctx: Context) => ctx.provide('uiSession', opts.statusSourceMissing === true ? {} : uiSession),
+    apply: (ctx: Context) => {
+      if (opts.nestedStatusService === true && opts.statusSourceMissing !== true) {
+        // 0.3.0-rc.1 形态：uiSession 是带 tracker 的 Service，子服务按 `uiSession.sessionStatus` 解析。
+        new (class extends Service {
+          constructor() {
+            super(ctx, 'uiSession')
+          }
+        })()
+        ctx.provide('uiSession.sessionStatus', uiSession.sessionStatus)
+        return
+      }
+      ctx.provide('uiSession', opts.statusSourceMissing === true ? {} : uiSession)
+      if (opts.statusSourceMissing !== true) {
+        ctx.provide('uiSession.sessionStatus', uiSession.sessionStatus)
+      }
+    },
   })
   if (provideSettings) {
     await root.plugin({
@@ -387,7 +404,14 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
 
   it('G1 正向: inject 数组含 configForms/uiSession 且精确覆盖 apply 访问的全部服务', async () => {
     const client = await import('../src/client/index.ts')
-    expect(client.inject).toEqual(['slots', 'locale', 'sessions', 'configForms', 'uiSession'])
+    expect(client.inject).toEqual([
+      'slots',
+      'locale',
+      'sessions',
+      'configForms',
+      'uiSession',
+      'uiSession.sessionStatus',
+    ])
   })
 
   it('G1b 正向: 声明 configForms 且服务已提供 → 经按包配置槽注册，聚合子槽与宿主 Tab 席位零注册', async () => {
@@ -398,7 +422,6 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     expect(slots.specCalls).toHaveLength(0)
     // 唯一一条注册：按包配置槽，key = 包名，注册项不带排序字段。
     expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
-    expect(slots.injectCalls).not.toContain(SETTINGS_PLUGIN_ITEM_SLOT)
     expect(slots.registrations).toHaveLength(1)
     const page = slots.registrations[0]!
     expect(page.name).toBe(PLUGINS_BUNDLE_CONFIG_SLOT)
@@ -416,7 +439,7 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     const client = await import('../src/client/index.ts')
     const slots = fakeSlots()
     const locale = fakeLocale()
-    // 宿主结构面用真实构造器：`ClientContext` 是 cordis `Context` 的类型别名，手写字面量补不齐成员。
+    // 宿主结构面用真实构造器：apply 入参就是 cordis `Context`，手写字面量补不齐成员。
     const ctx = Object.assign(new Context(), {
       effect: (fn: () => unknown) => {
         const disposer = fn()
@@ -434,11 +457,11 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     expect(slots.registrations).toHaveLength(0)
   })
 
-  it('G1d 需求 4.1: 宿主 uiSession 无 sessionStatus → 不启动判定引擎、不抛错', async () => {
+  it('G1d 需求 4.1: 宿主 uiSession 无 sessionStatus → 判定引擎不启动、不订阅、不抛错', async () => {
     // 引擎启动是唯一可观测量：engine 替身记下 startEngine 收到的 deps。
     engineMock.state.deps = undefined
     const { root, slots, fiber, sessions } = await mountPlugin(
-      ['slots', 'locale', 'sessions', 'configForms', 'uiSession'],
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
       true,
       { statusSourceMissing: true },
     )
@@ -446,15 +469,42 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     expect(engineMock.state.deps).toBeUndefined()
     // 早退发生在接线之前：两个快照一个都不订阅。
     expect(sessions.liveSubscribers()).toBe(0)
-    expect(slots.registrations).toHaveLength(1)
+    // 必需子服务缺席时 Cordis 不执行 apply：配置页也不注册，但没有未处理异常。
+    expect(slots.registrations).toHaveLength(0)
     await root.fiber.dispose()
 
     // 对照分支：同一装配在状态面可用时确实会启动引擎，证明上面的断言不是空转。
     engineMock.state.deps = undefined
-    const control = await mountPlugin(['slots', 'locale', 'sessions', 'configForms', 'uiSession'], true)
+    const control = await mountPlugin(
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
+      true,
+    )
     await control.fiber
     expect(engineMock.state.deps).toBeDefined()
     await control.root.fiber.dispose()
+  })
+
+  it('G1e 需求 4.5/5.5: 0.3.0-rc.1 形态 — sessionStatus 为独立子服务时引擎仍启动并订阅', async () => {
+    engineMock.state.deps = undefined
+    const { root, fiber, uiSession, sessions } = await mountPlugin(
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
+      true,
+      {
+        nestedStatusService: true,
+        status: new Map<string, unknown>([['main-1', { running: true }]]),
+        list: { ids: ['main-1'], byId: { 'main-1': { id: 'main-1', running: true } } },
+      },
+    )
+    await fiber
+    const deps = engineMock.state.deps as EngineDeps | undefined
+    expect(deps).toBeDefined()
+    const off = deps!.statusSubscribe(() => {})
+    expect(uiSession.liveSubscribers()).toBe(1)
+    expect(sessions.liveSubscribers()).toBe(1)
+    off()
+    await root.fiber.dispose()
+    expect(uiSession.liveSubscribers()).toBe(0)
+    expect(sessions.liveSubscribers()).toBe(0)
   })
 
   it('G2 负向: inject 缺 configForms → 复现线上事故（cannot get property ... without inject）', async () => {
@@ -486,16 +536,20 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
       ['root', { running: true }],
       ['sub-1', { running: false, pendingInteraction: { sessionId: 'sub-1', kind: 'question', key: 'q1' } }],
     ])
-    const { root, fiber } = await mountPlugin(['slots', 'locale', 'sessions', 'configForms', 'uiSession'], true, {
-      status,
-      list: {
-        ids: ['root'],
-        byId: {
-          root: { id: 'root', running: true },
-          'breadcrumb-1': { id: 'breadcrumb-1', running: false, origin: 'subagent', parentId: 'root' },
+    const { root, fiber } = await mountPlugin(
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
+      true,
+      {
+        status,
+        list: {
+          ids: ['root'],
+          byId: {
+            root: { id: 'root', running: true },
+            'breadcrumb-1': { id: 'breadcrumb-1', running: false, origin: 'subagent', parentId: 'root' },
+          },
         },
       },
-    })
+    )
     await fiber
     const deps = engineMock.state.deps
     expect(deps).toBeDefined()
@@ -521,7 +575,7 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     ])
     const list: ListStateLike = { ids: ['root'], byId: { root: { id: 'root' } } }
     const { root, fiber, sessions } = await mountPlugin(
-      ['slots', 'locale', 'sessions', 'configForms', 'uiSession'],
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
       true,
       {
         status,
@@ -560,7 +614,7 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
   it('G4c 生命周期: 卸载时解绑两个快照订阅并停止判定面', async () => {
     engineMock.state.stops = 0
     const { root, fiber, sessions, uiSession } = await mountPlugin(
-      ['slots', 'locale', 'sessions', 'configForms', 'uiSession'],
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
       true,
       {
         status: new Map<string, unknown>([['root', { running: true }]]),
@@ -582,7 +636,7 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
 
   it('G4d 订阅原子性: 列表订阅建立失败 → 已建好的状态订阅一并解绑、错误原样抛出', async () => {
     const { root, fiber, uiSession, sessions } = await mountPlugin(
-      ['slots', 'locale', 'sessions', 'configForms', 'uiSession'],
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
       true,
       {
         status: new Map<string, unknown>([['root', { running: true }]]),
@@ -610,16 +664,20 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
         { running: false, pendingInteraction: { sessionId: 'ghost-1', kind: 'plan-review', key: 'plan-review:1' } },
       ],
     ])
-    const { root, fiber } = await mountPlugin(['slots', 'locale', 'sessions', 'configForms', 'uiSession'], true, {
-      status,
-      list: {
-        ids: ['main-1'],
-        byId: {
-          'main-1': { id: 'main-1', running: false },
-          'sub-1': { id: 'sub-1', running: false, origin: 'subagent', parentId: 'main-1' },
+    const { root, fiber } = await mountPlugin(
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
+      true,
+      {
+        status,
+        list: {
+          ids: ['main-1'],
+          byId: {
+            'main-1': { id: 'main-1', running: false },
+            'sub-1': { id: 'sub-1', running: false, origin: 'subagent', parentId: 'main-1' },
+          },
         },
       },
-    })
+    )
     await fiber
     const deps = engineMock.state.deps
     const frames: StatusRow[][] = []
@@ -650,7 +708,7 @@ describe('05 · client inject 契约与守卫（G1–G6）', () => {
     vi.stubGlobal('AudioContext', FakeAudioContext)
 
     const { root, locale, fiber } = await mountPlugin(
-      ['slots', 'locale', 'sessions', 'configForms', 'uiSession'],
+      ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus'],
       true,
       { locale: 'zh' },
     )

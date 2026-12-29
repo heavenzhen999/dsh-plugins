@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstanceStateView } from '../../../../src/shared/protocol.ts'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
 import { KEY, NS, zh, en } from '../../../../src/client/i18n/index.ts'
 import { EMPTY_STATE, type CostPanelState, type CostPanelStore } from '../../../../src/client/behaviors/store.ts'
 import { CAROUSEL_MS } from '../../../../src/client/components/panels/view.ts'
@@ -144,7 +144,7 @@ describe('sidebar-strip-panel · 同一槽位（需求 5.3 挂载点）', () => 
         },
       },
       locale: { bind: () => (key: string) => key },
-    } as unknown as ClientContext
+    } as unknown as Context
     const holder = fakeStore([])
     registerSidebarPanel(ctx, { getStore: () => holder.store })
 
@@ -211,7 +211,7 @@ describe('sidebar-strip-panel · 同一槽位（需求 5.3 挂载点）', () => 
           },
         },
         locale: { bind: () => (key: string) => key },
-      } as unknown as ClientContext
+      } as unknown as Context
       registerSidebarPanel(ctx, deps)
       return (registrations[0].options.inject as () => Record<string, unknown>)()
     }

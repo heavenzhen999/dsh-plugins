@@ -16,11 +16,13 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 The first time this package is installed into a profile, `dsh web` must be restarted once (bundles are composed into the cordis graph at startup).
 
+Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.3.0-rc.1 <0.4.0` (`engines.dsh`).
+
 ```sh
 # 仓库根
 pnpm install
 
-# 构建并装入 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 构建并装入 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
 pnpm -C packages/dsh-prompt-hub build
 dsh plugin --profile web add ./packages/dsh-prompt-hub
 ```

@@ -5,7 +5,6 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import { PLUGINS_BUNDLE_CONFIG_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 import * as host from '../src/host/index.ts'
 import * as rootProxy from '../src/index.ts'
@@ -54,7 +53,12 @@ function makePendingScope(): ScopeLike {
   }
 }
 
-function createFakeContext(scope: ScopeLike | undefined) {
+interface FakeOptions {
+  /** 是否提供 locale 服务（缺省提供；`false` 走「可选服务缺席」分支）。 */
+  readonly locale?: boolean
+}
+
+function createFakeContext(scope: ScopeLike | undefined, options: FakeOptions = {}) {
   const disposers: Array<() => void> = []
   const registered: Registered[] = []
   const injected: string[] = []
@@ -71,15 +75,17 @@ function createFakeContext(scope: ScopeLike | undefined) {
   const fiberInject = vi.fn((_deps: readonly string[], callback: (scope: unknown) => void) => {
     callback({ effect })
   })
-  const ctx = {
-    effect,
-    inject: fiberInject,
-    locale: {
-      register: (namespace: string) => {
-        dictionaries.push(namespace)
-      },
-      bind: () => (key: string) => key,
-    },
+  const services: Record<string, unknown> = {
+    ...(options.locale === false
+      ? {}
+      : {
+          locale: {
+            register: (namespace: string) => {
+              dictionaries.push(namespace)
+            },
+            bind: () => (key: string) => key,
+          },
+        }),
     ...(scope === undefined ? {} : { configForms: { get: () => scope } }),
     slots: {
       spec: () => undefined,
@@ -95,8 +101,19 @@ function createFakeContext(scope: ScopeLike | undefined) {
         return meta
       },
     },
-  } as unknown as ClientContext
-  return { ctx, disposers, registered, injected, unregistered, dictionaries, fiberInject }
+  }
+  const queried: string[] = []
+  const ctx = {
+    effect,
+    inject: fiberInject,
+    // 必选服务按属性暴露（服务级 inject 保证就绪）；`get` 只记录轨迹，本包不应再经它取服务。
+    get: (name: string): unknown => {
+      queried.push(name)
+      return Reflect.get(services, name)
+    },
+    ...services,
+  } as unknown as Context
+  return { ctx, disposers, registered, injected, unregistered, dictionaries, fiberInject, queried }
 }
 
 function readInject(entry: object): readonly unknown[] | undefined {
@@ -135,12 +152,25 @@ describe('client entry (src/client/index.ts)', () => {
     for (const service of injected ?? []) {
       expect(INJECTABLE_SERVICES).toContain(service)
     }
+    // 三者都是必选服务：写进服务级 inject，Cordis 在服务就绪后才执行 apply。
+  })
+
+  it('必选服务按属性读取：apply 不经 ctx.get 取 locale / configForms', () => {
+    const { ctx, registered, dictionaries, queried } = createFakeContext(makeScope({ enabled: true }))
+
+    expect(() => {
+      apply(ctx)
+    }).not.toThrow()
+
+    // 属性读取承担装配；`ctx.get` 一旦被用来取这两个服务，本断言立刻变红。
+    expect(queried).toEqual([])
+    expect(dictionaries).toEqual([NS])
+    expect(cardOf(registered)).toBeDefined()
   })
 
   it('never injects the client runtime service (boot-safety, kept from the old red line)', async () => {
     const clientEntry = await import('../src/client/index.ts')
     const injected = readInject(clientEntry) ?? []
-    expect(injected).not.toContain('@deepseek-ai/dsh-client-runtime')
     expect(injected).not.toContain('runtime')
   })
 
@@ -180,6 +210,20 @@ describe('client entry (src/client/index.ts)', () => {
     expect(card).toBeDefined()
     expect(card!.meta.key).toBe(PLUGIN_PACKAGE_NAME)
     expect(card!.meta.locale).toBe(NS)
+    expect(document.documentElement.classList.contains(ARMED_CLASS)).toBe(CONFIG_DEFAULTS.enabled)
+  })
+
+  it('缺 locale 时不抛错、跳过字典注册，仍注册配置页并按默认值挂样式', () => {
+    const { ctx, registered, dictionaries } = createFakeContext(undefined, { locale: false })
+
+    expect(() => {
+      apply(ctx)
+    }).not.toThrow()
+
+    expect(dictionaries).toEqual([])
+    const card = cardOf(registered)
+    expect(card).toBeDefined()
+    expect(card!.meta.key).toBe(PLUGIN_PACKAGE_NAME)
     expect(document.documentElement.classList.contains(ARMED_CLASS)).toBe(CONFIG_DEFAULTS.enabled)
   })
 })

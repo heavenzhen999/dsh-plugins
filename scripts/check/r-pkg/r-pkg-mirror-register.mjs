@@ -13,11 +13,6 @@
  * 范围：`scripts/check/r-pkg/r-pkg-mirror-register.mjs`、`packages/* /src/** /*.{ts,tsx,css}`
  *
  * 逐字镜像例外登记清单（文件路径相对包内 `src/`）：
- * - **文件**：`client/contracts/slot-contract.ts`
- *   **为什么不能进共享包**：模块合并增强的**目标名按声明文件所在目录解析**——共享包只为 `@deepseek-ai/dsh-client-ui-slots` 声明 peerDependency（node_modules 无该目录），把该文件放进共享包会触发 `TS2664`（模块 `@deepseek-ai/dsh-client-ui-slots` 无法找到）；补
- *   devDependency 会改变依赖图。
- *   **移除条件**：官方槽声明包进入各包 devDependencies（SlotMap 合并在 tsc program 内）后，删本文件并在注册点 `import type {}` 官方包。
- *   **伴随断言**：`slot-seat`——组内每个包该文件从共享包 client 入口取 `SETTINGS_PLUGIN_ITEM_SLOT`（再导出）与 `SettingsPluginItemOwnerProps`（type-only import），槽名与 owner 类型的唯一来源都不在本文件。
  * - **文件**：`client/contracts/css-modules.d.ts`
  *   **为什么不能进共享包**：`.module.css` 的类型声明需在**消费包自己的编译程序**内生效（声明模块的解析以消费包为边界），共享包内声明无法覆盖各包的 `.module.css` 导入。
  *   **移除条件**：`tsdown`/`tsconfig` 提供全局 CSS 模块声明或官方类型后移除。

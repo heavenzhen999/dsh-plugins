@@ -4,6 +4,7 @@
  * @module dsh-open-design-mcp/tests/stubs/ui-primitives
  */
 import { createElement, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import type { JSX } from 'react'
 
 /** 官方 `IconProps` 的最小面（真实包用 `currentColor` 取色，替身不画 path）。 */
 export interface IconProps {

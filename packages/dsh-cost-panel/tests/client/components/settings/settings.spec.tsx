@@ -7,8 +7,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Context } from '@deepseek-ai/cordis'
 import {
   CONFIG_PAGE_KEY,
   CONFIG_PAGE_TEXT_ZH,
@@ -304,7 +304,7 @@ function pageOf(
       },
     },
     configForms: { get: () => fake.scope },
-  } as unknown as ClientContext
+  } as unknown as Context
   registerSettingsCard(ctx, route === undefined ? { getApi: () => api } : { getApi: () => api, getRoute: () => route })
   return components[0] as ComponentType<{ view?: 'page' | 'summary'; t?: (key: string) => string }>
 }
@@ -739,14 +739,21 @@ describe('需求 1.9 / 2.2 / 2.3 — 写面分流与实例级写入', () => {
       fireEvent.change(instanceInputOf('inst-a', zh[KEY.settingsQuotaRolling]), { target: { value: '9' } })
       fireEvent.click(saveButton())
 
-      await vi.advanceTimersByTimeAsync(0)
+      // 假定时器回调里的状态更新须在 `act` 内 flush，否则 React 19 下断言读到的仍是旧快照。
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
       expect(screen.getByText(UPDATED_LABEL)).toBeTruthy()
 
       // 2 秒内仍在（1960ms 不能提前清）。
-      await vi.advanceTimersByTimeAsync(1960)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1960)
+      })
       expect(screen.getByText(UPDATED_LABEL)).toBeTruthy()
 
-      await vi.advanceTimersByTimeAsync(60)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60)
+      })
       expect(screen.queryByText(UPDATED_LABEL)).toBeNull()
       expect(screen.queryByRole('alert')).toBeNull()
     } finally {
@@ -1177,7 +1184,7 @@ describe('09 registerSettingsCard — 宿主按包配置槽注册（切槽）', 
 
   /** 最小 slots / configForms 替身：`withConfigForms: false` 模拟宿主不提供该命名空间（新注册面在这种情形下仍要注册，页面按不可用回退）。 */
   function makeCtx(options: { withConfigForms?: boolean; scope?: FakeScope } = {}): {
-    ctx: ClientContext
+    ctx: Context
     injectCalls: string[]
     registered: Array<Record<string, unknown>>
     components: unknown[]
@@ -1204,7 +1211,7 @@ describe('09 registerSettingsCard — 宿主按包配置槽注册（切槽）', 
         }),
       },
       ...(options.withConfigForms === false ? {} : { configForms: { get } }),
-    } as unknown as ClientContext
+    } as unknown as Context
     return { ctx, injectCalls, registered, components, slotDispose, get }
   }
 
@@ -1327,7 +1334,7 @@ describe('09 registerSettingsCard — 宿主按包配置槽注册（切槽）', 
         },
       },
       configForms: { get: () => scope },
-    } as unknown as ClientContext
+    } as unknown as Context
 
     registerSettingsCard(ctx, { getApi: () => makeApi() })
 

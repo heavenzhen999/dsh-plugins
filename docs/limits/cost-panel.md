@@ -11,11 +11,9 @@
 - **侧边栏槽的 owner / kind**
   - 字面量：`sidebar.footer.action` 的真实声明在 `@deepseek-ai/dsh-client-ui-sidebar`（**不在**本包 SDK 依赖内），本包按上游 `.d.ts` 做本地 `SlotMap` 镜像
   - 失效后果：上游改 owner / kind → 镜像不自动跟随，槽注册与渲染在运行期不匹配（余额卡不出现）
-- **官方设置卡样式模块**
-  - 字面量：`ui-settings-plugins/PluginCard.module.css` 的几何与 token（卡壳 = `<li>` + `0.5px` 边框 + `radius 16px`；卡头 `padding 14px 16px`）。该模块无值导出，值导入过不了 client 纯度门，只能逐条镜像
-  - 失效后果：镜像分叉 → 一列圆角折叠卡里出现"无边框 + 恒展开"的异类。守卫：[shell-css-consistency.spec.ts](../../packages/dsh-plugin-shared/tests/client/components/shell-css-consistency.spec.ts) 判红
-    （末行去线的**显式语义**——共享 `SettingRow` 的 `last` prop
-    → `data-last`——落在该守卫逐字比对的卡壳区段内，同样被覆盖）；契约正文见[根 README](../../README.md)
+- **设置卡样式自持**
+  - 字面量：卡的块级几何与色值全部由本包 `src/client/components/settings/settings-card.module.css` 自持：`.card` 是竖排块容器（`data-cost-panel-card`），实例条 `.instanceCard` 与空态 `.empty` 用 `0.5px` 描边、`--dcp-line` 与宿主 `--dsw-radius-md` 圆角，间距取本文件 `--dcp-*` token。这些数值的最初来源是官方 `ui-settings-plugins/PluginCard.module.css`，该模块不在 0.3.0-rc.1 基线内，没有可跟随的上游来源
+  - 失效后果：自持取值与宿主卡列分叉 → 一列圆角折叠卡里出现"无边框 + 恒展开"的异类，且宿主改版不会自动跟随。守卫：`tokens.spec.ts` 扫本文件字面量色值；[shell-css-consistency.spec.ts](../../packages/dsh-plugin-shared/tests/client/components/shell-css-consistency.spec.ts) 只覆盖共享组件 module 的键面与插件 CSS 的页面底色 token 纪律，不比对卡壳几何
 - ****官方会话事件面**（v0.4.0 新增）**
   - 字面量：`session/event` 三种事件的 payload 形状：`assistant/message`（`data.usage`）、`assistant/attempt`（`data.stream` 尾部 chunk 的 usage）、`llm/retry-started`（`data.turn` / `data.step`）；以及
     `sessionQuery.traceSession()` 的返回形状

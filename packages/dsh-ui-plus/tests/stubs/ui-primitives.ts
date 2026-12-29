@@ -1,4 +1,5 @@
 import { createElement, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import type { JSX } from 'react'
 
 /** 官方 `Switch` props 的同形镜像（完全受控；label 映射可访问名，无 testid/aria-label 入口）。 */
 export interface SwitchProps {

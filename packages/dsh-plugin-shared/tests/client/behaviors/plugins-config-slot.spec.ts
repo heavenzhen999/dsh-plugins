@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement, type ComponentType } from 'react'
+import type { JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'

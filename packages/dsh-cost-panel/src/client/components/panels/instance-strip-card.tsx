@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/panels/instance-strip-card
  */
 import { Fragment, useEffect, useState } from 'react'
+import type { JSX } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChannelId, ProviderQuotaConfig, WindowDimension } from '../../../shared/types/index.ts'
 import type { InstanceStateView } from '../../../shared/protocol.ts'

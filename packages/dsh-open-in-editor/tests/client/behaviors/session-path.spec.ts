@@ -4,8 +4,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { MaybeSnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
+import type { MaybeSnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createElement } from 'react'
 import { render } from '@testing-library/react'
 import {
@@ -254,7 +254,7 @@ describe('装配类断言 — 真 cordis 组合根', () => {
     await root.fiber.dispose()
     // 防回归：本模块**未**把 `worktreeSessionLookup` 塞进 inject 声明面
     // （`inject` 含第 7 步消费的 `workspaces`，与本模块的惰性服务名无关）。
-    expect(inject).toEqual(['sessions', 'slots', 'locale', 'configForms', 'workspaces'])
+    expect(inject).toEqual(['slots', 'locale', 'workspaces'])
   })
 
   it('A1-第二重: Seat 渲染期同步 —— setSessionCwd 在组件函数返回时已被调用', async () => {
@@ -277,7 +277,10 @@ describe('装配类断言 — 真 cordis 组合根', () => {
     // （无 useEffect；`render()` 返回时 spy 已 ≥1 = 渲染期同步的证据，渲染期同步性的回归门）。
     function SeatDouble(props: { sessionId: string; useSessions: MaybeSnapshotSelectorHook<SessionListState> }): null {
       const { sessionId, useSessions } = props
-      const cwd = useSessions((state) => state.byId[sessionId]?.cwd)
+      const cwd = useSessions(
+        (state: SessionListState): string | undefined =>
+          (state.byId as Record<string, { readonly cwd?: string } | undefined>)[sessionId]?.cwd,
+      )
       if (typeof cwd === 'string' && cwd !== '') track(String(sessionId), cwd)
       return null
     }

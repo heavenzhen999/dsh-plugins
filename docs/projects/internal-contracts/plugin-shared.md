@@ -16,7 +16,7 @@
 ## 2 源码落点与视觉自持
 
 - host 入口位于 `packages/dsh-plugin-shared/src/index.ts`；client 半区位于 `packages/dsh-plugin-shared/src/client/`。
-- 槽名常量（含 `SETTINGS_PLUGIN_ITEM_SLOT` 与上游官方槽名）的唯一字面量落点是 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts`，该文件零 import、零运行期逻辑；槽的语义（`kind` / `scope` / `order`）不在此表，由声明包承担。
+- 槽名常量（12 条上游官方槽名，本仓没有自有槽常量）的唯一字面量落点是 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts`，该文件零 import、零运行期逻辑；槽的语义（`kind` / `scope` / `order`）与座位类型不在此表，由声明包承担（本仓没有自有槽常量，也没有座位镜像文件）。
 - 视觉自持一组件一份：`packages/dsh-plugin-shared/src/client/components/base/setting-row.module.css` 由同名同目录的 `SettingRow` 承载
   `packages/dsh-plugin-shared/src/client/components/settings/settings-field-row.module.css` 由
   `SettingsFieldRow` 承载、`packages/dsh-plugin-shared/src/client/components/settings/action-row.module.css` 由 `ActionRow` 承载（组件内部布局，不对消费包暴露类名）。

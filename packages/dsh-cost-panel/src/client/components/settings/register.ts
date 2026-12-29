@@ -13,8 +13,8 @@ import {
 // type-only：拉取 ui-settings 的 ctx.configForms + locale 的 ctx.locale / LocaleNamespaceMap（NS key 锁定）与 slots 类型合并基座；browser 纯度门禁止值 import（蓝本同款）。
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// type-only：ui-slots 槽基座（`settings.plugin.item` 的类型座位仍由本包镜像提供）。
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+// type-only：ui-slots/client 槽基座（SlotMap 声明合并基座）。
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApiClient } from '../../behaviors/api.ts'
 import type { RouteApiClient } from '../../behaviors/route-api.ts'
 import { NS } from '../../i18n/index.ts'

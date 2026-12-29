@@ -5,6 +5,7 @@
  */
 
 import { createElement, useState } from 'react'
+import type { JSX } from 'react'
 import { Button, SettingsSecretField, SettingsValueField, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { configFieldText, type ConfigPageTranslate } from '../../i18n/plugin-config-page-text.ts'
 import {

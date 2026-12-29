@@ -2,7 +2,7 @@
 /**
  * **服务出口面**（跨包消费路径）的回归断言。
  */
-import type { ComponentProps } from 'react'
+import type { ComponentProps, JSX } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'

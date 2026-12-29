@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react'
+import type { JSX } from 'react'
 import { iconOf } from './icon-paths.ts'
 
 /** 图标的渲染参数。 */

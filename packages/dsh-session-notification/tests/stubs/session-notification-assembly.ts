@@ -173,7 +173,12 @@ export async function mountClientPlugin(
   await root.plugin({
     name: 'fake-ui-session',
     inject: [],
-    apply: (ctx: Context) => ctx.provide('uiSession', opts.uiSession ?? {}),
+    apply: (ctx: Context) => {
+      const ui = opts.uiSession ?? {}
+      ctx.provide('uiSession', ui)
+      const status = (ui as { sessionStatus?: unknown }).sessionStatus
+      if (status !== undefined) ctx.provide('uiSession.sessionStatus', status)
+    },
   })
   await root.plugin({
     name: 'fake-settings',

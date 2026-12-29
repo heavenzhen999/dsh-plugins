@@ -14,11 +14,13 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 The first time this package is added to a profile, `dsh web` must be restarted once (bundles are composed into the cordis graph at startup); after that, style-only changes do not need a restart.
 
+Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.3.0-rc.1 <0.4.0` (`engines.dsh`).
+
 ```sh
 # 仓库根
 pnpm install
 pnpm -C packages/dsh-ui-plus build
-# 装入 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装入 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-ui-plus
 dsh web          # 首次新增插件必须重启一次，然后刷新 http://127.0.0.1:3080
 ```

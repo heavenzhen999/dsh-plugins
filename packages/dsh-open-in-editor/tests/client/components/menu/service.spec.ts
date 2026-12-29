@@ -88,6 +88,7 @@ function fakeContextMenus(): {
 async function mountPlugin(
   declaredInject: readonly string[],
   provideSettings: boolean,
+  provideSessions = true,
 ): Promise<{
   root: Context
   slots: ReturnType<typeof fakeSlots>
@@ -100,11 +101,13 @@ async function mountPlugin(
     inject: [],
     apply: (ctx: Context) => ctx.provide('slots', slots.impl),
   })
-  await root.plugin({
-    name: 'fake-sessions',
-    inject: [],
-    apply: (ctx: Context) => ctx.provide('sessions', fakeSessions()),
-  })
+  if (provideSessions) {
+    await root.plugin({
+      name: 'fake-sessions',
+      inject: [],
+      apply: (ctx: Context) => ctx.provide('sessions', fakeSessions()),
+    })
+  }
   await root.plugin({
     name: 'fake-workspaces',
     inject: [],
@@ -131,8 +134,8 @@ async function mountPlugin(
 }
 
 describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达）', () => {
-  it('静态契约：inject = 五服务（sessions/slots/locale/configForms/workspaces），服务名不进 inject', () => {
-    expect(inject).toEqual(['sessions', 'slots', 'locale', 'configForms', 'workspaces'])
+  it('静态契约：inject = 三必选服务（slots/locale/workspaces）；可选服务 configForms/sessions 不进 inject', () => {
+    expect(inject).toEqual(['slots', 'locale', 'workspaces'])
     expect(OPEN_IN_EDITOR_MENU_SERVICE).toBe('openInEditorMenu')
   })
 
@@ -146,19 +149,21 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     await root.fiber.dispose()
   })
 
-  it('负向：inject 缺 configForms → 复现线上事故（cannot get property ... without inject）', async () => {
-    const buggy = inject.filter((name) => name !== 'configForms')
-    const { root, slots, fiber } = await mountPlugin(buggy, true)
-    await expect(fiber).rejects.toThrow('cannot get property "configForms" without inject')
-    expect(slots.injectCalls).toHaveLength(0)
+  it('fail-open：未提供 configForms → apply 仍完成装配，照常 provide face 并在早退前注册设置卡（按默认值成页）', async () => {
+    const { root, slots, fiber } = await mountPlugin(inject, false)
+    await fiber
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
+    const face = root.get(OPEN_IN_EDITOR_MENU_SERVICE) as { OpenInAppMenu?: unknown } | undefined
+    expect(typeof face?.OpenInAppMenu).toBe('function')
     await root.fiber.dispose()
   })
 
-  it('负向：无 configForms → inject 守卫拦下 apply（既不注册槽位，也不 provide 服务）', async () => {
-    const { root, slots, fiber } = await mountPlugin(inject, false)
+  it('fail-open：未提供 sessions → apply 不抛错，设置卡与 face 照常（会话 cwd 回落到模块内兜底）', async () => {
+    const { root, slots, fiber } = await mountPlugin(inject, true, false)
     await fiber
-    expect(slots.injectCalls).toHaveLength(0)
-    expect(root.get(OPEN_IN_EDITOR_MENU_SERVICE)).toBeUndefined()
+    expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
+    const face = root.get(OPEN_IN_EDITOR_MENU_SERVICE) as { OpenInAppMenu?: unknown } | undefined
+    expect(typeof face?.OpenInAppMenu).toBe('function')
     await root.fiber.dispose()
   })
 
@@ -194,7 +199,7 @@ describe('01 · menu/service · 装配类断言（真 cordis 树跨 fiber 可达
     await root.fiber.dispose()
   })
 
-  it('正向：五服务齐备 → 第 7 步装配完成；fiber dispose 可回收（无残留、不抛）', async () => {
+  it('正向：三必选 + 两可选服务齐备 → 第 7 步装配完成；fiber dispose 可回收（无残留、不抛）', async () => {
     const { root, slots, fiber } = await mountPlugin(inject, true)
     await fiber
     expect(slots.injectCalls).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])

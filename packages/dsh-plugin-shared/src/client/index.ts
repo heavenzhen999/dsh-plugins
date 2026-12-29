@@ -42,8 +42,7 @@ export {
 export { DOT_STATE_OF_TIER, TAG_TONE_OF_TIER, type StatusTier } from './components/settings/status-tier.ts'
 /** chrome 类名与官方 token 常量（消费包 CSS 的稳定选择器契约）。 */
 export { classes }
-export { SETTINGS_PLUGIN_ITEM_SLOT, type SettingsPluginItemOwnerProps } from './contracts/settings-slot.ts'
-/** 槽名常量：本仓自持的 1 条 `settings.plugin.item` 经上面的 `contracts/settings-slot.ts` 转出，其余 12 条上游官方槽名由 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts` 提供（对外名与路径不变）。 */
+/** 槽名常量：12 条上游官方槽名由 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts` 提供（对外名与路径不变）。 */
 export {
   CONTEXT_MENU_ICON_SLOT,
   CONVERSATION_CHAT_NODE_SLOT,

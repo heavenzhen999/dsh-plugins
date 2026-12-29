@@ -1,5 +1,5 @@
 /**
- * 连接测试：把官方 `probeServer` 包成一次有界、可观测、不落注册的临时建连。超时判定在包装层（`timedOut = durationMs >= timeoutMs`，上游 `stage` 只有 connect / list），探测不触碰已注册连接，一次探测恰一条日志且不含任何 `env` 取值。
+ * 连接测试：把宿主 `mcpClientHost.probe` 包成一次有界、可观测、不落注册的临时建连。超时判定在包装层（`timedOut = durationMs >= timeoutMs`，上游 `stage` 只有 connect / list），探测不触碰已注册连接，一次探测恰一条日志且不含任何 `env` 取值。
  *
  * @module dsh-open-design-mcp/host/behaviors/probe
  */
@@ -17,13 +17,24 @@ const PROBE_CLEANUP_TIMEOUT_MS = 1_000
 /** 侧车端点在条目 `env` 里的键名。 */
 const ENDPOINT_ENV_KEY = 'OD_SIDECAR_CLIENT_ENDPOINT'
 
-/** 上游探测函数的最小形状（单测以桩替换，生产取上游同名导出）。 */
+/** 探测函数的最小形状（单测以桩替换，生产取宿主 `mcpClientHost.probe`）。 */
 export type ProbeServer = (ctx: Context, config: McpClientConfig, options: McpProbeOptions) => Promise<McpProbeResult>
 
-/** 探测的注入契约：`probeServer` 缺省取上游实现（单测注入桩，故本文件不直接引上游），`log` 是探测摘要的唯一出口。 */
+/** 探测的注入契约：`probeServer` 缺省走宿主服务（单测注入桩、不依赖宿主），`log` 是探测摘要的唯一出口。 */
 export type ProbeDeps = {
   probeServer?: ProbeServer
   log?: (line: string) => void
+}
+
+/** 默认探测实现：取宿主 `mcpClientHost` 服务并调用其 `probe(config, options)`；服务缺席时抛错，由 `runProbe` 的捕获转成 `connect` 阶段的结构化失败。 */
+async function probeViaClientHost(
+  ctx: Context,
+  config: McpClientConfig,
+  options: McpProbeOptions,
+): Promise<McpProbeResult> {
+  const host = ctx.get('mcpClientHost')
+  if (host === undefined) throw new Error('mcpClientHost service is unavailable')
+  return host.probe(config, options)
 }
 
 /** 对已保存的配置做一次临时建连：握手 → 列工具 → 清理。恒返回判别联合、不抛异常；`ok` 为真时 `toolCount` 与 `toolNames` 一致，无论成败都不改变已注册连接。 */
@@ -43,8 +54,7 @@ export async function runProbe(
 
   let outcome: ProbeOutcome
   try {
-    // 上游包按需加载：它是 peer 依赖（宿主提供），单测只注入桩、不该把整包拖进解析图
-    const probe = deps.probeServer ?? (await import('@deepseek-ai/dsh-mcp-client')).probeServer
+    const probe = deps.probeServer ?? probeViaClientHost
     const pending = probe(ctx, toProbeConfig(server, timeoutMs), { timeoutMs, signal: controller.signal })
     // 硬上限先到而探测后到：迟到的拒绝必须被吞掉，不能变成未处理拒绝
     pending.catch(() => undefined)
@@ -74,7 +84,7 @@ export async function runProbe(
   return outcome
 }
 
-/** 拼出交给上游的 `Config`：不用上游 schema 补默认值（peer 依赖只在生产侧按需加载），故显式列出必填项——`cwd` 缺省 `''`、`toolCallTimeoutMs` 取整次预算、`closeTimeoutMs` 取清理宽限、`expandTemplates` / `failOnStartupError` 与注册口径同值。 */
+/** 拼出交给宿主 probe 的 `Config`：不靠上游 schema 补默认值，故显式列出必填项——`cwd` 缺省空串、`toolCallTimeoutMs` 取整次预算、`closeTimeoutMs` 取清理宽限、`expandTemplates` / `failOnStartupError` 与注册口径同值，`toolLoading` / `catalogDescriptionMaxLength` 取上游默认值（`eager` / 160）。 */
 function toProbeConfig(server: ParsedServer, timeoutMs: number): McpClientConfig {
   return {
     transport: 'stdio',
@@ -87,6 +97,8 @@ function toProbeConfig(server: ParsedServer, timeoutMs: number): McpClientConfig
     closeTimeoutMs: PROBE_CLEANUP_TIMEOUT_MS,
     expandTemplates: true,
     failOnStartupError: false,
+    toolLoading: 'eager',
+    catalogDescriptionMaxLength: 160,
   }
 }
 

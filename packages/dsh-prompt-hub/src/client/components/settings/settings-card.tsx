@@ -3,6 +3,7 @@
  *
  * @module dsh-prompt-hub/client/components/settings/settings-card
  */
+import type { JSX } from 'react'
 import { createBooleanOnlySettingsCard, type ConfigCardProps } from '@heavenzhen999/dsh-plugin-shared/client'
 import { KEY } from '../../i18n/index.ts'
 import { FIELDS } from './fields.ts'

@@ -10,7 +10,7 @@ Figma 读写插件（**host + client**）：把本机 Figwright 桥（`@figwrigh
 
 ### 基于本地
 
-前置：Node `>=24.9.0`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`dsh.engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-figma-mcp`）。
+前置：Node `^24.22.3 || >=26.13.1`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.1 <0.4.0`（`engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-figma-mcp`）。
 
 **使用前置**（缺一项则所有 Figma 工具不可用）：
 
@@ -24,7 +24,7 @@ Figma 读写插件（**host + client**）：把本机 Figwright 桥（`@figwrigh
 pnpm install
 pnpm -C packages/dsh-figma-mcp build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-figma-mcp
 ```
 

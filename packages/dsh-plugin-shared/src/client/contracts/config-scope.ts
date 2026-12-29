@@ -14,7 +14,7 @@ export interface SettingsPathOp {
 /** 路径写入目标：单段字段名与路径数组的等价形态。 */
 export type SettingsPathTarget = string | readonly string[]
 
-/** 只读快照面（结构兼容官方 `SettingsScopeSnapshot<T>`）。 */
+/** 只读快照面（结构兼容官方 `ConfigFormSnapshot<T>`）。 */
 export interface SettingsScopeSnapshotFace<T = unknown> {
   status: 'loading' | 'ready' | 'unavailable'
   revision: number | undefined

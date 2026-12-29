@@ -13,7 +13,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `>=24.9.0` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`dsh.engines.dsh`). When the host version falls outside this range it is judged
+Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.3.0-rc.1 <0.4.0` (`engines.dsh`). When the host version falls outside this range it is judged
 incompatible and `dsh plugin add` fails outright.
 
 ```sh

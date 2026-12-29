@@ -11,7 +11,7 @@ host+client 插件：经宿主 `ctx.contextMenus` 在会话头「更多」菜单
 
 ### 基于本地
 
-前置：Node `>=24.9.0`（见 [.nvmrc](../../.nvmrc)）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`；
+前置：Node `^24.22.3 || >=26.13.1`（见 [.nvmrc](../../.nvmrc)）、pnpm 11.x、dsh CLI `>=0.3.0-rc.1 <0.4.0`；
 下例中的 GUI 地址 `http://127.0.0.1:3080` 是 dsh web 默认监听地址（随启动参数变化）。
 
 ```sh
@@ -19,7 +19,7 @@ host+client 插件：经宿主 `ctx.contextMenus` 在会话头「更多」菜单
 pnpm install
 pnpm -C packages/dsh-open-in-editor build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-open-in-editor
 
 # 首次装入必须重启 dsh web（bundle 变更不热重载），再打开 http://127.0.0.1:3080

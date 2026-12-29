@@ -3,17 +3,19 @@
  *
  * @module dsh-session-notification/client
  */
-import type { ClientContext, SessionSummary } from '@deepseek-ai/dsh-client-runtime/client'
-// type-only：ui-conversation 会话 list 与 ui-settings 的 configForms 服务类型合并；browser 纯度门禁止值 import。
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { Context } from '@deepseek-ai/cordis'
+// type-only：ui-settings 的 configForms 服务类型；browser 纯度门禁止值 import。
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // type-only：dsh-client-locale 的 ctx.locale 服务类型 + LocaleNamespaceMap 合并。
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// type-only：LocaleNamespaceMap 声明合并基座（packages/dsh-session-notification/src/client/contracts/slot-contract.ts 保留官方 keyed 槽座位；本包整条链路走结构面，不为子槽追加 SlotMap 座位）。
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+// type-only：api-session-controller 的 ctx.sessions 服务类型（`SessionListState` / `SessionSummary`）。
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+// type-only：LocaleNamespaceMap 声明合并基座（宿主官方键位表在本包的 `/client` 入口；本包整条链路走结构面，不为子槽追加 SlotMap 座位）。
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   registerBundleConfigPage,
   registerPluginLocale,
+  type ConfigSlotContext,
   type SettingsPathOp,
 } from '@heavenzhen999/dsh-plugin-shared/client'
 import { CONFIG_DEFAULTS } from '../shared/config.ts'
@@ -26,7 +28,7 @@ import { NS, dictionaries, type NotificationsKey } from './i18n/index.ts'
 import { CONFIG_FIELDS, SettingsCard, type SettingsScopeLike } from './components/settings/settings-card.tsx'
 import { playKindSound, setActiveLocale } from './behaviors/sounds.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** dsh-session-notification 字典命名空间（键取自 `i18n` 的 `NS`，不再抄写字面量）。 */
     [NS]: NotificationsKey
@@ -38,8 +40,8 @@ const NOOP = (): void => {}
 
 const volumeField = configFieldOf('volume')
 
-/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`。 */
-export const inject = ['slots', 'locale', 'sessions', 'configForms', 'uiSession']
+/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`。`uiSession.sessionStatus` 是 0.3.0-rc.1 的独立子服务名，须显式声明才能经 `ctx.uiSession.sessionStatus` 读取。 */
+export const inject = ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus']
 
 /** 本包的 npm 包名（按包配置槽的 key，逐字取 `package.json` 的 `name`）；与配置命名空间 `NS`（profile 条目 id）不是同一个字符串，映射只出现在注册调用里。 */
 const PACKAGE_NAME = '@heavenzhen999/dsh-session-notification'
@@ -47,11 +49,6 @@ const PACKAGE_NAME = '@heavenzhen999/dsh-session-notification'
 /** `ctx.configForms` 服务结构面（settings scope 取值入口）。 */
 interface ConfigFormsLike {
   get<S>(entryId: string): SettingsScopeLike<S>
-}
-
-interface SessionListStateLike {
-  ids: readonly string[]
-  byId: Record<string, SessionSummary>
 }
 
 /** ui-session 挂起交互条目的结构视图（官方值为 PendingApproval / PendingQuestion）；不 import 其类型包——版本轨与运行 GUI 不对齐。 */
@@ -154,7 +151,7 @@ function startLegacyMuteMigration(scope: SettingsScopeLike<ConfigValues>): () =>
 }
 
 /** Client plugin body：locale 注册 + 官方配置卡注册 + 引擎接线。 */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   // 1) 字典注册（ctx.effect 保证 fiber 卸载回收）。
   ctx.effect(() => {
     void registerPluginLocale(ctx.locale, NS, dictionaries)
@@ -163,15 +160,14 @@ export function apply(ctx: ClientContext): void {
 
   // 运行时可能缺 ui-settings（声明了 inject 但宿主裁剪时）；按可选处理（fail-open）。
   const binder = (ctx as { configForms?: ConfigFormsLike }).configForms
-  // ui-session 服务（web GUI 恒有）：sessionStatus 是唯一判定来源，缺失即整包静默（不启动引擎、不订阅、不发声）。
-  const uiSessionLike = (ctx as unknown as { uiSession?: UiSessionLike }).uiSession
-  const statusSource = uiSessionLike?.sessionStatus
+  // ui-session 服务（web GUI 恒有）：sessionStatus 是唯一判定来源。
+  const statusSource = (ctx as unknown as { uiSession?: UiSessionLike }).uiSession?.sessionStatus
 
   // 2) 配置页注册（槽 key = 包名，取数与字典 NS = profile 条目 id）；宿主未提供 configForms（裁剪 ui-settings）→ 不注册、不抛错。
   if (binder !== undefined) {
     ctx.effect(
       () =>
-        registerBundleConfigPage(ctx, {
+        registerBundleConfigPage(ctx as unknown as ConfigSlotContext, {
           packageName: PACKAGE_NAME,
           namespace: NS,
           fields: CONFIG_FIELDS,
@@ -205,15 +201,15 @@ export function apply(ctx: ClientContext): void {
 
   // 5) 引擎接线（一条链：状态表 × 列表行 → 帧 → 引擎 → 播放）；deps 与 EngineDeps 对齐。
   ctx.effect(() => {
-    const scope: SettingsScopeLike<ConfigValues> | undefined = binder?.get<ConfigValues>(NS)
+    const settingsScope: SettingsScopeLike<ConfigValues> | undefined = binder?.get<ConfigValues>(NS)
     const stop = startEngine({
       getConfig: () => {
-        const snap = scope?.getSnapshot()
+        const snap = settingsScope?.getSnapshot()
         return configOf(snap?.status === 'ready' ? snap.value : undefined)
       },
       statusSubscribe: (fn) => {
         const emit = (): void => {
-          const listState = ctx.sessions.list.getSnapshot() as SessionListStateLike
+          const listState = ctx.sessions.list.getSnapshot()
           fn(statusFrameOf(statusSource.getSnapshot(), listState.byId))
         }
         // 两个快照都订阅：父行晚于子行出现时，列表自身的变化也必须重新成帧，否则树结构要等下一次状态变化才更新。

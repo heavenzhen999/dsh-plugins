@@ -1,4 +1,5 @@
 import { createElement, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import type { JSX } from 'react'
 
 /** Same shape as the real package's IconProps ({ size?, className? */
 export interface IconProps {

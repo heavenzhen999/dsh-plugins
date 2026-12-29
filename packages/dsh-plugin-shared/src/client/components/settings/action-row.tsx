@@ -5,6 +5,7 @@
  */
 
 import { createElement } from 'react'
+import type { JSX } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { desc as descText } from '../base/classes.ts'
 import { DOT_STATE_OF_TIER, type StatusTier } from './status-tier.ts'

@@ -3,6 +3,7 @@
  *
  * @module dsh-git-worktree/client/components/menu/workspace-manage-menu-icon
  */
+import type { JSX } from 'react'
 import { IconFolderOpenRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 
 const MENU_ICON_SIZE = 14

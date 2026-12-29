@@ -3,11 +3,13 @@
  *
  * @module dsh-cost-panel/client
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-// type-only：ui-settings / locale / ui-slots 的服务类型与 LocaleNamespaceMap 声明合并基座（值 import 会被 tsdown 纯度门拒绝）。
+import type { Context } from '@deepseek-ai/cordis'
+// type-only：ui-settings / locale / ui-renderer / ui-slots 的服务增强与 LocaleNamespaceMap 声明合并基座（值 import 会被 tsdown 纯度门拒绝）。
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+// type-only：`ctx.slots` 服务类型由 ui-renderer 增强；槽表 / 命名空间表合并基座在 ui-slots/client。
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { registerPluginLocale } from '@heavenzhen999/dsh-plugin-shared/client'
 import { instanceReadingOf } from './behaviors/instance-quota.ts'
 import { NS, en, zh, type CostPanelKey } from './i18n/index.ts'
@@ -17,7 +19,7 @@ import { getApi, getStore } from './behaviors/runtime.ts'
 import { registerSidebarPanel } from './components/panels/register.ts'
 import { PLUGIN_PACKAGE_NAME, registerSettingsCard } from './components/settings/register.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** dsh-cost-panel 字典命名空间（= profile 条目 id，见 `cordis.patch.yml`）。 */
     [NS]: CostPanelKey
@@ -37,17 +39,17 @@ interface PluginNavigationLike {
 }
 
 /** 读一个可选 cordis 服务（服务名不属于本包的类型面，故按结构面取）。 */
-function optionalService<T>(ctx: ClientContext, name: string): T | undefined {
+function optionalService<T>(ctx: Context, name: string): T | undefined {
   return ctx.get(name) as T | undefined
 }
 
 /** 「前往设置」/「打开设置」的落点：导航到本插件的设置面（纯导航，不改任何实例配置）。 */
-function openSettingsSurface(ctx: ClientContext): void {
+function openSettingsSurface(ctx: Context): void {
   optionalService<PluginNavigationLike>(ctx, 'pluginNavigation')?.openBundle(PLUGIN_PACKAGE_NAME)
 }
 
 /** apply：client 侧装配入口 —— locale 字典注册 + store 单例生命周期。 */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   // 1) 字典注册（ctx.effect 保证 fiber 卸载回收；照抄蓝本模式）。`registerPluginLocale` 把 shared 通用层（壳 chrome 5 键）垫在底下、本包字典覆盖它，故本包字典不再持有 `settings.updated` / `settings.loading` 一类 chrome 键。
   ctx.effect(() => {
     void registerPluginLocale(ctx.locale, NS, { zh, en })

@@ -8,7 +8,7 @@ import { SHELL_KEY, SHELL_TEXT_EN, SHELL_TEXT_ZH } from '@heavenzhen999/dsh-plug
 import { ENTRY_ID } from '../../shared/config.ts'
 import { BRIDGE_RELAY_PORT, BRIDGE_VERSION } from '../../shared/bridge.ts'
 // type-only：`LocaleNamespaceMap` 的声明合并基座（值 import 会被 tsdown 纯度门拒绝）。
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** 字典命名空间座位（= profile 条目 id）。 */
 export const NS = ENTRY_ID
@@ -123,7 +123,7 @@ export const en = {
 } satisfies Record<FigmaMcpKey, string>
 
 /** 平台 locale 服务座位声明：NS 的 key 界 = {@link FigmaMcpKey}，座位名必须是包名。 */
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     [NS]: FigmaMcpKey
   }

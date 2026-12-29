@@ -3,6 +3,7 @@
  *
  * @module dsh-open-in-editor/client/components/menu/copy-path-menu-icon
  */
+import type { JSX } from 'react'
 import { IconCopyOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 
 const MENU_ICON_SIZE = 14

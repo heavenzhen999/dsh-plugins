@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
 import { ARMED_CLASS, installUiPlusStyles, setUiPlusStylesEnabled } from '../../../src/client/behaviors/styles.ts'
 import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
 
@@ -24,7 +24,7 @@ const SHEET_SOURCE = readFileSync(
 
 const SHEET_TEXT = normalizeQuotes(SHEET_SOURCE)
 
-function createFakeContext(): { ctx: ClientContext; disposers: Array<() => void> } {
+function createFakeContext(): { ctx: Context; disposers: Array<() => void> } {
   const disposers: Array<() => void> = []
   const ctx = {
     effect: (setup: () => unknown): (() => void) => {
@@ -33,7 +33,7 @@ function createFakeContext(): { ctx: ClientContext; disposers: Array<() => void>
       disposers.push(disposer)
       return disposer
     },
-  } as unknown as ClientContext
+  } as unknown as Context
   return { ctx, disposers }
 }
 

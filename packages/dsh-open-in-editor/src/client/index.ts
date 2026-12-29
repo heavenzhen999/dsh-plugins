@@ -3,10 +3,13 @@
  *
  * @module dsh-open-in-editor/client
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-// type-only：ctx.configForms + 设置槽 SlotMap 合并（settings.trigger/header/action/close/section…）
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { Context } from '@deepseek-ai/cordis'
+// type-only：`ctx.configForms` / `ctx.sessions` / `ctx.locale` / `ctx.slots` 的服务增强与槽表、命名空间表合并基座（值 import 会被 tsdown 纯度门拒绝）。
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   registerPluginLocale,
   type ContextMenuObservableSnapshot,
@@ -16,7 +19,7 @@ import { en, NS, zh, type OpenInEditorKey } from './i18n/index.ts'
 import { createOpenInEditorMenuFace } from './components/menu/open-in-app-menu.tsx'
 import { OPEN_IN_EDITOR_MENU_SERVICE } from './components/menu/service.ts'
 import { setWorkspacePathDeps } from './behaviors/session-path.ts'
-import { readShowMenuItems, readWorkspaceMenuConfig, type SettingsScopeLike } from './components/menu/register.ts'
+import { readShowMenuItems, readWorkspaceMenuConfig } from './components/menu/register.ts'
 import { registerContextMenuIcons, type ContextMenuSlotsLike } from './components/menu/context-menu-register.ts'
 import {
   registerSessionMenuContribution,
@@ -26,7 +29,7 @@ import { registerWorkspaceMenuContribution } from './components/menu/workspace-m
 import { registerSettingsCard } from './components/settings/register.ts'
 import type { ConfigValues } from '../shared/types/index.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** dsh-open-in-editor 字典命名空间（= profile 条目 id）。 */
     [NS]: OpenInEditorKey
@@ -39,14 +42,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  */
 const NOOP = (): void => {}
 
-type SettingsScopeOf<T> = SettingsScopeLike<T> & { subscribe(listener: () => void): () => void }
-
 // 声明两处必须同步：本数组（服务名）+ package.json 的 dsh.client.inject（运行期模块 id）；漏声明会在真实 fiber 链上抛。
 /**
- * 需要的服务：sessions（会话 cwd 快照与观察源）、slots（图标槽与设置卡槽注册）、locale（字典注册/绑定）、
- * configForms（设置命名空间读取；fail-open）、workspaces。
+ * 必选服务：slots（图标槽与设置卡槽注册）、locale（字典注册/绑定）、workspaces。
+ * `configForms`（设置命名空间读取）与 `sessions`（会话列表快照）是可选依赖：经 `ctx.get` 惰性读取并 fail-open，不写进本数组。
  */
-export const inject = ['sessions', 'slots', 'locale', 'configForms', 'workspaces']
+export const inject = ['slots', 'locale', 'workspaces']
 
 interface ContextMenusCandidate {
   register?: unknown
@@ -120,15 +121,15 @@ function contextMenuSlotsOf(slots: unknown): ContextMenuSlotsLike {
 }
 
 /** Client plugin body：字典注册 + 服务出口 + 会话/工作区菜单贡献 + 设置卡。 */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   // 字典必须先注册：槽注册与菜单文案的 locale: NS 依赖它；ctx.effect 卸载时回收注册。
   ctx.effect(() => {
     void registerPluginLocale(ctx.locale, NS, { zh, en })
     return NOOP
   }, 'dsh-open-in-editor: dictionaries')
 
-  // ui-settings 可能被宿主裁剪：configForms 按可选读（fail-open）。
-  const binder = (ctx as { configForms?: { get<S>(entryId: string): SettingsScopeOf<S> } }).configForms
+  // ui-settings 可能被宿主裁剪：configForms 经 `ctx.get` 按可选读（fail-open；增强后的读面为 `ConfigForm<T> | undefined`）。
+  const binder = ctx.get('configForms')
 
   // 顶层 get 一次，禁止在渲染 / scan 内反复 get（会无界累积 effect）。
   const scope = binder?.get<ConfigValues>(NS)
@@ -144,7 +145,7 @@ export function apply(ctx: ClientContext): void {
   )
 
   // 会话列表 snapshot：既作为 sessionCwd 读取面，也作为会话菜单贡献的观察源（形状不全时 fail-open）。
-  const sessionList = sessionListOf((ctx as unknown as { sessions?: unknown }).sessions)
+  const sessionList = sessionListOf(ctx.get('sessions'))
 
   // 解析依赖在早退前安装一次；闭包调用时才 ctx.get，对端缺席时降级到会话 cwd 注册表。
   ctx.effect(
@@ -160,15 +161,19 @@ export function apply(ctx: ClientContext): void {
   )
 
   // 设置卡在早退之前注册：缺 configForms 时仍按字段默认值成页，且不随菜单开关摘除。
-  ctx.effect(() => registerSettingsCard(ctx), 'dsh-open-in-editor: settings card')
+  // 共享注册器按结构面读服务；`configForms` 是可选依赖（属性读要求它进 inject），故把 `ctx.get` 的取值显式放进面里。
+  ctx.effect(
+    () => registerSettingsCard({ slots: ctx.slots, configForms: binder, locale: ctx.locale }),
+    'dsh-open-in-editor: settings card',
+  )
 
   // 早退只挡菜单注入；服务与设置卡已在上面完成。
   if (scope === undefined) return
 
   // 上下文菜单服务是可选依赖：本插件 apply 时它可能尚未就绪（上下文菜单插件的激活依赖
-  // shortcuts 链，晚于本插件依赖的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
+  // shortcuts 链，晚于本插件消费的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
   // 服务缺席或残缺时保持 fail-open。
-  const mountContextMenuFeatures = (hostCtx: ClientContext, contextMenus: ContextMenusLike): void => {
+  const mountContextMenuFeatures = (hostCtx: Context, contextMenus: ContextMenusLike): void => {
     // 图标槽注册与双开关无关，随宿主 ctx.effect 生命周期回收。
     hostCtx.effect(
       () => registerContextMenuIcons(contextMenuSlotsOf(hostCtx.slots)),

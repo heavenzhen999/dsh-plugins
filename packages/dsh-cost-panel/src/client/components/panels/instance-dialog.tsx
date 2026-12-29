@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/panels/instance-dialog
  */
 import { Fragment } from 'react'
+import type { JSX } from 'react'
 import { Button, Modal, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CostPanelKey } from '../../i18n/index.ts'
 import {

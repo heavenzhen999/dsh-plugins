@@ -10,7 +10,7 @@
 
 ### 基于本地
 
-前置：Node `>=24.9.0`（`engines`）、pnpm 11.x。本包无产物（源码直出），"安装"即让消费包引用它：在消费包 `package.json` 的 `devDependencies` 加一条 `"@heavenzhen999/dsh-plugin-shared": "workspace:*"`，再在仓库根同步 workspace：
+前置：Node `^24.22.3 || >=26.13.1`（`engines`）、pnpm 11.x。本包无产物（源码直出），"安装"即让消费包引用它：在消费包 `package.json` 的 `devDependencies` 加一条 `"@heavenzhen999/dsh-plugin-shared": "workspace:*"`，再在仓库根同步 workspace：
 
 ```sh
 # 仓库根
@@ -45,9 +45,9 @@ pnpm install
   - 导出：`SHELL_KEY` / `SHELL_TEXT` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN` / `registerPluginLocale`：`settings.*` 7 个键、标题 / 描述默认值与 zh / en 两份字典，并把本包字典注册进平台（自动垫底）；消费包只维护自定义层
 - **槽名常量表**
   - 入口：`@heavenzhen999/dsh-plugin-shared/client`
-  - 导出：`SETTINGS_PLUGIN_ITEM_SLOT`（官方 `settings.plugin.item`，只作类型座位保留）与其余十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` /
+  - 导出：十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` /
     `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
-    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十三条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
+    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十二条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
     槽的语义（`kind` / `scope` / `order`）不在此表，由声明包承担
 
 - `Switch` **刻意不在导出面内**：各包直接使用官方 `@deepseek-ai/dsh-client-ui-primitives` 的 `Switch`（理由见[已知限制](../../docs/limits/plugin-shared.md)）。
@@ -110,7 +110,6 @@ import {
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLUGINS_BUNDLE_CONFIG_SLOT`    | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
 | `PluginConfigPage`              | 无                                                                                                                                                              |
-| `SETTINGS_PLUGIN_ITEM_SLOT`     | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-in-editor`、`dsh-session-notification`                                                                          |
 | `SHELL_KEY`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
 | `SHELL_TEXT`                    | 无                                                                                                                                                              |
 | `SHELL_TEXT_EN`                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
@@ -187,8 +186,6 @@ import {
 - **`PLUGINS_BUNDLE_CONFIG_SLOT`**：`packages/dsh-cost-panel/tests/client/components/settings/settings.spec.tsx`、`packages/dsh-figma-mcp/tests/client/components/settings/register.spec.ts`、
   `packages/dsh-git-worktree/tests/client-index.spec.ts` 等 13 处
 - **`PluginConfigPage`**：—
-- **`SETTINGS_PLUGIN_ITEM_SLOT`**：`packages/dsh-cost-panel/src/client/contracts/slot-contract.ts`、`packages/dsh-git-worktree/src/client/contracts/slot-contract.ts`、
-  `packages/dsh-open-in-editor/src/client/contracts/slot-contract.ts` 等 5 处
 - **`SHELL_KEY`**：`packages/dsh-cost-panel/src/client/i18n/index.ts`、`packages/dsh-figma-mcp/src/client/i18n/index.ts`、`packages/dsh-git-worktree/src/client/i18n/index.ts` 等 12 处
 - **`SHELL_TEXT`**：—
 - **`SHELL_TEXT_EN`**：`packages/dsh-cost-panel/src/client/i18n/index.ts`、`packages/dsh-figma-mcp/src/client/i18n/index.ts`、`packages/dsh-open-design-mcp/src/client/i18n/index.ts` 等 13 处
@@ -240,6 +237,6 @@ import {
 - **无产物、无构建入口**：**不得**新增 `lib/`、`tsdown.config.ts`、`tsconfig.build.json`、`cordis.patch.yml`、`dsh.bundle` 段——出现即说明定位漂移。
 - **一组件一份 module**：本包的每份 `.module.css` 都与同名同目录的组件成对，当前三份分别由 `SettingRow`（行视觉）、`SettingsFieldRow`（行布局）、`ActionRow`（行布局）承载。消费包**不得**再以 `:global(.dsh-plugin-shared-*)` 复制 chrome。CSS 虚 id 的 `tagId` 取
   `<包名>/<css 文件名>`，跨包天然不冲突，故「同页多包重复注入」不成立。
-- **client 纯度门**：`client` 侧源码**不得** import 白名单外的 `@deepseek-ai/*` **值**。命中即构建期 throw；白名单为 `react` / `react/jsx-runtime` / `react-dom` / `react-dom/client` / `@deepseek-ai/cordis` /
-  `@deepseek-ai/dsh-client-ui-slots` / `@deepseek-ai/dsh-client-ui-primitives` / `@deepseek-ai/dsh-client-runtime/client`，其余一律 `import type`。
+- **client 纯度门**：`client` 侧源码**不得** import 白名单外的 `@deepseek-ai/*` **值**。命中即构建期 throw；白名单即平台模块表（`tsdown-base.ts` 的 `PLATFORM_MODULES`）：`react` / `react/jsx-runtime` / `react-dom` / `react-dom/client` / `@deepseek-ai/cordis` / `zod` /
+  `@tanstack/react-virtual` / `@deepseek-ai/dsh-client-store` / `@deepseek-ai/dsh-client-ui-slots` / `@deepseek-ai/dsh-client-ui-primitives` / `@deepseek-ai/dsh-client-ui-dockkit`，其余一律 `import type`。
 - **入口不得带 node 内建**：host 入口与版本常量出口**不得**静态 import `node:*`——host 入口同时被 client 半区值 import（`fmt` / `messageOf`），静态 node 内建 import 会污染浏览器 bundle；读 `package.json` 只走 `process.getBuiltinModule`，且只许在测试侧。

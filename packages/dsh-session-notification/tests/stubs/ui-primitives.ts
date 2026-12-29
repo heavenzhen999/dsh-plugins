@@ -1,5 +1,6 @@
 /** vitest-only stand-in for @deepseek-ai/dsh-client-ui-primitives：真实包 dist 内的 `.module.css` Node 无法加载，vitest 按 `resolve.alias` 把包根指到本替身；替身只实现 spec 依赖的可观察语义（role / aria / disabled / 点击回调）。 */
 import { createElement, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import type { JSX } from 'react'
 
 /** Same shape as the real package's IconProps ({ size?, className? }; color rides currentColor). */
 export interface IconProps {

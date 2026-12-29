@@ -3,6 +3,7 @@
  *
  * @module dsh-open-in-editor/client/components/menu/editor-menu-icon
  */
+import type { JSX } from 'react'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { EditorIcon } from './editor-icon.tsx'
 import css from './editor-menu-icon.module.css'

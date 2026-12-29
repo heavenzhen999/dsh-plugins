@@ -31,10 +31,18 @@ function makeServer(overrides: Partial<ParsedServer> = {}): ParsedServer {
   }
 }
 
-function makeCtx(): { ctx: Context; manager: Record<'register' | 'list' | 'dispose', Mock>; get: Mock } {
+function makeCtx(host?: { probe: Mock }): {
+  ctx: Context
+  manager: Record<'register' | 'list' | 'dispose', Mock>
+  get: Mock
+} {
   const manager = { register: vi.fn(), list: vi.fn(), dispose: vi.fn() }
-  const get = vi.fn((key: string) => (key === 'mcpManager' ? manager : undefined))
-  return { ctx: { mcpManager: manager, get } as unknown as Context, manager, get }
+  const get = vi.fn((key: string) => {
+    if (key === 'mcpManager') return manager
+    if (key === 'mcpClientHost') return host
+    return undefined
+  })
+  return { ctx: { mcpManager: manager, mcpClientHost: host, get } as unknown as Context, manager, get }
 }
 
 function stubProbe(result: McpProbeResult) {
@@ -265,5 +273,51 @@ describe('runProbe 端点取值边界', () => {
     expect(outcome.ok).toBe(true)
     if (!outcome.ok) return
     expect(outcome.endpoint).toBe(COMMAND)
+  })
+})
+
+describe('runProbe 默认探测路径（宿主 mcpClientHost）', () => {
+  // degrade: open-design-mcp-mcp-client-host
+  it('服务缺席：抛错被转成 connect 阶段的结构化失败，不外抛', async () => {
+    const { ctx } = makeCtx()
+
+    const outcome = await runProbe(ctx, makeServer())
+
+    expect(outcome.ok).toBe(false)
+    if (outcome.ok) return
+    expect(outcome.stage).toBe('connect')
+    expect(outcome.timedOut).toBe(false)
+    expect(outcome.message).toContain('mcpClientHost')
+  })
+
+  it('服务可用：以补齐新必填字段的配置调用宿主 probe，并按既有分级映射结果', async () => {
+    const probe = vi.fn<(config: McpClientConfig, options: McpProbeOptions) => Promise<McpProbeResult>>(
+      async () => SUCCESS,
+    )
+    const { ctx } = makeCtx({ probe })
+
+    const outcome = await runProbe(ctx, makeServer())
+
+    expect(outcome).toEqual({
+      ok: true,
+      toolCount: TOOL_NAMES.length,
+      toolNames: TOOL_NAMES,
+      endpoint: ENDPOINT,
+      durationMs: 321,
+    })
+    expect(probe).toHaveBeenCalledTimes(1)
+    const [config, options] = probe.mock.calls[0]
+    expect(config).toMatchObject({
+      transport: 'stdio',
+      serverName: SERVER_NAME,
+      command: COMMAND,
+      args: [CLI, 'mcp'],
+      env: makeServer().env,
+      cwd: '',
+      toolLoading: 'eager',
+      catalogDescriptionMaxLength: 160,
+    })
+    expect(options.timeoutMs).toBe(DEFAULT_PROBE_TIMEOUT_MS)
+    expect(options.signal).toBeInstanceOf(AbortSignal)
   })
 })

@@ -4,8 +4,9 @@
  * @module dsh-cost-panel/client/components/panels/sidebar-strip-panel
  */
 import { useCallback, useState, useSyncExternalStore } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SIDEBAR_FOOTER_ACTION_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 import { EMPTY_STATE, type CostPanelState, type CostPanelStore } from '../../behaviors/store.ts'
 import { NS } from '../../i18n/index.ts'
@@ -26,10 +27,10 @@ export interface SidebarStripPanelFace {
   openSettings?: () => void
 }
 
-/** 槽组件完整 props：槽 owner 的 `wide` + 注入面 + locale `t` 座位。 */
+/** 槽组件完整 props：槽 owner 的 `wide` + 注入面 + locale `t` 座位（渲染器按槽下发的标准座位本组件不消费，故从 props 面剔除）。 */
 export type SidebarStripPanelProps = Omit<
   PropsRuntime<typeof SIDEBAR_FOOTER_ACTION_SLOT>,
-  'useSessions' | 'useWorkspaces'
+  'useSessions' | 'useWorkspaces' | 'useDocumentPortal' | 'useDocumentViewport'
 > &
   InjectFace<SidebarStripPanelFace> &
   PropsLocale<typeof NS>

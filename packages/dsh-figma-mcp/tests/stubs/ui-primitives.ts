@@ -3,7 +3,7 @@
  *
  * @module dsh-figma-mcp/tests/stubs/ui-primitives
  */
-import { createElement, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createElement, type ButtonHTMLAttributes, type JSX, type ReactNode } from 'react'
 
 /** 与真实包 IconProps 同形（size / className；颜色走 currentColor）。 */
 export interface IconProps {

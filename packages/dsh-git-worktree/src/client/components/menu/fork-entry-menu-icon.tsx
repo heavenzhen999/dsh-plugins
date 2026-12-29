@@ -3,6 +3,7 @@
  *
  * @module dsh-git-worktree/client/components/menu/fork-entry-menu-icon
  */
+import type { JSX } from 'react'
 import { IconBranchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 
 const MENU_ICON_SIZE = 14

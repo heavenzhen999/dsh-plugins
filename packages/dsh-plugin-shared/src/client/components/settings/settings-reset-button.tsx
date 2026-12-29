@@ -5,6 +5,7 @@
  */
 
 import { createElement } from 'react'
+import type { JSX } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** 复位按钮的 props：文案、禁用态与点击回调全部由调用方给。 */

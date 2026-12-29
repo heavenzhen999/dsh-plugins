@@ -18,9 +18,9 @@
   `SettingsFieldRow` 渲染，视觉真源 `setting-row.module.css`）**
   - 失效后果：槽名或注册项形状变更 → 设置卡**静默不出现**（总开关随之无法从卡里重开）；表单组件面改形状 → 卡的状态与动作映射失效（按结构面声明，tsc 未必报错），可能不出保存行或草稿不生效；共享字段行样式变更 → 卡内字段行与其它包的视觉分叉
 - **client 侧包名依赖边（`package.json` 的 `dsh.client.inject`）**
-  - 失效后果：上游把该字段当**信息性**元数据（预取依赖边，**不参与 apply 时序**）——服务可用性只由 client 入口的服务级注入（`inject = ['slots', 'locale', 'configForms']`）保证。本包该字段曾长期只列 `@deepseek-ai/dsh-client-runtime`：**不报错、不降级**，但按该字段求依赖闭包的装配（如
-    client 测试运行时）不会带出缺失的两行，且**无任何门或单测能发现**（入口 smoke 只咬服务级注入数组，不读 `package.json`）。2026-09-19 已补入 `@deepseek-ai/dsh-client-locale` / `@deepseek-ai/dsh-client-ui-settings`；残余：本包源码不 type-import
-    这两个包（`ClientContext` 上无 `locale` / `configForms`，走结构面读取），故 `devDependencies` 不声明，与同仓其余 client 包名边的写法一致
+  - 失效后果：上游把该字段当**信息性**元数据（预取依赖边，**不参与 apply 时序**）——服务可用性只由 client 入口的服务级注入（`inject = ['slots', 'locale', 'configForms']`）保证。本包该字段列 `@deepseek-ai/dsh-client-locale` /
+    `@deepseek-ai/dsh-client-ui-settings` 两行，两包也在 `devDependencies` 里钉住宿主基线（`0.3.0-rc.1`）；源码对它们只做 `import type {}` 的模块声明合并（`@deepseek-ai/dsh-client-locale/client`、`@deepseek-ai/dsh-client-ui-settings/client`），不在运行期取值。少列一行时
+    **不报错、不降级**，但按该字段求依赖闭包的装配（如 client 测试运行时）不会带出缺失的行，且**无任何门或单测能发现**（入口 smoke 只咬服务级注入数组，不读 `package.json`）
 
 ## 已知功能缺口（不修的理由）
 

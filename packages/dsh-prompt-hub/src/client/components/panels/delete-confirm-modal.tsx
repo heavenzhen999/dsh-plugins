@@ -3,6 +3,7 @@
  *
  * @module dsh-prompt-hub/client/components/panels/delete-confirm-modal
  */
+import type { JSX } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './delete-confirm-modal.module.css'
 

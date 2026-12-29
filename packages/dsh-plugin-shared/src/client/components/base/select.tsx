@@ -4,6 +4,7 @@
  * @module dsh-plugin-shared/client/components/base/select
  */
 import { useState, type CSSProperties } from 'react'
+import type { JSX } from 'react'
 import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** 单选下拉的一项。 */

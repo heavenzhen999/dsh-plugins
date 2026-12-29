@@ -30,7 +30,7 @@
   - 字面量：进程内 `Map<Session.id, 已放行入口集合>`：不写会话事件、不读宿主投影；受覆盖入口固定为 `figma_edit` / `figma_delete`，一个入口放行不影响另一个。**放行按血缘继承**：本会话无记录时沿 `Session.header.parentSession` 向上查，子 agent 因此可用父会话的放行；靠继承通过的调用不落本会话记录
   - 失效后果：进程重载 / 重启 → **静默失效**：放行记录清空，下一次破坏性调用重新询问（只会多问，不会误放行）；宿主换 `Session.id` 时同样视为新会话；多跳继承需要 `resolveSession`（组合根按 id 取会话对象），缺席时只走直接父会话一跳
 - **本包 peer 依赖配套（`@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools`、`react` / `react-dom`）**
-  - 字面量：版本区间见 `package.json` 的 `peerDependencies`（`dsh-tools` 为 `>=0.1.0-rc.7 <0.3.0`）
+  - 字面量：版本区间见 `package.json` 的 `peerDependencies`（`dsh-tools` 为 `>=0.3.0-rc.1 <0.4.0`）
   - 失效后果：宿主侧包版本不配套 → **报错 / 拒绝**：插件加载即失败（peer 解析失败或原生工具注册面不兼容），5 个工具全不出现
 - **宿主的整包配置槽与卡注入面**
   - 字面量：卡经 shared 的 `registerBundleConfigPage` 注册到 `plugins.bundle.config`：槽 key 逐字等于包名，配置命名空间 NS = profile 条目 id，两者不同名、映射只在注册器内出现一次；注册项不带 `order` / `id` / `tab`，落位由宿主决定。卡拿到注册点派生的

@@ -17,9 +17,12 @@
   - 字面量：候选前缀两个：`$TMPDIR` 与 `/tmp`；darwin 下端点路径**字节长超过 103** 时上游改落 `/tmp`，故 `$TMPDIR` 命不中时 `/tmp` 仍在候选内
   - 失效后果：两处都命中不到（IPC 布局换掉）→ **报错 / 拒绝**：`endpoint-missing`，附候选清单供自查
 - **DSH 运行时版本区间**
-  - 字面量：`engines.dsh` 与 `peerDependencies` 同为 `>=0.2.2-rc.2 <0.3.0`（全仓统一值）。本包是这条下界取 rc.2 的由来：`probeServer` 与「插件注册 MCP server」整组接口自 0.2.2-rc.2 起才发布（commit 6719b28294 首个随该 tag 发货），低于它运行期取不到；下界取 rc.2 而非
-    registry `next` 的 rc.4，依据是三个上游包 rc.2 与 rc.4 的 `lib/` 逐字节相同（2026-11-18 裁决）。上界为全仓约定；宿主校验按 `includePrerelease` 比较，`0.3.0-alpha.1` 数值上小于 `0.3.0`，仍会放行。
+  - 字面量：`engines.dsh` 与 `peerDependencies` 同为 `>=0.3.0-rc.1 <0.4.0`（全仓统一值，下界即本仓唯一的宿主兼容基线；连接测试依赖的宿主 `mcpClientHost.probe` 与 `McpClientConfig` 的 `toolLoading` / `catalogDescriptionMaxLength` 都由该基线提供）。上界为全仓约定；宿主校验按 `includePrerelease` 比较，`0.4.0-alpha.1` 数值上小于 `0.4.0`，仍会放行。
   - 失效后果：宿主落在区间外 → **报错 / 拒绝**：`app-boot` 的 `evaluatePluginCompatibility` 先看 `engines.dsh`，不满足即判不兼容，`dsh plugin add` 失败；该字段存在时 `peerDependencies` 不参与判定。处置见 `e2e-smoke.md` 的三条去路（授豁免 / 升宿主 / 再收窄下界）
+- **连接测试：宿主 `mcpClientHost` 的 `probe` 面**
+  - 字面量：`ctx.get('mcpClientHost').probe(config, options)`，`options` 为 `{ timeoutMs, signal }`；`config` 显式列全 `McpClientConfig` 必填项（`transport: 'stdio'`、`serverName`、`command`、`args`、`env`、`cwd`、`toolCallTimeoutMs`、
+    `closeTimeoutMs`、`expandTemplates`、`failOnStartupError`、`toolLoading: 'eager'`、`catalogDescriptionMaxLength: 160`），不靠上游 schema 补默认值
+  - 失效后果：服务缺席或 `probe` 改形 → **结构化失败**：`stage: 'connect'` 加原因句（服务缺席为 `mcpClientHost service is unavailable`，配置拼装错误为 `name: message` 的 cause 链），不抛未处理异常、不注册工具、不触碰已注册连接；一次探测恰一条日志，且日志不含 `env` 取值
 - **安装信息端点的五个模板键（`/api/mcp/install-info`）**
   - 字面量：`command`＝运行 daemon 的 Node 兼容运行时（packaged 下即 `Open Design.app/Contents/MacOS/Open Design`）；`args`＝`[<app>/Contents/Resources/app/prebundled/daemon/daemon-cli.mjs, "mcp"]`（非 sidecar 模式另带
     `--daemon-url`）；`env.OD_DATA_DIR`＝数据目录（本机即 `~/Library/Application Support/Open Design`）；`env.OD_SIDECAR_CLIENT_ENDPOINT`＝上面复算出的 daemon socket 绝对路径；`ELECTRON_RUN_AS_NODE`＝`"1"`

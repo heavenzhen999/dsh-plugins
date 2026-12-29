@@ -11,6 +11,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { KEY } from '../../i18n/index.ts'
 import type { PromptEntry } from '../../../shared/prompt-entry.ts'

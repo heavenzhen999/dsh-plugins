@@ -6,16 +6,12 @@
 
 ## 依赖的非公开契约
 
-- **本仓自持的槽名常量**
-  - 字面量：`SETTINGS_PLUGIN_ITEM_SLOT = 'settings.plugin.item'`（载体 `src/client/contracts/slot-names.ts`，经 `contracts/settings-slot.ts` 转出）；各包 `src/client/contracts/slot-contract.ts` 以它作 `declare module`
-    的合并键与 owner 类型座位
-  - 失效后果：常量或槽名变更 → 消费包的模块增强与本仓常量错位，编译期座位失效；配置卡注册走 `plugins.bundle.config`，不依赖该槽，故不影响运行期渲染
 - **上游官方槽名（十二条）**
   - 字面量：`PLUGINS_BUNDLE_CONFIG_SLOT` / `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` /
     `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` / `CONVERSATION_INPUT_OVERLAY_SLOT` /
     `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT`（载体同为 `src/client/contracts/slot-names.ts`，声明者是上游 `ui-plugin-manager` / `ui-conversation` / `ui-layout` / `ui-context-menu`）
   - 失效后果：上游槽改名 / 删槽 → `slots.inject(槽名)` **永不回调** → 消费包对应入口**静默失效**（按包配置页、徽章、用量视图、余额入口、上下文菜单图标、输入框按钮、输入区浮层、hero 选项区、根级浮层、剪藏入口），无报错；其中 `CONVERSATION_CHAT_NODE_SLOT` /
-    `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_VIEW_SLOT` 本仓当前**零消费方**（常量与 `tests/client/contracts/slot-names.spec.ts` 的十三条钉值保留，仅存声明面）。守卫边界：钉值只保证本仓常量与表一致，**不保证**上游仍用这些名字
+    `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_VIEW_SLOT` 本仓当前**零消费方**（常量与 `tests/client/contracts/slot-names.spec.ts` 的十二条钉值保留，仅存声明面）。守卫边界：钉值只保证本仓常量与表一致，**不保证**上游仍用这些名字
 - **官方设计 token 名**
   - 字面量：`src/client/components/base/setting-row.module.css` 引用的 `--dsw-alias-*` 系列（`border-l2` / `label-primary` / `label-tertiary` / `state-error-primary`）
   - 失效后果：官方 token 改名 / 语义变化 → 共享行 chrome **视觉回退**（分隔线 / 文字色失效），无报错
@@ -27,7 +23,7 @@
   - 失效后果：注册器若不在入口按 `ctx` 去重 → 同包重复注册抛 `Uncaught Error`（控制台红字），后一次注册不生效。`registerBundleConfigPage` 在入口缓存注销函数保证幂等，重复注册连取数都不再发生。守卫：`tests/client/behaviors/plugins-config-slot.spec.ts` 的「同包重复注册不产生第二条」
     「同包重复注册返回同一个注销函数」两组
 - **宿主设置 scope 的方法接收者**
-  - 字面量：`ctx.configForms.get(namespace)` 返回 `ConfigFormController` **类实例**：`set` / `mutate` 是原型方法，方法体经 `this` 取下游（rc.2 的 `set` 即 `this.mutate(...)`）
+  - 字面量：`ctx.configForms.get(namespace)` 返回 `ConfigFormController` **类实例**：`set` / `mutate` 是原型方法，方法体经 `this` 取下游实例状态
   - 失效后果：取成裸函数再调用 → 丢 `this` → 同步抛 `TypeError: Cannot read properties of undefined (reading 'mutate')`；包装组件已落 `saving` 标记，异常又跳过结算 → `disabled` 恒真、**整卡灰到刷新**。守卫边界：现有用例的 scope 替身是对象字面量，无法复现原型方法接收者丢失；
     该类实例只存在于宿主运行期，改动「取 scope → 发写」的通道时须人工复核调用形态（一律经实例属性调用，不解构方法）
 - **守卫测试的读取对象**

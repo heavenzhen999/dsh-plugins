@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/settings/add-provider-dialog
  */
 import { useState } from 'react'
+import type { JSX } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Select } from '@heavenzhen999/dsh-plugin-shared/client'
 import type { ProviderCandidate, ProviderUnavailableView } from '../../../shared/protocol.ts'
