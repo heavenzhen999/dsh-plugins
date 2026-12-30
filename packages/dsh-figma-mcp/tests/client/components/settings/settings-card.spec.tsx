@@ -1,5 +1,5 @@
 /**
- * figma 一级页卡的结构与交互用例：段序（参数段 → 验证段 → 说明块）、参数段布尔行、验证段单条 split 操作行与四态描述句、状态读数档位与「无第二类二级入口」；渲染用手写 `react-dom/client` + `act`（本包无 `@testing-library/*` 依赖）。
+ * figma 一级页卡的结构与交互用例：段序（参数段 → 验证段）、段边界分隔线、参数段布尔行、验证段单条 split 操作行与四态描述句、状态读数档位与「无第二类二级入口」；渲染用手写 `react-dom/client` + `act`（本包无 `@testing-library/*` 依赖）。
  *
  * @module dsh-figma-mcp/tests/client/components/settings/settings-card
  */
@@ -246,27 +246,6 @@ function sectionOf(name: 'params' | 'verify'): HTMLElement {
   return node
 }
 
-function guideNode(): HTMLElement {
-  const node = container.querySelector<HTMLElement>('[data-guide]')
-  expect(node, '找不到说明块').not.toBeNull()
-  if (node === null) throw new Error('找不到说明块')
-  return node
-}
-
-function guideTitleNode(): HTMLElement {
-  const node = guideNode().querySelector<HTMLElement>('[data-guide-title]')
-  expect(node, '找不到提示块标题').not.toBeNull()
-  if (node === null) throw new Error('找不到提示块标题')
-  return node
-}
-
-function guideBodyNode(): HTMLElement {
-  const node = guideNode().querySelector<HTMLElement>('[data-guide-body]')
-  expect(node, '找不到提示块正文').not.toBeNull()
-  if (node === null) throw new Error('找不到提示块正文')
-  return node
-}
-
 function fieldRow(): HTMLElement {
   const node = container.querySelector<HTMLElement>('[data-settings-field-row]')
   expect(node, '找不到字段行').not.toBeNull()
@@ -334,21 +313,23 @@ function occurrences(text: string): number {
   return (container.textContent ?? '').split(text).length - 1
 }
 
-describe('段序与结构：参数段 → 验证段 → 说明块', () => {
-  it('三块自上而下：参数段 → 验证段 → 说明块（说明块不计段数），无状态段', async () => {
+describe('段序与结构：参数段 → 验证段（无提示块）', () => {
+  it('两段自上而下：参数段 → 验证段，无状态段、无使用前置提示块', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard().card)
     const parts = [...container.querySelectorAll<HTMLElement>('[data-config-section],[data-guide]')].map(
       (node) => node.getAttribute('data-config-section') ?? 'guide',
     )
-    expect(parts).toEqual(['params', 'verify', 'guide'])
+    expect(parts).toEqual(['params', 'verify'])
     expect(sections().map((node) => node.getAttribute('data-config-section'))).toEqual(['params', 'verify'])
     expect(container.querySelector('[data-config-section="status"]')).toBeNull()
-    expect(guideNode().hasAttribute('data-config-section')).toBe(false)
+    expect(container.querySelector('[data-guide],[data-guide-title],[data-guide-body]')).toBeNull()
     for (const name of ['params', 'verify'] as const) {
       expect(container.querySelectorAll(`[data-config-section="${name}"]`), name).toHaveLength(1)
     }
-    expect(guideNode().parentElement).toBe(cardRoot())
+    expect(sectionOf('params').parentElement).toBe(cardRoot())
+    expect(sectionOf('verify').parentElement).toBe(cardRoot())
+    expect(sectionOf('params').nextElementSibling).toBe(sectionOf('verify'))
   })
 
   it('卡只渲染一处，两段互不嵌套、都不带段标题', async () => {
@@ -356,41 +337,31 @@ describe('段序与结构：参数段 → 验证段 → 说明块', () => {
     await renderCard(makeCard().card)
     expect(container.querySelectorAll('[data-figma-settings-card]')).toHaveLength(1)
     expect(sectionOf('params').contains(sectionOf('verify'))).toBe(false)
-    expect(sectionOf('verify').contains(guideNode())).toBe(false)
+    expect(cardRoot().querySelector('[data-guide]')).toBeNull()
     expect(container.querySelectorAll('h1,h2,h3,h4,h5,h6')).toHaveLength(0)
     expect(container.querySelectorAll('[data-section-title]')).toHaveLength(0)
   })
 
-  it('说明块：独立提示块（标题与正文两档、正文含三行前置 + Release 链接 + 端口提示），内容保持不变', async () => {
+  it('配置节无使用前置提示块：桌面版要求、导入步骤、端口提示与下载链接都不出现，链接常量仍保留', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard().card)
-    const guide = guideNode()
-    const title = guideTitleNode()
-    const body = guideBodyNode()
-    expect(guide.className).toBe(css.guide)
-    expect(title.parentElement).toBe(guide)
-    expect(body.parentElement).toBe(guide)
-    expect(title.className).toBe(css.guideTitle)
-    expect(body.className).toBe(css.guideBody)
-    expect(title.className).not.toBe(body.className)
-    expect(body.contains(title)).toBe(false)
-    expect(title.textContent).toBe(DICT_ZH[KEY.guideTitle])
-    expect(body.textContent).not.toContain(DICT_ZH[KEY.guideTitle])
-    for (const key of [KEY.guideDesktop, KEY.guideImport, KEY.guidePort]) {
-      expect(body.textContent, key).toContain(DICT_ZH[key])
-    }
-    const link = body.querySelector('a')
-    expect(link?.getAttribute('href')).toBe(BRIDGE_PLUGIN_RELEASE_URL)
-    expect(link?.textContent).toBe(DICT_ZH[KEY.guideRelease])
+    const text = container.textContent ?? ''
+    expect(text).not.toContain('使用前置')
+    expect(text).not.toContain('Before you start')
+    expect(text).not.toContain('Import plugin from manifest')
+    expect(cardRoot().querySelector('a')).toBeNull()
+    expect(cardRoot().innerHTML).not.toContain(BRIDGE_PLUGIN_RELEASE_URL)
+    expect(BRIDGE_PLUGIN_RELEASE_URL).toMatch(/^https:\/\//)
   })
 
-  it('提示块模块样式：容器成块、标题与正文分档；旧状态行样式已清理', () => {
-    expect(CARD_CSS).toMatch(/\.guide\s*\{[^}]*padding:/s)
-    expect(CARD_CSS).toMatch(/\.guide\s*\{[^}]*border:/s)
-    expect(CARD_CSS).toMatch(/\.guide\s*\{[^}]*background:/s)
-    expect(CARD_CSS).toMatch(/\.guideTitle\s*\{[^}]*font-size:\s*13px/s)
-    expect(CARD_CSS).toMatch(/\.guideTitle\s*\{[^}]*font-weight:\s*500/s)
-    expect(CARD_CSS).toMatch(/\.guideBody\s*\{[^}]*font-size:\s*12px/s)
+  it('段边界分隔线：只在验证段上落一条顶线（0.5px、取共享边界色），参数段无线；提示块与旧状态行样式已清理', async () => {
+    stubFetch({ statuses: [snapshot('ready')] })
+    await renderCard(makeCard().card)
+    expect(sectionOf('verify').className).toBe(css.divider)
+    expect(sectionOf('params').className).toBe('')
+    expect(sectionOf('verify').previousElementSibling).toBe(sectionOf('params'))
+    expect(CARD_CSS).toMatch(/\.divider\s*\{[^}]*border-top:\s*0\.5px\s+solid\s+var\(--dsw-alias-border-l2\)/s)
+    expect(CARD_CSS).not.toMatch(/\.guide/)
     expect(CARD_CSS).not.toMatch(/\.statusRow\s*\{/s)
     expect(CARD_CSS).not.toMatch(/\.summary\s*\{/s)
   })
@@ -667,7 +638,7 @@ describe('文案面', () => {
     expect(DICT_EN[KEY.testFail]).not.toMatch(/下方|上方|below|above/)
   })
 
-  it('en 侧文案逐字取英文字典（标签 / 复位 / 标题 / 描述 / 按钮 / 提示块）', async () => {
+  it('en 侧文案逐字取英文字典（标签 / 复位 / 标题 / 描述 / 按钮）', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard({ t: T_EN, enabled: false }).card)
     expect(switchNode().getAttribute('aria-label')).toBe(DICT_EN[KEY.labelEnabled])
@@ -676,7 +647,6 @@ describe('文案面', () => {
     expect(actionRowDescription().textContent).toBe(DICT_EN[KEY.statusReady])
     expect(actionRowButton().textContent).toBe(DICT_EN[KEY.testButton])
     expect(hintTexts()).toEqual([DICT_EN[KEY.hintEnabled]])
-    expect(guideTitleNode().textContent).toBe(DICT_EN[KEY.guideTitle])
-    expect(guideBodyNode().textContent).toContain(DICT_EN[KEY.guideDesktop])
+    expect(container.querySelector('[data-guide]')).toBeNull()
   })
 })

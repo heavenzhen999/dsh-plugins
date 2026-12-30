@@ -16,5 +16,5 @@ export const BRIDGE_VERSION = '0.6.0'
 /** Figma 端插件 manifest 声明的本机 relay 端口：**仅作文档与排错提示**，本包不连接该端口。 */
 export const BRIDGE_RELAY_PORT = 3055
 
-/** Figma 端插件的 Release 页（卡上指引段与 README 的链接真源；版本段由 {@link BRIDGE_VERSION} 拼出）。 */
+/** Figma 端插件的 Release 页（README 与测试对照的链接真源；版本段由 {@link BRIDGE_VERSION} 拼出）。 */
 export const BRIDGE_PLUGIN_RELEASE_URL = `https://github.com/awdr74100/figwright/releases/tag/v${BRIDGE_VERSION}`

@@ -4,6 +4,8 @@
  * @module dsh-open-design-mcp/tests/client/components/settings/settings-card
  */
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
@@ -18,6 +20,12 @@ import type { DetectFailure, DetectOutcome, ProbeOutcome, StatusView } from '../
 import { CardHarness } from '../../../stubs/draft-harness.tsx'
 
 const translate = (key: string): string => (zh as Record<string, string>)[key] ?? key
+
+/** 卡样式模块原文（去注释）：段边界分隔线与段间距按文本断言，与渲染树断言互补。 */
+const CARD_CSS = readFileSync(
+  resolve(process.cwd(), 'src/client/components/settings/settings-card.module.css'),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '')
 
 function fill(template: string, vars: Readonly<Record<string, string>>): string {
   return template.replace(/\{(\w+)\}/g, (match, name: string) => vars[name] ?? match)
@@ -242,13 +250,32 @@ describe('2.6 · 两段结构（参数 → 验证），无状态段与段标题'
     expect(document.body.textContent).not.toContain('端点同步')
   })
 
-  it('配置项直接排在页面底上：根容器无外层卡壳，段容器无 padding / 描边 / 底色', () => {
+  it('配置项直接排在页面底上：根容器无外层卡壳，段容器无内衬与底色（段边界只余一条分隔线）', () => {
     renderCard()
     const root = document.querySelector<HTMLElement>('[data-open-design-settings-card]')
     expect(root).not.toBeNull()
     expect(root!.firstElementChild?.getAttribute('data-config-section')).toBe('parameters')
     expect(root!.children[1]?.getAttribute('data-config-section')).toBe('verify')
     expect(root!.children).toHaveLength(2)
+  })
+
+  it('顶层恰一条分隔线：只落在验证段顶边，参数段无顶线，两段相邻不嵌套', () => {
+    renderCard()
+    const [parameters, verify] = sections() as [Element, Element]
+    expect(parameters.previousElementSibling).toBeNull()
+    expect(verify.previousElementSibling).toBe(parameters)
+    expect(verify.nextElementSibling).toBeNull()
+    expect(document.querySelectorAll('[data-config-section] + [data-config-section]')).toHaveLength(1)
+  })
+
+  it('分隔线取共享层既有线宽与边界色；段容器不留单向间距，线两侧留白由两段内部行内衬各出一份', () => {
+    // 选择器本身参与断言：必须是卡内已作用域的 `.sections` / `.section` 类，不能是原样输出的属性选择器（属性选择器在 CSS Modules 下是全局规则，会外溢到同属性节点）。
+    const rule = /\.sections\s*>\s*\.section\s*\+\s*\.section\s*\{([^}]*)\}/s.exec(CARD_CSS)
+    expect(rule, '缺少作用域化的顶层段分隔线规则').not.toBeNull()
+    expect(CARD_CSS).not.toMatch(/\[\s*data-config-section\s*\]/)
+    expect(rule![1]).toMatch(/border-top:\s*0\.5px\s+solid\s+var\(--dsw-alias-border-l2\)/)
+    expect(rule![1]).not.toMatch(/margin|padding/)
+    expect(CARD_CSS).toMatch(/\.sections\s*\{[^}]*gap:\s*0[;}\s]/)
   })
 })
 

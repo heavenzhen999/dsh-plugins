@@ -1,5 +1,5 @@
 /**
- * 一级页配置卡：参数段（启用字段）→ 验证段（连接测试 split 操作行）→ 使用前置提示块；请求全在 `packages/dsh-figma-mcp/src/client/components/settings/card-api.ts`（本文件不出现 `fetch`），写入只走 `actions.edit` / `actions.reset`，文案一律走 `t`。
+ * 一级页配置卡：参数段（启用字段）→ 验证段（连接测试 split 操作行），两段之间的顶层分隔线由本卡样式模块给出；请求全在 `packages/dsh-figma-mcp/src/client/components/settings/card-api.ts`（本文件不出现 `fetch`），写入只走 `actions.edit` / `actions.reset`，文案一律走 `t`。
  *
  * @module dsh-figma-mcp/client/components/settings/settings-card
  */
@@ -11,7 +11,6 @@ import {
   type ConfigCardProps,
   type ConfigFieldSpec,
 } from '@heavenzhen999/dsh-plugin-shared/client'
-import { BRIDGE_PLUGIN_RELEASE_URL } from '../../../shared/bridge.ts'
 import type { BridgeStatusSnapshot } from '../../../shared/protocol.ts'
 import { KEY } from '../../i18n/index.ts'
 import { createFigmaMcpCardApi, type FigmaMcpProbeResult } from './card-api.ts'
@@ -19,7 +18,7 @@ import { ENABLED_FIELD } from './fields.ts'
 import { figmaConnectionViewOf } from './connection-view.ts'
 import css from './settings-card.module.css'
 
-/** figma 一级页配置卡：参数段 → 验证段 → 使用前置提示块。 */
+/** figma 一级页配置卡：参数段 → 验证段。 */
 export function SettingsCard({ state, actions, t }: ConfigCardProps): ReactElement {
   // 取数面按挂载实例建一次：无模块级可变状态，卡卸载即丢；请求与应答收窄在 `packages/dsh-figma-mcp/src/client/components/settings/card-api.ts`。
   const api = useMemo(() => createFigmaMcpCardApi(), [])
@@ -94,7 +93,7 @@ export function SettingsCard({ state, actions, t }: ConfigCardProps): ReactEleme
         />
       </section>
 
-      <section data-config-section="verify">
+      <section data-config-section="verify" className={css.divider}>
         <ActionRow
           variant="split"
           title={t(KEY.verifyTitle)}
@@ -109,20 +108,6 @@ export function SettingsCard({ state, actions, t }: ConfigCardProps): ReactEleme
           }}
         />
       </section>
-
-      <div data-guide="" className={css.guide}>
-        <div data-guide-title="" className={css.guideTitle}>
-          {t(KEY.guideTitle)}
-        </div>
-        <div data-guide-body="" className={css.guideBody}>
-          <div>{t(KEY.guideDesktop)}</div>
-          <div>{t(KEY.guideImport)}</div>
-          <a href={BRIDGE_PLUGIN_RELEASE_URL} target="_blank" rel="noreferrer">
-            {t(KEY.guideRelease)}
-          </a>
-          <div className={css.guidePort}>{t(KEY.guidePort)}</div>
-        </div>
-      </div>
     </div>
   )
 }

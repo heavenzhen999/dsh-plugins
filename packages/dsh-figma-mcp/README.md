@@ -15,7 +15,7 @@ Figma 读写插件（**host + client**）：把本机 Figwright 桥（`@figwrigh
 **使用前置**（缺一项则所有 Figma 工具不可用）：
 
 1. Figma **桌面版**——网页版连不上本机桥。
-2. 已导入 Figwright 插件 **v0.6.0**（Figma → Plugins → Development → Import plugin from manifest…）；
+2. 已下载并导入 [Figwright 插件 v0.6.0](https://github.com/awdr74100/figwright/releases/tag/v0.6.0)（Figma → Plugins → Development → Import plugin from manifest…）；
    Figma 保存的是导入时的副本，**升级后必须重新导入**。
 3. 在目标文件中运行该插件——插件只对运行它的文件可见。
 
@@ -77,7 +77,7 @@ dsh plugin --profile web remove @heavenzhen999/dsh-figma-mcp
 
 ### 配置卡：启用开关与连接测试
 
-- **配置节自上而下**：`enabled` 字段 → 「连接测试」操作行（左侧标题「连接测试」与描述行：状态点 + 状态句；右侧唯一「测试」按钮；测试中按钮文案「测试中…」且禁用）→ 使用前置提示块；不另设状态段或状态徽章，也不加段落标题。
+- **配置节自上而下**：`enabled` 字段 → 「连接测试」操作行（左侧标题「连接测试」与描述行：状态点 + 状态句；右侧唯一「测试」按钮；测试中按钮文案「测试中…」且禁用）；两段之间一条分隔线；不另设状态段或状态徽章，也不加段落标题。
 - **启用字段只有 `enabled` 一项**：真 = 5 个 `figma_*` 注册给模型，假 = 0 个；拨开只改草稿，点宿主底部「保存」才写入，写盘后按新取值重挂工具。
 - **描述行**显示最近测试结果或状态读数档位句（`unmounted` 灰「状态未知」/ `dependency-missing` 找不到 `@figwright/mcp` 入口 / `plugin-disconnected` 桥已启动但 Figma 插件未连接 / `ready` 已连接，Figma 插件在线）；不再有「未启用」档（行关即整包不加载）。
 - **「测试」复用常驻桥**：点一次先确保桥已挂载（首次即启动），再在其上跑 `ping` + `list_files`，一次覆盖桥进程、MCP 握手与插件连接；超时预算 15 秒，不另起第二个桥实例；成功时显示连接读数，失败时显示原因与下一步；测试不写配置，保存、草稿与恢复默认仍由宿主表单与共享字段行承担。

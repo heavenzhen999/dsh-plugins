@@ -5,16 +5,25 @@
   flex-direction: column;
 }
 
+/* 顶层事件分组（完成 / 提问 / 授权）：自身不留纵向内衬，组上下留白改由组内行首内衬与组尾尾缝各出一份。 */
 .eventGroup {
-  padding: 4px 0;
+  padding: 0;
 }
 
-/* 字段行的操作位：字段行之下、同一事件行内（试听 / 已上传 / 清除 / 上传 同行行首，错误另起一行）。 */
+/* 顶层相邻块分隔线：只落在紧跟在前一块之后的顶层子块上——音量行之后的三个事件分组各在顶边一条，共三条；
+   首项之前、末项之后不加，组内试听 / 上传与字段同组不加线。线宽与色取共享层既有取值。 */
+.rows > * + * {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* 字段行的操作位：字段行之下、同一事件行内（试听 / 已上传 / 清除 / 上传 同行行首，错误另起一行）；
+   空状态行不占高，尾缝补齐该段，使组尾到顶层分隔线的留白与组首行自身内衬同值。 */
 .fieldActions {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 6px;
+  padding-bottom: 6px;
 }
 
 .subactions {
