@@ -5,3 +5,4 @@
  */
 
 export type { Config, ConfigValues } from './config.ts'
+export type { EditorPreference } from './editor-preference.ts'

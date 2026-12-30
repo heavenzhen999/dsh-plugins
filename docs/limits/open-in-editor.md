@@ -27,10 +27,10 @@
   - 字面量：`ctx.get('contextMenus')` 读取、不进插件 `inject`；apply 时服务尚未就绪则以 `ctx.inject(['contextMenus'], …)` 子 fiber 等待其出现后再挂菜单贡献与图标槽；`ContextMenusLike` 窄契约只有 `register(contribution)`（返回注销函数）与 `notify(text, success?)`；目标值形状：`workspace` `{ workspaceId, path, displayTitle }`、`session` `{ sessionId, displayTitle }`、`sessionHeader` `{ sessionId }`；动作可带递归 `children` 子动作
   - 失效后果：服务缺席或残缺（非对象或缺少 `register`/`notify`）→ 不注册会话菜单贡献、工作区菜单贡献与图标槽（**fail-open**，不报错、不注入任何 DOM 菜单项）；设置卡、`openInEditorMenu` 服务出口与两条 host 路由照常可用
 - **工作区菜单贡献的注册契约**
-  - 字面量：`id: 'dsh-open-in-editor.workspace'`、`target: 'workspace'`、`order: 400`（位于宿主 `workspace.rename` 100 / `workspace.delete` 300 之后）；`resolve(target, signal)` 异步返回编辑器动作 `id: 'editor:<editorId>'`（按最终列表顺序）与末尾复制动作 `id: 'copy-path'`；打开失败经 `contextMenus.notify` 提示，复制失败经动作 `failureLabel` 交宿主提示；`observe` 接 locale 可观察源
-  - 失效后果：目标值字段改名（如 `path` 缺失）→ 动作拿到空路径、失败经宿主提示，不崩；宿主改贡献/动作契约 → 贡献不被接受或条目缺失；贡献注销后条目不再出现，已打开菜单中的旧动作不再执行
+  - 字面量：`id: 'dsh-open-in-editor.workspace'`、`target: 'workspace'`、`order: 400`（位于宿主 `workspace.rename` 100 / `workspace.delete` 300 之后）；`resolve(target, signal)` 异步返回父动作 `id: 'openWith'`（`children` 为可见编辑器子项 `id: 'editor:<editorId>'`，按 `editorPreferences` 生效顺序）与顶层复制动作 `id: 'copy-path'`；插件首行与复制行各靠 `separatorBefore` 带一条分隔线；打开失败经 `contextMenus.notify` 提示，复制失败经动作 `failureLabel` 交宿主提示；`observe` 接 locale 可观察源与设置快照源
+  - 失效后果：目标值字段改名（如 `path` 缺失）→ 动作拿到空路径、失败经宿主提示，不崩；宿主改贡献/动作契约（如不再支持 `children` / `separatorBefore`）→ 贡献不被接受、条目缺失或子菜单退化为普通条目列表；贡献注销后条目不再出现，已打开菜单中的旧动作不再执行
 - **上下文菜单图标槽（`contextMenu.icon`）**
-  - 字面量：共享常量 `CONTEXT_MENU_ICON_SLOT = 'contextMenu.icon'`；按 key 注册 `dsh-open-in-editor.editor.<id>`（普通）、`dsh-open-in-editor.editor.default.<id>`（默认态对勾叠加）、`dsh-open-in-editor.copy-path` 与 `dsh-open-in-editor.open-with`（打开方式父动作通用兜底线稿）；组件文件不含槽注册调用，经 `slots.inject` 单循环注册
+  - 字面量：共享常量 `CONTEXT_MENU_ICON_SLOT = 'contextMenu.icon'`；按 key 注册 `dsh-open-in-editor.editor.<id>`（普通）、`dsh-open-in-editor.editor.default.<id>`（默认态对勾叠加）、`dsh-open-in-editor.copy-path` 与 `dsh-open-in-editor.open-with`（「在应用中打开」父动作通用兜底线稿）；组件文件不含槽注册调用，经 `slots.inject` 单循环注册
   - 失效后果：槽未声明或改名 → `slots.inject` 永不回调，图标不显示（条目仍保留可用、不报错）；图标 key 与动作不对应 → 对应行换用兜底/缺失图标，不隐藏条目
 - **宿主存储领域服务（`storageDomain`，可选服务）**
   - 字面量：`ctx.get('storageDomain')` 惰性读取、不进插件 `inject`；领域 `open_in_editor`（版本 1）、单表 `state`、单键 `current`、记录 `{ lastEditorId: string }`
@@ -55,7 +55,7 @@
   未在真实 Windows / Linux 设备上跑过（macOS 有真机用例）。因此这两端「发现得准不准」「图标取得对不对」在真机回归前不得视为已验证：实测反馈按新问题处理，不以单测绿代替。
 - **取不到图像即回落线稿，失败结果也缓存**：来源缺失（未装 / 名册外 / 该平台无图标来源）、来源类型与取图链不匹配（如应用包路径给到 Windows 链、桌面启动项给到 macOS 链）、来源里没有可用的图形（包内无 `.icns`、启动项无 `Icon=`、主题目录无该图标）、取图子进程超时或非零退出、临时目录不可写，都令该条目的 `icon` 字段为 `null`（不返回 5xx），
   菜单为该行显示随包线稿（无专属线稿时用通用兜底图形）——不出现空框、不弹窗、不写 console.error。提取结果按 id 缓存（成功与失败都缓存），故同一进程内不再重试：应用重装或换了图标需重启 dsh web 才重新提取。
-- **探测结果缓存不自愈**：已装探测按页面生命周期记忆化（模块级缓存，**非空结果才写缓存**，空表与失败都不写；各处菜单复用同一份）。缓存一旦写入，本页面内不再重新探测——会话中途安装或卸载某个编辑器不会自动生效，需刷新页面后重新探测。空表与失败不写缓存：会话菜单贡献与工作区菜单贡献在每次菜单解析（每次打开对应菜单）时调用探测，空表或失败后下次打开会重新探测，结果为空时仍保留「复制目录」动作（前提是对应开关开启）；跨插件复用的 `openInEditorMenu` 组件在组件挂载时探测一次，关开菜单不重探，需换一次挂载（刷新页面或该组件重新挂载）才重探。
+- **探测结果缓存不自愈**：已装探测按页面生命周期记忆化（模块级缓存，**非空结果才写缓存**，空表与失败都不写；各处菜单复用同一份）。缓存一旦写入，本页面内不再重新探测——会话中途安装或卸载某个编辑器不会自动生效，需刷新页面后重新探测。空表与失败不写缓存：会话菜单贡献与工作区菜单贡献在每次菜单解析（每次打开对应菜单）时调用探测，空表或失败后下次打开会重新探测，结果为空时仍保留「复制目录」动作（前提是 `showCopyDirectory` 开启）；跨插件复用的 `openInEditorMenu` 组件在组件挂载时探测一次，关开菜单不重探，需换一次挂载（刷新页面或该组件重新挂载）才重探。
 - **默认项服务端持久化与存储缺席降级**：默认编辑器 = 最近一次成功打开的编辑器，服务端经宿主 `storageDomain` 领域 `open_in_editor`（版本 1，单表 `state`，单键 `current`）保存 `{ lastEditorId }`；只有启动成功才写入，失败或被拒不改记录。最近打开记录命中本次列表中的某项时仅该项 `default: true`，其余为
   `false`；无记录、记录为空或记录不在本次列表中时全部为 `false`，**不回落把第一条标为默认**。宿主未提供 `storageDomain`、领域打开失败或读写失败时静默降级：列表仍返回、打开仍可用、所有条目 `default: false`、不写 `console.error`；`openEditor` 写入失败不影响成功响应。打开成功后前端用 `openEditor`
   返回的更新列表立即刷新默认标记，无需刷新页面。旧浏览器本地记忆键 `dsh.open-in-editor.openInApp.lastApp` 的读写代码已移除，**不迁移**其中的旧记录：升级后首次读取无记录 → 全部 `default: false`，下一次成功打开才建立服务端记录。
@@ -67,9 +67,11 @@
 
 - **与官方 open-in-app**：本包不修改官方 `open-in-app` 的启用状态，也不写入其停用配置；两者同时启用时，本包与官方入口在会话头「更多」菜单与会话行/标题菜单中同时可见、可展开、可执行，互不覆盖（不要求固定相对顺序），官方的文件树、文档预览、交付物打开按钮与快捷键保持可用；只想显示本包入口时由用户在插件列表手动停用官方插件。本包不调用官方的任何路由——官方插件停用或改版都不影响本包的菜单、图标与打开。历史 profile 已物化的官方停用行（`ui-open-in-app` 的 `disabled: true`）不会被本包自动清理，需重新应用本包补丁或在插件列表手动重新启用官方插件。
 - **旧本地记忆不迁移、默认项只在服务端**：浏览器本地键 `dsh.open-in-editor.openInApp.lastApp` 及 git-worktree 旧键 `dsh.git-worktree.openInApp.lastApp` 均不再读写、不做迁移；默认项以服务端领域记录为唯一真源，不保留历史记录与最近打开列表，也不做跨进程默认项推送（按请求读取领域当前值）。
-- **两个开关彼此独立**：`showMenuItems`（设置显示名「会话菜单打开方式」：会话头「更多」菜单与会话行/标题菜单的本包入口，含「复制目录」）与 `showWorkspaceMenu`（设置显示名「工作区菜单打开行」：工作区菜单整块贡献，全部已装应用行与末尾「复制目录」行）。会话双目标贡献（`session` 与 `sessionHeader`，同 id `dsh-open-in-editor.openWith`、order 500）仅由前者控制；工作区菜单贡献仅在后者开启且 `contextMenus` 可用时注册，关闭时整块贡献（包括「复制目录」行）都不出现；两开关互不影响，变化经 `scope.subscribe`
-  只在开关值改变时先注销旧注册再按新状态重挂，无需重启会话。本包两条 host 路由（`GET /api/dsh-open-in-editor/editors` 与 `POST /api/dsh-open-in-editor/open-editor`）由 OR 门控制：两开关至少一项开启时注册，两者均关闭时摘除，并在 `loader/volatile-update` 时重判；设置卡在早退之前注册，
-  两开关均关时仍可访问。
+- **三个开关与一份偏好彼此独立**：`showMenuItems`（设置显示名「会话菜单打开入口」：会话头「更多」菜单与会话行/标题菜单的「在应用中打开」子菜单）、`showWorkspaceMenu`（设置显示名「工作区菜单打开入口」：工作区菜单的「在应用中打开」子菜单）与 `showCopyDirectory`（设置显示名「复制目录行」：三个菜单的顶层复制行）各自只控制自己的入口；`editorPreferences`（设置显示名「编辑器显示与顺序」）只决定已安装软件在子菜单与表格中的顺序与显隐。
+  会话双目标贡献（`session` 与 `sessionHeader`，同 id `dsh-open-in-editor.openWith`、order 500）在 `showMenuItems` 或 `showCopyDirectory` 任一开启时注册，两者都关闭时注销；工作区菜单贡献在 `showWorkspaceMenu` 或 `showCopyDirectory` 任一开启且 `contextMenus` 可用时注册，两者都关闭时整块注销。变化经 `scope.subscribe`
+  只在相关开关或偏好改变时先注销旧注册再按新状态重挂（贡献 `resolve` 每次现取设置快照），无需重启会话。本包两条 host 路由（`GET /api/dsh-open-in-editor/editors` 与 `POST /api/dsh-open-in-editor/open-editor`）随插件生命周期常驻，不按菜单开关摘挂：设置卡探测已安装软件不依赖开关，
+  三个开关全关时仍可访问设置卡并重新开启任一开关。
+- **偏好只对已安装项生效**：`editorPreferences` 中本机未安装或名册之外的 id、非法形状条目与重复 id 都被忽略（重复 id 取首次出现），表格因此不会为未安装软件留行；数组为空表示全部已安装软件按名册顺序显示。已安装软件探测失败时表格进入错误态，三个开关仍可编辑与保存；「恢复默认」把偏好清回空数组，保存时与布尔字段合并为一次写入，失败不产生部分写入。
 - **与 `dsh-git-worktree` 同为上下文菜单贡献**：两包分别以 `dsh-open-in-editor.workspace`（`workspace` 目标、order 400）与 `dsh-git-worktree.workspace-manage`（`workspace` 目标、order 500）向宿主注册贡献，各自动作数组内部保序、互不覆盖、互不读写对方状态；
   菜单条目的视觉与几何由宿主统一渲染，共享包只承载槽名常量与窄契约类型，不再提供官方 cell 类名桥接。
 - 配置页按宿主按包配置槽口径：整包配置成一张卡，渲染在包详情页描述与行列表之间。编辑只动草稿，保存的唯一入口是宿主表单底部操作行（单个保存键，失败文案在其左侧）；每项字段右侧常驻「恢复默认」文字按钮（取值等于默认值时禁用），卡不渲染卡头 / 版本行 / 保存行与覆盖徽章。页面 chrome、卡序与说明句由宿主与共享卡面给出，包内只渲染字段面，本文不复述其正文。

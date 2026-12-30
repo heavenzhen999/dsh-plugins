@@ -6,14 +6,19 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigFieldSpec } from '@heavenzhen999/dsh-plugin-shared/client'
 import { en, KEY, zh } from '../../../../src/client/i18n/index.ts'
-import { FIELDS } from '../../../../src/client/components/settings/fields.ts'
+import {
+  BOOLEAN_FIELDS,
+  EDITOR_PREFERENCES_DRAFT_FIELD,
+  EDITOR_PREFERENCES_KEY,
+  FIELDS,
+} from '../../../../src/client/components/settings/fields.ts'
 import { CONFIG_DEFAULTS } from '../../../../src/shared/config.ts'
 
-/** 屏 SC-06 的两项字段顺序：会话打开菜单 → 工作区菜单打开行。 */
-const SC_06_ORDER = ['showMenuItems', 'showWorkspaceMenu'] as const
+/** 屏 SC-06 的三项字段顺序：会话菜单打开入口 → 工作区菜单打开入口 → 复制目录行。 */
+const SC_06_ORDER = ['showMenuItems', 'showWorkspaceMenu', 'showCopyDirectory'] as const
 
 function defaultValuesOfFieldTable(): Record<string, unknown> {
-  const entries = FIELDS.map((spec: ConfigFieldSpec) => {
+  const entries = BOOLEAN_FIELDS.map((spec: ConfigFieldSpec) => {
     if (spec.kind === 'readonly' || spec.kind === 'group') {
       throw new Error(`本表不应出现无默认值的形态：${spec.kind}`)
     }
@@ -22,31 +27,40 @@ function defaultValuesOfFieldTable(): Record<string, unknown> {
   return Object.fromEntries(entries)
 }
 
-describe('FIELDS 字段面', () => {
-  it('字段数 = 配置项数 = 2', () => {
-    expect(FIELDS).toHaveLength(2)
-    expect(FIELDS).toHaveLength(Object.keys(CONFIG_DEFAULTS).length)
+describe('BOOLEAN_FIELDS 字段面（三项布尔配置）', () => {
+  it('三项布尔字段，覆盖配置值面的布尔键', () => {
+    expect(BOOLEAN_FIELDS).toHaveLength(3)
+    expect(BOOLEAN_FIELDS).toHaveLength(
+      Object.keys(CONFIG_DEFAULTS).filter((key) => key !== EDITOR_PREFERENCES_KEY).length,
+    )
   })
 
-  it('字段名与包内配置键逐字一致（顺序取自包内配置值面）', () => {
-    expect(FIELDS.map((spec) => spec.field)).toEqual(Object.keys(CONFIG_DEFAULTS))
+  it('字段名等于包内配置键的布尔子集（顺序取自包内配置值面）', () => {
+    const booleanConfigKeys = Object.keys(CONFIG_DEFAULTS).filter((key) => key !== EDITOR_PREFERENCES_KEY)
+    expect(BOOLEAN_FIELDS.map((spec) => spec.field)).toEqual(booleanConfigKeys)
+    expect(BOOLEAN_FIELDS.map((spec) => spec.field)).not.toContain(EDITOR_PREFERENCES_KEY)
   })
 
   it('键序逐位等于屏 SC-06 的字段顺序', () => {
-    expect(FIELDS.map((spec) => spec.field)).toEqual([...SC_06_ORDER])
+    expect(BOOLEAN_FIELDS.map((spec) => spec.field)).toEqual([...SC_06_ORDER])
   })
 
-  it('两项全是布尔形态', () => {
-    expect(FIELDS.map((spec) => spec.kind)).toEqual(['boolean', 'boolean'])
+  it('三项全是布尔形态', () => {
+    expect(BOOLEAN_FIELDS.map((spec) => spec.kind)).toEqual(['boolean', 'boolean', 'boolean'])
   })
 
-  it('默认值表两键全 true，且与 CONFIG_DEFAULTS 同源（不另立常量）', () => {
+  it('默认值表三键全 true，且与 CONFIG_DEFAULTS 同源（不另立常量）', () => {
     expect(defaultValuesOfFieldTable()).toEqual({
       showMenuItems: true,
       showWorkspaceMenu: true,
+      showCopyDirectory: true,
     })
-    expect(defaultValuesOfFieldTable()).toEqual(CONFIG_DEFAULTS)
-    for (const spec of FIELDS) {
+    expect(defaultValuesOfFieldTable()).toEqual({
+      showMenuItems: CONFIG_DEFAULTS.showMenuItems,
+      showWorkspaceMenu: CONFIG_DEFAULTS.showWorkspaceMenu,
+      showCopyDirectory: CONFIG_DEFAULTS.showCopyDirectory,
+    })
+    for (const spec of BOOLEAN_FIELDS) {
       expect(spec.kind, spec.field).toBe('boolean')
       if (spec.kind === 'boolean') {
         expect(spec.defaultValue, spec.field).toBe(CONFIG_DEFAULTS[spec.field as keyof typeof CONFIG_DEFAULTS])
@@ -55,10 +69,10 @@ describe('FIELDS 字段面', () => {
   })
 })
 
-describe('FIELDS 规格形状', () => {
+describe('BOOLEAN_FIELDS 规格形状', () => {
   it('只带取词键：标签与说明的成品文案都在本包 zh / en 字典里', () => {
     const keyValues: readonly string[] = Object.values(KEY)
-    for (const spec of FIELDS) {
+    for (const spec of BOOLEAN_FIELDS) {
       expect(keyValues, `labelKey 不是 KEY 常量取值: ${spec.labelKey}`).toContain(spec.labelKey)
       expect(Object.hasOwn(zh, spec.labelKey), `zh:${spec.labelKey}`).toBe(true)
       expect(Object.hasOwn(en, spec.labelKey), `en:${spec.labelKey}`).toBe(true)
@@ -75,9 +89,17 @@ describe('FIELDS 规格形状', () => {
     }
   })
 
-  it('标签/说明复用两行既有键，不另立重复字段文案', () => {
-    expect(FIELDS.map((spec) => spec.labelKey)).toEqual([KEY.showMenuItemsLabel, KEY.showWorkspaceMenuLabel])
-    expect(FIELDS.map((spec) => spec.hintKey)).toEqual([KEY.showMenuItemsDescription, KEY.showWorkspaceMenuDescription])
+  it('标签/说明复用各字段既有键，不另立重复字段文案', () => {
+    expect(BOOLEAN_FIELDS.map((spec) => spec.labelKey)).toEqual([
+      KEY.showMenuItemsLabel,
+      KEY.showWorkspaceMenuLabel,
+      KEY.showCopyDirectoryLabel,
+    ])
+    expect(BOOLEAN_FIELDS.map((spec) => spec.hintKey)).toEqual([
+      KEY.showMenuItemsDescription,
+      KEY.showWorkspaceMenuDescription,
+      KEY.showCopyDirectoryDescription,
+    ])
   })
 })
 
@@ -112,5 +134,30 @@ describe('复位 / 非法值字典键与第三配置项文案移除', () => {
       expect(Object.hasOwn(zh, key), `zh 仍含 ${key}`).toBe(false)
       expect(Object.hasOwn(en, key), `en 仍含 ${key}`).toBe(false)
     }
+  })
+})
+
+describe('表格草稿标记字段与偏好数组键', () => {
+  it('注册字段表 = 配置字段表 + 末尾一个标记字段', () => {
+    expect(FIELDS.slice(0, BOOLEAN_FIELDS.length)).toEqual(BOOLEAN_FIELDS)
+    expect(FIELDS).toHaveLength(BOOLEAN_FIELDS.length + 1)
+    expect(FIELDS.at(-1)?.field).toBe(EDITOR_PREFERENCES_DRAFT_FIELD)
+  })
+
+  it('标记字段不是配置键，也不进 CONFIG_DEFAULTS', () => {
+    expect(Object.keys(CONFIG_DEFAULTS)).not.toContain(EDITOR_PREFERENCES_DRAFT_FIELD)
+    expect(EDITOR_PREFERENCES_DRAFT_FIELD.startsWith('__')).toBe(true)
+  })
+
+  it('标记字段不是布尔形态，卡面布尔行不会被它污染', () => {
+    expect(FIELDS.at(-1)?.kind).not.toBe('boolean')
+    expect(BOOLEAN_FIELDS.map((spec) => spec.field)).not.toContain(EDITOR_PREFERENCES_DRAFT_FIELD)
+  })
+
+  it('偏好数组配置键不进字段表：它由表格草稿经保存桥写入', () => {
+    expect(EDITOR_PREFERENCES_KEY).toBe('editorPreferences')
+    expect(Object.keys(CONFIG_DEFAULTS)).toContain(EDITOR_PREFERENCES_KEY)
+    expect(BOOLEAN_FIELDS.map((spec) => spec.field)).not.toContain(EDITOR_PREFERENCES_KEY)
+    expect(FIELDS.map((spec) => spec.field)).not.toContain(EDITOR_PREFERENCES_KEY)
   })
 })
