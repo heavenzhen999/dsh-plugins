@@ -24,11 +24,11 @@
     "validation_report": "task-back/validate-full.md",
     "assertion_report": "task-back/assert-feature.md",
     "requirements_covered": "21/21",
-    "verdict": "MANUAL_VERIFY_REQUIRED",
-    "pending_manual_checks": [
-      "M1 会话头 Qoder 行图标位对齐",
-      "M2 键盘焦点序与焦点环",
-      "M3 两菜单实机并存且均无 VSCode 行"
-    ]
+    "verdict": "GO",
+    "pending_manual_checks": [],
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-31",
+    "final_closeout": "task-back/closeout-20261231.md",
+    "previous_verdict": "MANUAL_VERIFY_REQUIRED"
   }
 }

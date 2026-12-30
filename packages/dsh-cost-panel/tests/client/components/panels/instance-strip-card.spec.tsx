@@ -285,7 +285,7 @@ describe('instance-strip-card · 两行布局（需求 5.2）', () => {
     expect(rule).toContain('padding: 0 9px 0 10px')
     expect(tokenValueOf('--dcp-card-h')).toBe('48px')
     expect(tokenValueOf('--dcp-card-w')).toBe('250px')
-    // 私有刻度清零（任务 9.1）：字号与圆角改引宿主档位，token 载体不再声明这两族。
+    // 私有刻度清零：字号与圆角改引宿主档位，token 载体不再声明这两族。
     expect(TOKEN_CSS_SOURCE, 'token 载体不应再有私有圆角 / 字号刻度').not.toMatch(/--dcp-(?:radius|fs-)/)
     const whenRule = cssRuleOf('.quotaWhen')
     expect(whenRule).toContain('font-family: var(--dcp-mono)')
