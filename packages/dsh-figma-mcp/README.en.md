@@ -18,7 +18,7 @@ Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.
 **Usage prerequisites** (if any is missing, none of the Figma tools work):
 
 1. Figma **desktop** — the web version cannot connect to the local bridge.
-2. Figwright plugin **v0.6.0** imported (Figma → Plugins → Development → Import plugin from manifest…);
+2. [Figwright plugin v0.6.0](https://github.com/awdr74100/figwright/releases/tag/v0.6.0) downloaded and imported (Figma → Plugins → Development → Import plugin from manifest…);
    Figma saves a copy taken at import time, so **you must re-import after upgrading**.
 3. Run the plugin in the target file — the plugin is only visible to the file it runs in.
 
@@ -90,7 +90,7 @@ When the host has the `skills` service assembled, the plugin registers it as the
 ### Configuration card: enable switch and connection test
 
 - **The configuration section, top to bottom**: the `enabled` field → the "Connection test" action row (left: title "Connection test" and description line — status dot + status sentence; right: the
-  single "Test" button, labeled "Testing…" and disabled while testing) → the usage prerequisites hint block; no separate status section or status badge, and no section heading.
+  single "Test" button, labeled "Testing…" and disabled while testing); a single divider between the two sections; no separate status section or status badge, and no section heading.
 - **The enable field has only `enabled`**: true = 5 `figma_*` tools registered to the model, false = 0; toggling only edits the draft, and only clicking the host's bottom "Save" writes it, after which
   the tools are re-mounted with the new value.
 - **The description line** shows the latest test result or the status reading tier sentence (`unmounted` gray "Status unknown" / `dependency-missing` cannot find the `@figwright/mcp` entry /

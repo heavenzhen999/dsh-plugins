@@ -1,19 +1,23 @@
 /**
- * `/state` 的通道候选。
+ * `/state` 的通道候选与快速添加建议。
  *
  * 判据（勿削弱）：候选 = 发现通道里「非账号类 ∧ 凭据可解析」的那些——两条并列门，没有第三条；候选不引入发现面之外的名字，展示名只影响显示。
+ * 建议是同一份快照 / 候选 / 实例列表的派生投影，只含三键，无匹配与已占用省略；旧 host 缺键的归一归客户端（`api.spec`），本文件只管恒下发。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type {
   BalanceView,
   ChannelId,
+  ConfigProviderInstance,
+  ConfigProviderKind,
   ConfigValues,
   PanelProviderId,
   StateView,
 } from '../../../src/shared/types/index.ts'
 import { CHANNEL_LABELS, PANEL_PROVIDERS } from '../../../src/shared/constants.ts'
-import type { ProviderCandidate } from '../../../src/shared/protocol.ts'
+import { DEFAULT_QUOTA_CONFIG } from '../../../src/shared/config-runtime.ts'
+import type { ProviderCandidate, QuickAddSuggestion } from '../../../src/shared/protocol.ts'
 import { PATH_STATE } from '../../../src/shared/protocol.ts'
 import type { DiscoveredChannel, HarnessActiveProviders } from '../../../src/host/behaviors/harness-providers.ts'
 import { toActiveProviders } from '../../../src/host/behaviors/harness-providers.ts'
@@ -93,7 +97,11 @@ interface StateCall {
 }
 
 /** 发一次 `GET /state`，返回解析后的载荷与发现调用计数；`active` 是**唯一**发现来源。 */
-async function getState(active: HarnessActiveProviders, configured: ReadonlySet<ChannelId>): Promise<StateCall> {
+async function getState(
+  active: HarnessActiveProviders,
+  configured: ReadonlySet<ChannelId>,
+  instances: ConfigProviderInstance[] = [],
+): Promise<StateCall> {
   const balances = [balance('deepseek')]
   const captured: Captured = { status: 0, body: '' }
   const res = {
@@ -113,7 +121,7 @@ async function getState(active: HarnessActiveProviders, configured: ReadonlySet<
   } as unknown as IncomingMessage
   const getActive = vi.fn(() => active)
   const deps: CostPanelRoutesDeps = {
-    getConfig: () => makeConfig(),
+    getConfig: () => ({ ...makeConfig(), configProviders: instances }),
     getActive,
     getBalances: () => balances,
     refreshNow: async () => balances,
@@ -220,3 +228,94 @@ describe('routes · /state provider 候选：与发现快照同源（2.1 / 2.4�
 function credentialsFor(configured: ReadonlySet<ChannelId>): ReadonlyMap<ChannelId, { readonly configured: boolean }> {
   return new Map([...configured].map((channelId) => [channelId, { configured: true }] as const))
 }
+
+describe('routes · /state 快速添加建议：类型面（2.1 / 2.7）', () => {
+  it('Q0 建议类型面：`providerId` 是 ChannelId、`kind` 是读数方案、响应侧为可选数组', () => {
+    expectTypeOf<QuickAddSuggestion['providerId']>().toEqualTypeOf<ChannelId>()
+    expectTypeOf<QuickAddSuggestion['kind']>().toEqualTypeOf<ConfigProviderKind>()
+    expectTypeOf<NonNullable<StateView['quickAddSuggestions']>>().toEqualTypeOf<QuickAddSuggestion[]>()
+  })
+})
+
+describe('routes · /state 快速添加建议：与同一快照一致（2.1 / 2.7）', () => {
+  it('Q1 官方通道按身份命中：建议 = 候选里的官方通道，顺序沿用候选表', async () => {
+    const { captured, state } = await getState(ACTIVE, CONFIGURED)
+    expect(captured.status).toBe(200)
+    expect(state.quickAddSuggestions).toEqual([
+      { providerId: 'deepseek-account', label: CHANNEL_LABELS['deepseek-account'], kind: 'deepseek' },
+      { providerId: 'deepseek-official', label: CHANNEL_LABELS['deepseek-official'], kind: 'deepseek' },
+    ])
+    // 同一份快照：建议的通道必在候选表与发现面内，展示名取候选表那份值（不另算一遍）。
+    const candidateIds = idsOf(state.providerCandidates)
+    const discoveredIds = state.activeChannels.map((channel) => channel.id)
+    for (const suggestion of state.quickAddSuggestions ?? []) {
+      expect(candidateIds).toContain(suggestion.providerId)
+      expect(discoveredIds).toContain(suggestion.providerId)
+      expect(state.providerCandidates.find((row) => row.providerId === suggestion.providerId)?.label).toBe(
+        suggestion.label,
+      )
+    }
+  })
+
+  it('Q2 建议只含三个白名单字段：不带凭据、不带地址', async () => {
+    const { state } = await getState(ACTIVE, CONFIGURED)
+    const suggestions = state.quickAddSuggestions
+    expect(suggestions).toBeDefined()
+    for (const suggestion of suggestions ?? []) {
+      // 三键闭集：凭据与地址没有可承载的字段；展示名也不得是地址。
+      expect(Object.keys(suggestion).sort()).toEqual(['kind', 'label', 'providerId'])
+      expect(suggestion.label).not.toContain('://')
+    }
+  })
+
+  it('Q3 自定义通道精确命中官方端点 → kind 取命中规则', async () => {
+    const custom = toActiveProviders(['my-gateway'], [], new Map([['my-gateway', 'https://api.deepseek.com/']]))
+    const { captured, state } = await getState(custom, new Set(['my-gateway']))
+    expect(captured.status).toBe(200)
+    expect(state.quickAddSuggestions).toEqual([{ providerId: 'my-gateway', label: 'my-gateway', kind: 'deepseek' }])
+  })
+
+  it('Q4 该通道已有实例 → 建议省略；候选表照旧（占用不是候选判据）', async () => {
+    const occupied: ConfigProviderInstance = {
+      id: 'inst-official',
+      label: '',
+      sourceProviderId: 'deepseek-official',
+      kind: 'deepseek',
+      thresholds: { ...DEFAULT_QUOTA_CONFIG },
+    }
+    const { state } = await getState(ACTIVE, CONFIGURED, [occupied])
+    expect(idsOf(state.quickAddSuggestions ?? [])).toEqual(['deepseek-account'])
+    expect(idsOf(state.providerCandidates)).toContain('deepseek-official')
+  })
+})
+
+describe('routes · /state 快速添加建议：省略与兼容（2.1 / 2.7 / 5.1）', () => {
+  it('Q5 无匹配与非法输入省略：非官方端点、不可解析地址、凭据不可用的通道都不进建议', async () => {
+    const gateway = toActiveProviders(['gateway'], [], new Map([['gateway', 'https://gateway.example/v1']]))
+    expect((await getState(gateway, new Set(['gateway']))).state.quickAddSuggestions).toEqual([])
+
+    const invalid = toActiveProviders(['bad-endpoint'], [], new Map([['bad-endpoint', 'not-a-url']]))
+    expect((await getState(invalid, new Set(['bad-endpoint']))).state.quickAddSuggestions).toEqual([])
+
+    // 建议恒为候选的子集：凭据不可用 → 不进候选 → 也不进建议。
+    const noCredentials = await getState(ACTIVE, new Set(['deepseek-account']))
+    expect(idsOf(noCredentials.state.quickAddSuggestions ?? [])).toEqual(['deepseek-account'])
+  })
+
+  it('Q6 空发现 → 建议为 `[]` 且键恒在（旧 host 缺键的兼容由客户端归一承担）', async () => {
+    const { captured, state } = await getState(toActiveProviders([]), new Set())
+    expect(captured.status).toBe(200)
+    expect(state.quickAddSuggestions).toEqual([])
+    expect(Object.hasOwn(state, 'quickAddSuggestions')).toBe(true)
+  })
+
+  it('Q7 一次组装只取一次发现：建议与候选读同一份快照', async () => {
+    const { getActive, state } = await getState(ACTIVE, CONFIGURED)
+    expect(getActive).toHaveBeenCalledTimes(1)
+    expect(idsOf(state.quickAddSuggestions ?? [])).toEqual(
+      idsOf(state.providerCandidates).filter(
+        (providerId) => providerId === 'deepseek-account' || providerId === 'deepseek-official',
+      ),
+    )
+  })
+})

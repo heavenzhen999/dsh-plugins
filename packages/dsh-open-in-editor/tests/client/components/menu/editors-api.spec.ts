@@ -1,11 +1,12 @@
 /**
- * `editors-api` 契约类断言：列表载荷校验、非空缓存与打开成功后的默认标记同步。
+ * `editors-api` 契约类断言：列表载荷校验、非空缓存、强制刷新探测与打开成功后的默认标记同步。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPEN_IN_EDITOR_API } from '../../../../src/shared/protocol.ts'
 import {
   listInstalledEditors,
   openEditor,
+  refreshInstalledEditors,
   resetEditorsApiCache,
 } from '../../../../src/client/components/menu/editors-api.ts'
 
@@ -370,5 +371,152 @@ describe('5.1 · menu/editors-api · openEditor', () => {
     const controller = new AbortController()
     await openEditor('qoder', '/ws/a', controller.signal)
     expect(calls[0]!.init?.signal).toBe(controller.signal)
+  })
+})
+
+describe('3.7–3.8, 6.1 · menu/editors-api · refreshInstalledEditors 强制刷新', () => {
+  it('缓存已命中仍发新请求：绕过缓存拿最新列表并刷新缓存', async () => {
+    const calls = stubFetch([okEditors([entry('qoder')]), okEditors([entry('qoder'), entry('cursor')])])
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    await expect(refreshInstalledEditors()).resolves.toEqual([entry('qoder'), entry('cursor')])
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder'), entry('cursor')])
+    expect(calls.map((call) => call.url)).toEqual([OPEN_IN_EDITOR_API.editors, OPEN_IN_EDITOR_API.editors])
+  })
+
+  it('请求面：GET 本包探测路由 + accept 头，signal 透传给 fetch', async () => {
+    const calls = stubFetch([okEditors([entry('qoder')])])
+    const controller = new AbortController()
+    await expect(refreshInstalledEditors(controller.signal)).resolves.toEqual([entry('qoder')])
+    expect(calls[0]!.url).toBe(OPEN_IN_EDITOR_API.editors)
+    expect(calls[0]!.init?.headers).toEqual({ accept: 'application/json' })
+    expect(calls[0]!.init?.signal).toBe(controller.signal)
+  })
+
+  it('成功但空表 → 返回 []（成功标记），不清空已有缓存', async () => {
+    const calls = stubFetch([okEditors([entry('qoder')]), okEditors([])])
+    await listInstalledEditors()
+    await expect(refreshInstalledEditors()).resolves.toEqual([])
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    expect(calls).toHaveLength(2)
+  })
+
+  it('失败（非 2xx / 网络错 / 非法 JSON）返回 null 且不清空已有缓存', async () => {
+    const calls = stubFetch([
+      okEditors([entry('qoder')]),
+      nonOk(500),
+      () => Promise.reject(new Error('network down')),
+      {
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new Error('not json')
+        },
+      } as unknown as Response,
+    ])
+    await listInstalledEditors()
+    await expect(refreshInstalledEditors()).resolves.toBeNull()
+    await expect(refreshInstalledEditors()).resolves.toBeNull()
+    await expect(refreshInstalledEditors()).resolves.toBeNull()
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    expect(calls).toHaveLength(4)
+  })
+
+  it('无缓存时失败返回 null 且不写入缓存：其后读取仍重新探测', async () => {
+    const calls = stubFetch([nonOk(500), okEditors([entry('qoder')])])
+    await expect(refreshInstalledEditors()).resolves.toBeNull()
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    expect(calls).toHaveLength(2)
+  })
+
+  it('非法条目过滤后写缓存：名册外 id 与类型不符条目一律丢弃', async () => {
+    const valid = entry('qoder', { default: true, icon: DATA_URI })
+    stubFetch([
+      okEditors([
+        valid,
+        { ...entry('vscode'), default: 'true' },
+        { ...entry('cursor'), icon: 42 },
+        { id: 'not-in-roster', name: 'x', resolved: '/x', default: false, icon: null },
+        7,
+      ]),
+    ])
+    await expect(refreshInstalledEditors()).resolves.toEqual([valid])
+    await expect(listInstalledEditors()).resolves.toEqual([valid])
+  })
+
+  it('过滤后全空按成功空表处理：返回 [] 且不写缓存', async () => {
+    const calls = stubFetch([okEditors([{ ...entry('qoder'), default: 'false' }]), okEditors([entry('qoder')])])
+    await expect(refreshInstalledEditors()).resolves.toEqual([])
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    expect(calls).toHaveLength(2)
+  })
+
+  it('卸载中止：signal abort → 本次得 null，缓存不变且不抛错', async () => {
+    let call = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string | URL, init?: RequestInit) => {
+        call += 1
+        if (call === 1) return Promise.resolve(okEditors([entry('qoder')]))
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+            },
+            { once: true },
+          )
+        })
+      }),
+    )
+    await listInstalledEditors()
+    const controller = new AbortController()
+    const pending = refreshInstalledEditors(controller.signal)
+    controller.abort()
+    await expect(pending).resolves.toBeNull()
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+  })
+
+  it('结果已到达但调用已中止：仍返回 null 且不写缓存', async () => {
+    let release: ((value: Response) => void) | undefined
+    const calls = stubFetch([
+      okEditors([entry('qoder')]),
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve
+        }),
+    ])
+    await listInstalledEditors()
+    const controller = new AbortController()
+    const pending = refreshInstalledEditors(controller.signal)
+    controller.abort()
+    release?.(okEditors([entry('cursor')]))
+    await expect(pending).resolves.toBeNull()
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder')])
+    expect(calls).toHaveLength(2)
+  })
+
+  it('已 aborted 的 signal：直接返回 null，不发请求', async () => {
+    const calls = stubFetch([okEditors([entry('qoder')])])
+    const controller = new AbortController()
+    controller.abort()
+    await expect(refreshInstalledEditors(controller.signal)).resolves.toBeNull()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('刷新得到的缓存不被更早的在途读取覆盖（旧响应晚到）', async () => {
+    let releaseStale: ((value: Response) => void) | undefined
+    const calls = stubFetch([
+      () =>
+        new Promise<Response>((resolve) => {
+          releaseStale = resolve
+        }),
+      okEditors([entry('qoder'), entry('cursor')]),
+    ])
+    const stale = listInstalledEditors()
+    await expect(refreshInstalledEditors()).resolves.toEqual([entry('qoder'), entry('cursor')])
+    releaseStale?.(okEditors([entry('qoder')]))
+    await expect(stale).resolves.toEqual([entry('qoder')])
+    await expect(listInstalledEditors()).resolves.toEqual([entry('qoder'), entry('cursor')])
+    expect(calls).toHaveLength(2)
   })
 })

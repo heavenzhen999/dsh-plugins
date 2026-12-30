@@ -37,6 +37,7 @@ const STATE: StateView = {
   instances: [],
   providerCandidates: [],
   providerUnavailable: [],
+  quickAddSuggestions: [],
   activeChannels: [],
   providers: [],
   presets: [],
@@ -297,5 +298,59 @@ describe('4.1 · api.ts 实例管理方法', () => {
     await expect(api.createInstance({ sourceProviderId: 'deepseek', kind: 'deepseek' })).rejects.toMatchObject({
       code: 'invalid-response',
     })
+  })
+})
+
+/** 快速添加建议行的原始形状（`unknown` 载荷，故意不按 DTO 注解）。 */
+function suggestionRow(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { providerId: 'deepseek', label: 'DeepSeek', kind: 'deepseek', ...over }
+}
+
+async function stateOf(body: unknown): Promise<StateView> {
+  const fetchImpl = vi.fn(async () => jsonResponse(body))
+  return createApiClient({ fetchImpl: fetchImpl as unknown as typeof fetch }).getState()
+}
+
+describe('快速添加建议：/state 载荷归一', () => {
+  it('旧 host 不下发该键 → 空列表（不是 undefined）', async () => {
+    const state = await stateOf({ providers: [], presets: [], refreshMs: 30000 })
+    expect(state.quickAddSuggestions).toEqual([])
+  })
+
+  it('字段非数组（脏载荷）→ 空列表，不崩', async () => {
+    const state = await stateOf({ quickAddSuggestions: 'nope' })
+    expect(state.quickAddSuggestions).toEqual([])
+  })
+
+  it('合法载荷逐项往返：通道、展示名、读数方案原样保留，且只带这三项', async () => {
+    const state = await stateOf({
+      quickAddSuggestions: [
+        suggestionRow(),
+        suggestionRow({ providerId: 'zai', label: 'ZAI 自建', kind: 'openrouter' }),
+      ],
+    })
+    expect(state.quickAddSuggestions).toEqual([
+      { providerId: 'deepseek', label: 'DeepSeek', kind: 'deepseek' },
+      { providerId: 'zai', label: 'ZAI 自建', kind: 'openrouter' },
+    ])
+    // 键集全集断言：除通道、展示名、读数方案外不夹带任何字段。
+    const [first] = state.quickAddSuggestions ?? []
+    expect(Object.keys(first as object).sort()).toEqual(['kind', 'label', 'providerId'])
+  })
+
+  it('脏项逐条丢弃：空/非字符串通道、非字符串标签、越界方案、缺字段与非对象', async () => {
+    const state = await stateOf({
+      quickAddSuggestions: [
+        suggestionRow(),
+        suggestionRow({ providerId: '' }), // 空通道 → 丢弃
+        suggestionRow({ providerId: 7 }), // 通道非字符串 → 丢弃
+        suggestionRow({ label: 42 }), // 标签非字符串 → 丢弃
+        suggestionRow({ kind: 'bogus' }), // 越界方案 → 丢弃
+        { providerId: 'openrouter', label: 'OpenRouter' }, // 缺方案 → 丢弃
+        'junk',
+        null,
+      ],
+    })
+    expect(state.quickAddSuggestions).toEqual([{ providerId: 'deepseek', label: 'DeepSeek', kind: 'deepseek' }])
   })
 })

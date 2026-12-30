@@ -187,10 +187,22 @@ export interface ProviderUnavailableView {
   reason: 'account-credential' | 'no-credentials'
 }
 
+/** `/state` 下发的快速添加建议：一条可自动创建的候选（通道 + 展示名 + 匹配到的读数方案）。host 单向投影，client 只搬运不重算。 */
+export interface QuickAddSuggestion {
+  /** 通道标识（与 `ConfigProviderInstance.sourceProviderId` 同域，可直接求交）。 */
+  providerId: ChannelId
+  /** 展示名（`CHANNEL_LABELS[id] ?? id`，恒有值）。 */
+  label: string
+  /** 匹配到的读数方案（创建实例时原样用作 `kind`）。 */
+  kind: ConfigProviderKind
+}
+
 /** `/state` 响应增量。 */
 export interface StateResponse {
   /** 逐实例投影（顺序 = `config.configProviders` 顺序）。 */
   instances?: InstanceStateView[]
+  /** 快速添加建议（顺序 = 发现快照的通道顺序；空差集 = `[]`，键恒在）。可选键：旧 host 不下发时 client 归一落 `[]`，弹窗据此判空态。 */
+  quickAddSuggestions?: QuickAddSuggestion[]
   /** 当前已发现的通道候选（顺序 = 发现快照的通道顺序）。 */
   providerCandidates?: ProviderCandidate[]
   /** 不可选条目（顺序 = 发现快照的通道顺序；空差集 = `[]`，键恒在）。与 `instances` / `providerCandidates` 同为可选键：旧 host 不下发时 client 归一落 `[]`，说明行不渲染（ 的兼容面）。这是说明行的**唯一**数据来源，client 不得 自行推算差集。 */

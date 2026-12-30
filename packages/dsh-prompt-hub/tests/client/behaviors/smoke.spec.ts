@@ -33,6 +33,8 @@ describe('包骨架 smoke', () => {
       provider: { get: () => '' },
       model: { get: () => '' },
       promptButtonEnabled: { get: () => true },
+      clipButtonEnabled: { get: () => true },
+      clipAnchorDirection: { get: () => 'down' as const },
       polishButtonEnabled: { get: () => true },
     }
     expect(host.apply(new Context(), config)).toBeUndefined()

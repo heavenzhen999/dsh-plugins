@@ -1,5 +1,5 @@
 /**
- * 共用面配置值面：默认值唯一真源 `CONFIG_DEFAULTS`、值面类型与配置接口（零校验库依赖，client 半区可值导入与类型导入）。
+ * 共用面配置值面：默认值唯一真源 `CONFIG_DEFAULTS` 与配置接口（零校验库依赖，client 半区可值导入与类型导入）。
  *
  * @module dsh-session-notification/shared/config
  */
@@ -14,4 +14,9 @@ export const CONFIG_DEFAULTS = {
   completed: { enabled: true },
   question: { enabled: true },
   approval: { enabled: true },
+  waitForBackground: true,
+  waitForSubagents: true,
+  repeatIntervalMinutes: 10,
+  systemNotification: true,
+  quietHours: '',
 } satisfies ConfigValues

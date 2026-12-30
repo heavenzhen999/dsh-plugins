@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Open in editor",
-    "description": "Open the session workspace in editors detected on this machine: an Open with entry in the session More and session-row menus, a workspace row menu contribution, and inline icons for the 35-editor catalog."
+    "description": "Open the session workspace in editors detected on this machine: an Open in submenu in the session More, session-row and workspace-row menus, a top-level Copy directory row, inline icons for the 35-editor catalog, and a settings card for the three menu switches plus installed-app visibility and order."
   }
 }

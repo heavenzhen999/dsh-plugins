@@ -7,7 +7,10 @@ import type { PromptHubApiResult } from '../../behaviors/api.ts'
 import { KEY, type PromptHubKey } from '../../i18n/index.ts'
 import type { CreatePromptRequest } from '../../../shared/protocol.ts'
 import { PROMPT_DISPLAY_TITLE_LENGTH, type PromptEntry, type PromptSource } from '../../../shared/prompt-entry.ts'
-import { createClipAction, type ClipActionHandle, type ClipSelectionState, type ClipSourceRole } from './clip-action.ts'
+import type { ClipAnchorDirection } from '../../../shared/types/index.ts'
+import { createClipAction, type ClipActionHandle, type ClipSourceRole, type ClipTextSelection } from './clip-action.ts'
+
+export type { ClipTextSelection } from './clip-action.ts'
 
 /** 入库正文的上限（码点口径）；三条都不是 UTF-16 码元数，否则 emoji 会被切一半。 */
 export const CLIP_BODY_MAX_LENGTH = 8000
@@ -62,14 +65,16 @@ export type ClipCaptureOutcome =
 
 /** 建档面：只有一个动词。 */
 export interface ClipCapture {
-  /** 以一份选区状态建档；在飞期间重复调用共用同一次请求。 */
-  save(state: ClipSelectionState): Promise<ClipCaptureOutcome>
+  /** 以文本与角色入参建档；在飞期间重复调用共用同一次请求。 */
+  save(state: ClipTextSelection): Promise<ClipCaptureOutcome>
 }
 
-/** 装配面的依赖：建档面 + 浮标的角色判定。 */
+/** 装配面的依赖：建档面 + 浮标的角色判定与方向读取。 */
 export interface ClipActionMountShares extends ClipCaptureShares {
   /** 角色判定（透传给浮标）；缺省表示判不出，只写采集时间。 */
   readonly resolveRole?: (anchor: Element | null) => ClipSourceRole
+  /** 锚点方向读取（透传给浮标）；缺省按配置默认方向（下）。 */
+  readonly getDirection?: () => ClipAnchorDirection
 }
 
 /** 装配结果：浮标、建档面与回收点。 */
@@ -106,7 +111,7 @@ export function buildClipDraft(text: string): ClipDraft | null {
 
 /** 打成建条目载荷。 */
 export function buildClipCapture(
-  state: ClipSelectionState,
+  state: ClipTextSelection,
   now: () => Date = () => new Date(),
 ): ClipCapturePayload | null {
   const draft = buildClipDraft(state.text)
@@ -133,7 +138,7 @@ export function createClipCapture(shares: ClipCaptureShares): ClipCapture {
   }
 
   /** 一次完整建档：打包 → 建条目 → 反馈 → 收尾。失败只反馈，不动选区与浮标。 */
-  const run = async (state: ClipSelectionState): Promise<ClipCaptureOutcome> => {
+  const run = async (state: ClipTextSelection): Promise<ClipCaptureOutcome> => {
     const composed = buildClipCapture(state, now)
     if (composed === null) {
       shares.notify({ tone: 'warning', message: shares.t(KEY.clipNoSelection) })
@@ -186,6 +191,7 @@ export function mountClipAction(shares: ClipActionMountShares): ClipActionMount 
   action = createClipAction({
     t: shares.t,
     ...(shares.resolveRole === undefined ? {} : { resolveRole: shares.resolveRole }),
+    ...(shares.getDirection === undefined ? {} : { getDirection: shares.getDirection }),
     onActivate: (state) => {
       // 建档自己失败已经在 `notify` 里给了可读提示；这里只兜住「替身或装配面抛出」这种意外
       // 否则会变成未处理的 Promise 拒绝（页面控制台里一条没人认领的报错）。

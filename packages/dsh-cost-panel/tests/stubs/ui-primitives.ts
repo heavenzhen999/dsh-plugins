@@ -7,7 +7,7 @@
 import { createElement, useEffect, useRef } from 'react'
 import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
-import type { ButtonHTMLAttributes, ReactNode, ReactPortal, RefObject } from 'react'
+import type { ButtonHTMLAttributes, ChangeEvent, ReactNode, ReactPortal, RefObject } from 'react'
 
 /** Same shape as the real package's IconProps ({ size?, className? }; color rides currentColor). */
 export interface IconProps {
@@ -433,6 +433,40 @@ export function Button({
   ...rest
 }: ButtonPropsStub): JSX.Element {
   return createElement('button', rest, icon, children)
+}
+
+/** `Checkbox` 的 props 轻量镜像：真机只有这六个键、没有 `...rest`，替身不得放宽。 */
+export interface CheckboxPropsStub {
+  checked: boolean
+  onChange: (next: boolean) => void
+  label: string
+  disabled?: boolean
+  title?: string | undefined
+  className?: string | undefined
+}
+
+/** 真实 `Checkbox` 的替身：`label > input[type=checkbox] + span`（真机唯一的 DOM 契约，可访问名来自 label 文本），`onChange` 交回目标勾选值而非事件。 */
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  title,
+  className,
+}: CheckboxPropsStub): JSX.Element {
+  return createElement(
+    'label',
+    { className, title },
+    createElement('input', {
+      type: 'checkbox',
+      checked,
+      disabled,
+      onChange: (event: ChangeEvent<HTMLInputElement>): void => {
+        onChange(event.target.checked)
+      },
+    }),
+    createElement('span', null, label),
+  )
 }
 
 /** `Tag` 的 props 轻量镜像：真机只有 `tone` / `className` / `children` 三个键、没有 `...rest`，替身不得放宽。 */

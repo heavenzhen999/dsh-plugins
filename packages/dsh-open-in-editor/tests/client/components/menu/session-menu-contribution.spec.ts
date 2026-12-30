@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * 会话菜单贡献：双目标注册、路径解析、动作树、打开/复制动作、观察源、取消与幂等注销。
+ * 会话菜单贡献：双目标注册、路径解析、双开关过滤、顶层复制行、分隔线、打开/复制动作、
+ * 设置观察、取消与幂等注销。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -21,6 +22,7 @@ import {
   SESSION_MENU_CONTRIBUTION_ORDER,
   type SessionListSourceLike,
   type SessionMenuContributionDeps,
+  type SessionMenuSettings,
   type SessionMenuTranslate,
 } from '../../../../src/client/components/menu/session-menu-contribution.ts'
 import { OPEN_IN_EDITOR_API, type BuiltinEditorStatus, type EditorId } from '../../../../src/shared/protocol.ts'
@@ -292,6 +294,34 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
   throw new Error('等待条件超时')
 }
 
+interface SettingsFixture {
+  readonly readSettings: () => SessionMenuSettings
+  readonly source: ContextMenuObservableSnapshot<unknown>
+  readonly set: (next: Partial<SessionMenuSettings>) => void
+}
+
+function makeSettings(initial: Partial<SessionMenuSettings> = {}): SettingsFixture {
+  let current: SessionMenuSettings = { openEntry: true, copyEntry: true, preferences: [], ...initial }
+  const listeners = new Set<() => void>()
+  const source: ContextMenuObservableSnapshot<unknown> = {
+    getSnapshot: () => current,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+  return {
+    readSettings: () => current,
+    source,
+    set: (next) => {
+      current = { ...current, ...next }
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
 beforeEach(() => {
   resetEditorsApiCache()
   localStorage.clear()
@@ -333,20 +363,28 @@ describe('会话菜单贡献 · 注册与注销', () => {
     expect(harness.disposeCount()).toBe(2)
   })
 
-  it('observe 返回 locale 与 sessions 可观察源并按提供情况去空', () => {
+  it('observe 返回 locale、sessions 与设置可观察源并按提供情况去空', () => {
     const localeSource: ContextMenuObservableSnapshot<string> = {
       getSnapshot: () => 'zh',
       subscribe: () => () => {},
     }
-    const both = registerContribution({ localeSource })
-    expect(observeOf(both.harness, 'session')).toEqual([localeSource, both.sessions.source])
-    expect(observeOf(both.harness, 'sessionHeader')).toEqual([localeSource, both.sessions.source])
+    const settings = makeSettings()
+    const all = registerContribution({ localeSource, settingsSource: settings.source })
+    expect(observeOf(all.harness, 'session')).toEqual([localeSource, all.sessions.source, settings.source])
+    expect(observeOf(all.harness, 'sessionHeader')).toEqual([localeSource, all.sessions.source, settings.source])
 
-    const onlyLocale = registerContribution({ localeSource, sessionsSource: undefined })
+    const onlyLocale = registerContribution({
+      localeSource,
+      sessionsSource: undefined,
+      settingsSource: undefined,
+    })
     expect(observeOf(onlyLocale.harness, 'session')).toEqual([localeSource])
 
     const onlySessions = registerContribution()
     expect(observeOf(onlySessions.harness, 'sessionHeader')).toEqual([onlySessions.sessions.source])
+
+    const onlySettings = registerContribution({ sessionsSource: undefined, settingsSource: settings.source })
+    expect(observeOf(onlySettings.harness, 'session')).toEqual([settings.source])
 
     const none = registerContribution({ sessionsSource: undefined })
     expect(observeOf(none.harness, 'session')).toEqual([])
@@ -385,16 +423,15 @@ describe('会话菜单贡献 · 路径解析与回退', () => {
       },
     )
     const actions = await resolveActions(harness, 'session')
-    const children = childrenOf(actions)
-    await actionById(children, 'editor:vscode').run?.()
-    await actionById(children, 'copy-path').run?.()
+    await actionById(childrenOf(actions), 'editor:vscode').run?.()
+    await actionById(actions, 'copy-path').run?.()
     const calls = openEditorCalls(stub.calls)
     expect(calls).toHaveLength(1)
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ editorId: 'vscode', cwd: '/Users/dev/worktree' })
     expect(clipboard.last).toBe('/Users/dev/worktree')
   })
 
-  it('无已装编辑器时只返回复制目录动作，会话头顶层复制带分隔标记', async () => {
+  it('无已装编辑器时只返回顶层复制行，两个目标各带一条分隔标记', async () => {
     stubFetch({ installed: [] })
     const { harness } = registerContribution()
     const sessionActions = await resolveActions(harness, 'session')
@@ -403,7 +440,7 @@ describe('会话菜单贡献 · 路径解析与回退', () => {
     expect(sessionCopy?.label).toBe('复制目录')
     expect(sessionCopy?.icon).toEqual({ key: 'dsh-open-in-editor.copy-path' })
     expect(sessionCopy?.failureLabel).toBe('复制失败')
-    expect(sessionCopy?.separatorBefore).toBeUndefined()
+    expect(sessionCopy?.separatorBefore).toBe(true)
     expect(sessionCopy?.children).toBeUndefined()
     await expect(sessionCopy?.run?.()).resolves.toBeUndefined()
     expect(clipboard.last).toBe('/Users/dev/project')
@@ -423,30 +460,32 @@ describe('会话菜单贡献 · 路径解析与回退', () => {
 })
 
 describe('会话菜单贡献 · 动作树', () => {
-  it('有编辑器时返回唯一父动作，子项按已装顺序排列，复制子项位于末尾并带分隔', async () => {
+  it('有编辑器时返回父项与顶层复制行，子项只列已装编辑器且按名册顺序排列', async () => {
     const installed = ['ghostty', 'iterm', 'qoder', 'terminal', 'zed', 'finder', 'cursor', 'vscode']
+    const ordered = ['finder', 'cursor', 'vscode', 'zed', 'ghostty', 'iterm', 'terminal', 'qoder']
     const stub = stubFetch({ installed })
     const { harness } = registerContribution()
     const actions = await resolveActions(harness, 'session')
-    expect(actions.map((action) => action.id)).toEqual(['openWith'])
-    const parent = actions[0]
-    expect(parent?.label).toBe('打开方式')
-    expect(parent?.icon).toEqual({ key: 'dsh-open-in-editor.open-with' })
-    expect(parent?.run).toBeUndefined()
-    expect(parent !== undefined && 'run' in parent).toBe(false)
-    expect(parent?.separatorBefore).toBeUndefined()
-    const children = parent?.children ?? []
-    expect(children.map((action) => action.id)).toEqual([...installed.map((id) => `editor:${id}`), 'copy-path'])
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    const parent = actionById(actions, 'openWith')
+    expect(parent.label).toBe('在应用中打开')
+    expect(parent.icon).toEqual({ key: 'dsh-open-in-editor.open-with' })
+    expect(parent.run).toBeUndefined()
+    expect('run' in parent).toBe(false)
+    expect(parent.separatorBefore).toBeUndefined()
+    const children = parent.children ?? []
+    expect(children.map((action) => action.id)).toEqual(ordered.map((id) => `editor:${id}`))
     expect(new Set(children.map((action) => action.id)).size).toBe(children.length)
+    expect(children.some((action) => action.id === 'copy-path')).toBe(false)
     const t = translate('zh')
-    for (const id of installed) {
+    for (const id of ordered) {
       const child = actionById(children, `editor:${id}`)
       expect(child.label).toBe(t(`app.${id}`))
       expect(child.icon).toEqual({ key: `dsh-open-in-editor.editor.${id}` })
       expect(child.separatorBefore).toBeUndefined()
       expect(child.children).toBeUndefined()
     }
-    const copy = actionById(children, 'copy-path')
+    const copy = actionById(actions, 'copy-path')
     expect(copy.label).toBe('复制目录')
     expect(copy.icon).toEqual({ key: 'dsh-open-in-editor.copy-path' })
     expect(copy.failureLabel).toBe('复制失败')
@@ -460,13 +499,13 @@ describe('会话菜单贡献 · 动作树', () => {
     const { harness } = registerContribution()
     const sessionActions = await resolveActions(harness, 'session')
     const headerActions = await resolveActions(harness, 'sessionHeader')
-    expect(headerActions.map((action) => action.id)).toEqual(['openWith'])
-    const headerParent = headerActions[0]
-    expect(headerParent?.separatorBefore).toBe(true)
-    expect(headerParent?.label).toBe('打开方式')
-    expect(headerParent?.run).toBeUndefined()
-    expect(headerParent?.children?.map((action) => action.id)).toEqual(['editor:vscode', 'editor:ghostty', 'copy-path'])
-    expect(actionById(headerParent?.children ?? [], 'copy-path').separatorBefore).toBe(true)
+    expect(headerActions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    const headerParent = actionById(headerActions, 'openWith')
+    expect(headerParent.separatorBefore).toBe(true)
+    expect(headerParent.label).toBe('在应用中打开')
+    expect(headerParent.run).toBeUndefined()
+    expect(headerParent.children?.map((action) => action.id)).toEqual(['editor:vscode', 'editor:ghostty'])
+    expect(actionById(headerActions, 'copy-path').separatorBefore).toBe(true)
     expect(headerParent?.children?.map((action) => [action.id, action.label])).toEqual(
       childrenOf(sessionActions).map((action) => [action.id, action.label]),
     )
@@ -514,19 +553,19 @@ describe('会话菜单贡献 · 动作树', () => {
     }
     const { harness } = registerContribution({ t: language.t, localeSource })
     expect(observeOf(harness, 'session')[0]).toBe(localeSource)
-    const zhChildren = childrenOf(await resolveActions(harness, 'session'))
-    expect(actionById(zhChildren, 'editor:terminal').label).toBe('终端')
-    expect(actionById(zhChildren, 'copy-path').label).toBe('复制目录')
-    expect(actionById(zhChildren, 'copy-path').failureLabel).toBe('复制失败')
+    const zhActions = await resolveActions(harness, 'session')
+    expect(actionById(childrenOf(zhActions), 'editor:terminal').label).toBe('终端')
+    expect(actionById(zhActions, 'copy-path').label).toBe('复制目录')
+    expect(actionById(zhActions, 'copy-path').failureLabel).toBe('复制失败')
     language.set('en')
     for (const listener of listeners) listener()
     const enActions = await resolveActions(harness, 'session')
     const enParent = actionById(enActions, 'openWith')
-    const enChildren = enParent.children ?? []
-    expect(enParent.label).toBe('Open with')
-    expect(actionById(enChildren, 'editor:terminal').label).toBe('Terminal')
-    expect(actionById(enChildren, 'copy-path').label).toBe('Copy directory')
-    expect(actionById(enChildren, 'copy-path').failureLabel).toBe('Copy failed')
+    expect(enParent.label).toBe('Open in')
+    expect(actionById(enParent.children ?? [], 'editor:terminal').label).toBe('Terminal')
+    const enCopy = actionById(enActions, 'copy-path')
+    expect(enCopy.label).toBe('Copy directory')
+    expect(enCopy.failureLabel).toBe('Copy failed')
   })
 })
 
@@ -602,7 +641,7 @@ describe('会话菜单贡献 · 复制目录动作', () => {
   it('复制成功把会话工作区路径写入剪贴板且无通知', async () => {
     stubFetch({ installed: ['vscode'] })
     const { harness } = registerContribution()
-    const copy = actionById(childrenOf(await resolveActions(harness, 'session')), 'copy-path')
+    const copy = actionById(await resolveActions(harness, 'session'), 'copy-path')
     await expect(copy.run?.()).resolves.toBeUndefined()
     expect(clipboard.last).toBe('/Users/dev/project')
     expect(harness.notifications).toEqual([])
@@ -612,12 +651,12 @@ describe('会话菜单贡献 · 复制目录动作', () => {
     stubFetch({ installed: ['vscode'] })
     clipboard.mode = 'false'
     const zh = registerContribution()
-    const zhCopy = actionById(childrenOf(await resolveActions(zh.harness, 'session')), 'copy-path')
+    const zhCopy = actionById(await resolveActions(zh.harness, 'session'), 'copy-path')
     expect(zhCopy.failureLabel).toBe('复制失败')
     await expect(zhCopy.run?.()).rejects.toThrow('复制失败')
 
     const enRegister = registerContribution({ t: translate('en') })
-    const enCopy = actionById(childrenOf(await resolveActions(enRegister.harness, 'session')), 'copy-path')
+    const enCopy = actionById(await resolveActions(enRegister.harness, 'session'), 'copy-path')
     expect(enCopy.failureLabel).toBe('Copy failed')
     await expect(enCopy.run?.()).rejects.toThrow('Copy failed')
   })
@@ -678,20 +717,21 @@ describe('会话菜单贡献 · 取消、注销与异步隔离', () => {
     stale.abort()
     await expect(stalePending).rejects.toMatchObject({ name: 'AbortError' })
     const actions = await latestPending
-    expect(actions.map((action) => action.id)).toEqual(['openWith'])
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
   })
 
   it('注销后两个目标不再返回动作，旧动作不再执行', async () => {
     const stub = stubFetch({ installed: ['vscode'], openEditor: 'ok' })
     const { harness, dispose } = registerContribution()
-    const children = childrenOf(await resolveActions(harness, 'session'))
+    const actions = await resolveActions(harness, 'session')
+    const children = childrenOf(actions)
     dispose()
     const callsAfterDispose = stub.calls.length
     await expect(resolveActions(harness, 'session')).resolves.toEqual([])
     await expect(resolveActions(harness, 'sessionHeader')).resolves.toEqual([])
     expect(stub.calls).toHaveLength(callsAfterDispose)
     await actionById(children, 'editor:vscode').run?.()
-    await actionById(children, 'copy-path').run?.()
+    await actionById(actions, 'copy-path').run?.()
     expect(openEditorCalls(stub.calls)).toHaveLength(0)
     expect(clipboard.last).toBe('')
     expect(harness.notifications).toEqual([])
@@ -705,5 +745,100 @@ describe('会话菜单贡献 · 取消、注销与异步隔离', () => {
     dispose()
     stub.releaseEditors()
     await expect(pending).resolves.toEqual([])
+  })
+})
+
+describe('会话菜单贡献 · 双开关与设置观察', () => {
+  it('两个开关同开时父项与顶层复制行并存，复制行不进子菜单', async () => {
+    stubFetch({ installed: ['vscode'] })
+    const { harness } = registerContribution()
+    const actions = await resolveActions(harness, 'session')
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    expect(childrenOf(actions).map((action) => action.id)).toEqual(['editor:vscode'])
+    expect(actionById(actions, 'copy-path').separatorBefore).toBe(true)
+  })
+
+  it('关闭打开入口时只留顶层复制行且不探测编辑器', async () => {
+    const stub = stubFetch({ installed: ['vscode'], openEditor: 'ok' })
+    const settings = makeSettings({ openEntry: false })
+    const { harness } = registerContribution({ readSettings: settings.readSettings })
+    const actions = await resolveActions(harness, 'session')
+    expect(actions.map((action) => action.id)).toEqual(['copy-path'])
+    expect(actions[0]?.separatorBefore).toBe(true)
+    expect(stub.calls).toHaveLength(0)
+    await expect(actions[0]?.run?.()).resolves.toBeUndefined()
+    expect(clipboard.last).toBe('/Users/dev/project')
+  })
+
+  it('关闭复制行时只留父项，父项子菜单不含复制行', async () => {
+    stubFetch({ installed: ['vscode'] })
+    const settings = makeSettings({ copyEntry: false })
+    const { harness } = registerContribution({ readSettings: settings.readSettings })
+    const actions = await resolveActions(harness, 'session')
+    expect(actions.map((action) => action.id)).toEqual(['openWith'])
+    expect(childrenOf(actions).map((action) => action.id)).toEqual(['editor:vscode'])
+  })
+
+  it('两个开关同关时返回空数组且不探测编辑器', async () => {
+    const stub = stubFetch({ installed: ['vscode'] })
+    const settings = makeSettings({ openEntry: false, copyEntry: false })
+    const { harness } = registerContribution({ readSettings: settings.readSettings })
+    await expect(resolveActions(harness, 'session')).resolves.toEqual([])
+    await expect(resolveActions(harness, 'sessionHeader')).resolves.toEqual([])
+    expect(stub.calls).toHaveLength(0)
+  })
+
+  it('设置观察源并入 observe，设置变化后重解析取最新快照', async () => {
+    stubFetch({ installed: ['vscode'] })
+    const settings = makeSettings()
+    const { harness } = registerContribution({
+      readSettings: settings.readSettings,
+      settingsSource: settings.source,
+    })
+    expect(observeOf(harness, 'session')).toContain(settings.source)
+    expect((await resolveActions(harness, 'session')).map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    settings.set({ openEntry: false })
+    expect((await resolveActions(harness, 'session')).map((action) => action.id)).toEqual(['copy-path'])
+    settings.set({ copyEntry: false })
+    await expect(resolveActions(harness, 'session')).resolves.toEqual([])
+    expect(observeOf(harness, 'sessionHeader')).toContain(settings.source)
+  })
+
+  it('父项子项按 editorPreferences 排序并隐藏关闭显示的编辑器', async () => {
+    stubFetch({ installed: ['vscode', 'ghostty', 'zed', 'iterm'] })
+    const settings = makeSettings({
+      preferences: [
+        { id: 'zed', visible: true },
+        { id: 'vscode', visible: false },
+        { id: 'ghostty', visible: true },
+      ],
+    })
+    const { harness } = registerContribution({ readSettings: settings.readSettings })
+    const children = childrenOf(await resolveActions(harness, 'session'))
+    expect(children.map((action) => action.id)).toEqual(['editor:zed', 'editor:ghostty', 'editor:iterm'])
+    expect(children.some((action) => action.id === 'editor:vscode')).toBe(false)
+  })
+
+  it('全部编辑器被隐藏时父项不出现，只留顶层复制行', async () => {
+    stubFetch({ installed: ['vscode', 'ghostty'] })
+    const settings = makeSettings({
+      preferences: [
+        { id: 'vscode', visible: false },
+        { id: 'ghostty', visible: false },
+      ],
+    })
+    const { harness } = registerContribution({ readSettings: settings.readSettings })
+    const sessionActions = await resolveActions(harness, 'session')
+    expect(sessionActions.map((action) => action.id)).toEqual(['copy-path'])
+    const headerActions = await resolveActions(harness, 'sessionHeader')
+    expect(headerActions.map((action) => action.id)).toEqual(['copy-path'])
+    expect(headerActions[0]?.separatorBefore).toBe(true)
+  })
+
+  it('缺省设置读取按默认值解析：父项与复制行同开、偏好为空', async () => {
+    stubFetch({ installed: ['vscode'] })
+    const { harness } = registerContribution({ readSettings: undefined })
+    const actions = await resolveActions(harness, 'session')
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
   })
 })

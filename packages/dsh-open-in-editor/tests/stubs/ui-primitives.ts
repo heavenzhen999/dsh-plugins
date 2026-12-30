@@ -37,6 +37,11 @@ export function IconCopyOutlineRegular({ size = 16, className }: IconProps): JSX
   return createElement('svg', { width: size, height: size, className, viewBox: '0 0 16 16' })
 }
 
+/** 父动作图标替身：官方同款右上方箭头（菜单行为 14px）。 */
+export function IconRightUpOutlineRegular({ size = 14, className }: IconProps): JSX.Element {
+  return createElement('svg', { width: size, height: size, className, viewBox: '0 0 16 16' })
+}
+
 /** 宿主对勾图标替身：上下文菜单默认变体的可辨认标记。 */
 export function IconCheckOutlineRegular({ size = 16, className }: IconProps): JSX.Element {
   return createElement('svg', { width: size, height: size, className, viewBox: '0 0 16 16' })

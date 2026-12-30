@@ -20,6 +20,7 @@ import {
   type ProviderCandidate,
   type ProviderCredentialState,
   type ProviderState,
+  type QuickAddSuggestion,
   type RefreshResponse,
   type StateView,
   type ChannelSnapshot,
@@ -168,6 +169,12 @@ function isProviderCandidate(value: unknown): value is ProviderCandidate {
   return typeof row.providerId === 'string' && row.providerId !== '' && typeof row.label === 'string'
 }
 
+/** 快速添加建议行谓词：通道非空、标签为字符串、方案属既有集合；脏行丢弃。 */
+function isQuickAddSuggestion(value: unknown): value is QuickAddSuggestion {
+  const row = asObject(value)
+  return isChannelId(row.providerId) && typeof row.label === 'string' && isPanelProviderId(row.kind)
+}
+
 /** 不可选行谓词（`providerUnavailable` 的行）。 */
 function isProviderUnavailable(value: unknown): value is ProviderUnavailableView {
   const row = asObject(value)
@@ -258,6 +265,10 @@ export function normalizeStateView(raw: unknown): StateView {
     // 不可选条目：旧 host 不下发该键 → `[]`（`StateView` 声明为必填，兼容面收在这里；说明行读到的恒是数组，不需要再判空）。
     providerUnavailable: (Array.isArray(value.providerUnavailable) ? value.providerUnavailable : []).filter(
       isProviderUnavailable,
+    ),
+    // 快速添加建议：旧 host 不下发该键 → `[]`（client 状态的必填字段由这里兜底；弹窗读到的恒是数组，判空态不必再判类型）。
+    quickAddSuggestions: (Array.isArray(value.quickAddSuggestions) ? value.quickAddSuggestions : []).filter(
+      isQuickAddSuggestion,
     ),
     // 发现快照：旧 host 不下发该键 → `[]`（与候选两表同一份兼容面）。
     activeChannels: (Array.isArray(value.activeChannels) ? value.activeChannels : []).filter(isChannelSnapshot),

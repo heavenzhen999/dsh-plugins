@@ -22,22 +22,11 @@ export const inject = ['webServer', 'subprocess']
  */
 export { Config } from './behaviors/config.ts'
 
-interface VolatileUpdateBus {
-  /** 订阅 loader 的 volatile 值变更（返回 disposer，随 fiber 回收）。 */
-  on(event: 'loader/volatile-update', listener: () => void): unknown
-}
-
-function menuInjectionEnabled(config: Config): boolean {
-  return config.showMenuItems.get() === true || config.showWorkspaceMenu.get() === true
-}
-
-/** apply：按 OR 门（showMenuItems ∨ showWorkspaceMenu）注册/摘除路由，并在 volatile 值变更时重判。 */
-export function apply(ctx: Context, config: Config): void {
-  let disposeRoutes: (() => void) | undefined
-
+/** apply：路由随插件生命周期注册一次、卸载时释放；签名仍收 `config`，但配置取值不参与挂载判定。 */
+export function apply(ctx: Context, _config: Config): void {
   // 内置编辑器运行时只装配一次、寿命随 fiber：探测 / 启动 / SSH 判据都走真实宿主面，不注入替身。
   const editorRuntime = makeEditorRuntime(ctx)
-  // 图标存储同样装配一次后注入路由：缓存随 fiber，路由按设置重挂不重建。
+  // 图标存储同样装配一次后注入路由：缓存随 fiber，路由常驻不重建。
   const iconStore = makeIconStore(editorRuntime)
   // 最近成功打开项存储同样装配一次：首次读写时惰性取宿主 storageDomain，缺席/失败降级不抛错。
   const lastOpenedStore = makeLastOpenedStore({
@@ -52,29 +41,16 @@ export function apply(ctx: Context, config: Config): void {
   // 随 fiber 释放幂等关闭（热重载先释放旧装配再建新装配，避免同领域重复打开冲突）。
   ctx.effect(() => () => lastOpenedStore.close(), 'open-in-editor: last-opened-store')
 
-  const sync = (): void => {
-    if (disposeRoutes !== undefined) {
-      disposeRoutes()
-      disposeRoutes = undefined
+  // 路由随插件生命周期注册一次、卸载时释放：设置卡探测已安装软件不依赖菜单开关，故不按开关摘挂。
+  ctx.effect(() => {
+    const disposers = makeRoutes({
+      dirExists: isDirectoryPath,
+      editorRuntime,
+      iconStore,
+      lastOpenedStore,
+    }).routes.map((route) => ctx.webServer.register(route))
+    return () => {
+      for (const dispose of disposers) dispose()
     }
-    if (!menuInjectionEnabled(config)) return
-    disposeRoutes = ctx.effect(() => {
-      const disposers = makeRoutes({
-        dirExists: isDirectoryPath,
-        editorRuntime,
-        iconStore,
-        lastOpenedStore,
-      }).routes.map((route) => ctx.webServer.register(route))
-      return () => {
-        for (const dispose of disposers) dispose()
-      }
-    }, 'open-in-editor: routes')
-  }
-
-  // 变更通知入口：loader 的 `loader/volatile-update` 事件 → 重判注册级事实（路由挂/摘）。
-  const events = ctx as unknown as VolatileUpdateBus
-  events.on('loader/volatile-update', () => {
-    sync()
-  })
-  sync()
+  }, 'open-in-editor: routes')
 }

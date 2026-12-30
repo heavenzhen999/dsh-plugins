@@ -16,7 +16,7 @@ import {
   type CostPanelStore,
 } from '../../../src/client/behaviors/store.ts'
 import type { BalanceView, PanelProviderId, ProviderPricingPreset, StateView } from '../../../src/shared/types/index.ts'
-import type { InstanceStateView, ProviderState } from '../../../src/shared/protocol.ts'
+import type { InstanceStateView, ProviderState, QuickAddSuggestion } from '../../../src/shared/protocol.ts'
 import { DEFAULT_REFRESH_MS } from '../../../src/shared/constants.ts'
 
 /** host `/state` 出参构造。 */
@@ -30,6 +30,7 @@ function stateView(over: Partial<StateView> = {}): StateView {
     instances: [],
     providerCandidates: [],
     providerUnavailable: [],
+    quickAddSuggestions: [],
     activeChannels: [],
     providers: [],
     presets: [],
@@ -696,5 +697,73 @@ describe('6.1 · provider 候选投影与 reload 重读', () => {
 
     expect(getState).toHaveBeenCalledTimes(2)
     expect(store.getState().instances.map((entry) => entry.id)).toEqual(['inst-a', 'inst-new'])
+  })
+})
+
+/** 快速添加建议行（通道 / 展示名 / 读数方案）。 */
+function suggestion(
+  providerId: string,
+  label: string,
+  kind: QuickAddSuggestion['kind'] = 'deepseek',
+): QuickAddSuggestion {
+  return { providerId, label, kind }
+}
+
+describe('快速添加建议：store 快照搬运', () => {
+  it('start 后快照与 `/state` 归一结果逐项一致，且是冻结副本', async () => {
+    const rows = [suggestion('opencode-go', 'OpenCode Go', 'opencode-go'), suggestion('zai', 'ZAI', 'openrouter')]
+    const raw = stateView({ quickAddSuggestions: rows })
+    store = createCostPanelStore(makeApi({ getState: vi.fn(async () => raw) }))
+
+    store.start()
+    await vi.advanceTimersByTimeAsync(0)
+
+    const state = store.getState()
+    // 钉住 host 下发的行本身（不只与归一结果互比）：归一丢成 `[]` 时两条断言分别转红。
+    expect(state.quickAddSuggestions).toEqual(rows)
+    expect(state.quickAddSuggestions).toEqual(normalizeStateView(raw).quickAddSuggestions)
+    expect(Object.isFrozen(state.quickAddSuggestions)).toBe(true)
+    expect(state.quickAddSuggestions).not.toBe(rows)
+  })
+
+  it('旧 host 缺该键 → 快照里是 `[]` 而不是 undefined', async () => {
+    // 模拟旧 host：载荷里根本没有该键（不是在类型上把它写空）。
+    const payload: StateView = stateView()
+    const optional = payload as { quickAddSuggestions?: StateView['quickAddSuggestions'] }
+    delete optional.quickAddSuggestions
+    expect(Object.hasOwn(payload, 'quickAddSuggestions')).toBe(false)
+    store = createCostPanelStore(makeApi({ getState: vi.fn(async () => payload) }))
+
+    store.start()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(store.getState().quickAddSuggestions).toEqual([])
+  })
+
+  it('reload() 后建议随新载荷整体替换，旧快照不被就地改写', async () => {
+    const first = stateView({ quickAddSuggestions: [suggestion('deepseek', 'DeepSeek')] })
+    const second = stateView({ quickAddSuggestions: [] })
+    let reads = 0
+    const getState = vi.fn(async () => {
+      reads += 1
+      return reads === 1 ? first : second
+    })
+    store = createCostPanelStore(makeApi({ getState }))
+
+    store.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const before = store.getState()
+    expect(before.quickAddSuggestions).toHaveLength(1)
+
+    await store.reload()
+    const after = store.getState()
+    expect(after.quickAddSuggestions).toEqual([])
+    expect(before.quickAddSuggestions.map((entry) => entry.providerId)).toEqual(['deepseek'])
+    expect(after.quickAddSuggestions).not.toBe(before.quickAddSuggestions)
+  })
+
+  it('EMPTY_STATE: 建议字段有稳定默认值（未装配时消费方读到的恒是数组）', () => {
+    expect(EMPTY_STATE.quickAddSuggestions).toEqual([])
+    expect(Object.isFrozen(EMPTY_STATE.quickAddSuggestions)).toBe(true)
   })
 })

@@ -1,0 +1,41 @@
+---
+STATUS: DONE
+TASK: 3.2
+RC: targeted=0 typecheck=0 lint=0 fmt=0 full-package=1
+EVIDENCE: task-back/impl-3.2.log, task-back/impl-3.2-red.log
+---
+
+# 任务 3.2 评审回执
+
+评审对象：`_Boundary: EditorPreferencesDraftControl, SettingsScopeBridge_`、`_Requirements: 3.1, 3.10, 4.6_`、`_Depends: 1.2, 1.4_`。改动集为 3 个 tracked 文件 + 1 个新文件 + 1 个新 spec（`git status --porcelain`：`M` ×3、`??` ×2 属本票，其余未跟踪项全为 `.kiro/specs/**` 规格产物）：`settings/editor-preferences-draft.ts`（新，28 行）、`settings/fields.ts`（+19）、`settings/register.ts`（+60/−5）、`tests/.../settings/editor-preferences-draft.spec.ts`（新，201 行 / 11 例）、`tests/.../settings/open-in-editor-fields.spec.ts`（+23，仅追加标记字段断言）。无暂存、无提交（HEAD 仍为 `cc121e7`），`tasks.md` 的 3.2 行仍为 `- [ ]`（按流程由控制器置勾）。依赖 1.2 已就位（`src/host/behaviors/config.ts:22` 的 `editorPreferences: z.array(editorPreferenceSchema).default(...).volatile()`；`src/shared/config.ts:20` 默认 `[]`），本票写路径的落点与取值形状对得上。
+
+## Review Verdict
+- VERDICT: APPROVED
+- TASK: 3.2
+- MECHANICAL_RESULTS:
+  - Tests: PASS（独立复跑 `pnpm -C packages/dsh-open-in-editor exec vitest run tests/client/components/settings/editor-preferences-draft.spec.ts --maxWorkers=1` → RC=0，`Test Files 1 passed (1)` / `Tests 11 passed (11)`；`pnpm -C packages/dsh-open-in-editor typecheck` → RC=0，仅 `$ tsc --noEmit`。同批另跑 `open-in-editor-fields.spec.ts` 得 3 条红点，逐条核实为基线既有、非本票引入，见发现 6。全包 test 未由本次评审重跑：本票触及的 3 个源文件中，`client-index.spec.ts` ×1、`settings-card.spec.tsx` ×1、`menu-service-integration.spec.tsx` ×7 共 9 条红点所在文件零改动，另 3 条红点所在文件的被测生产面 `FIELDS` 本票未改，故 12 条红点在构造上不可能由本票产生，与实现者回执的「同集合」一致）
+  - TBD/TODO grep: CLEAN（5 个文件 0 命中 TBD / TODO / FIXME / HACK / XXX）
+  - Secrets grep: CLEAN（无 key / token / secret / 密码字面量；新增内容只有 op 形状夹具与断言辅助）
+  - Static checks: PASS（`pnpm exec oxlint --config .oxlintrc.json --format=unix --deny-warnings` 5 文件 RC=0、0 诊断；`pnpm exec oxfmt --check` 5 文件 RC=0。运行时敏感面抽查：`register.ts` 对 `SettingsFormScope` 用 `import type`，`editor-preferences-draft.ts` 只 `import type { EditorPreference }`，无「type import 当值用」与未解析全局；未新增运行时依赖，`SettingsCard` 运行时导入路径未变）
+  - Boundary: WITHIN（仅上述 5 个文件；`settings-card.tsx`、`src/client/index.ts`、`src/shared/**`、`src/host/**`、`src/client/components/menu/**`、共享包 `packages/dsh-plugin-shared/**`、`docs/**`、`README*`、`tasks.md` 零改动）
+  - Boundary audit: CLEAN（包装层只做「过滤标记 op → 取一次 `pending()` → 与其余 op 合并 → 单次 `mutate`」，不把卡的草稿语义、表格排序或 `editorPreferences` 的语义解析推入上游；`editorPreferences` 不进共享 `ConfigFieldSpec`，标记字段留在包内 `fields.ts`；未与 3.1 / 3.3 的文件面交叠，`SettingsCard` 的接线与注入仍留给 3.3 / 4.1）
+  - RED phase: VERIFIED（`task-back/impl-3.2-red.log` 两段且均与验收标准相关：①实现文件未建时 `Cannot find module .../editor-preferences-draft.ts`，RC=1；②补上草稿控制、把保存桥临时退化为纯转发（`mutate: (ops, revision) => scope.mutate(ops, revision)`）后，5 条合并/过滤用例逐条变红（`expected [ 'showMenuItems', …(1) ] to not include '__editorPreferencesDraft'`、`expected [ { …(2) } ] to have a length of +0 but got 1` 等），6 条草稿控制与透传用例仍绿，`Tests 5 failed | 6 passed (11)`，RC=1——判别力落在行为面而非模块缺失，随后按临时快照逐字节恢复）
+- FINDINGS:
+  1. （Suggestion，不阻断）缺「恢复默认为空数组」的桥层用例。`wrapSettingsScope` 用 `pending === undefined` 区分「无草稿」与「草稿为空数组」（`register.ts:34-37`），这是唯一正确写法（truthiness 判断会把 `[]` 当成无变更而丢掉复位写入），但 11 例中只有非空 `PREFERENCES` 作为草稿（`editor-preferences-draft.spec.ts:64-67,168-176`），`[]` 这条分支无护栏。需求 3.10 的后半句「恢复为 `[]`」正是经本桥落库，建议补一例：`draftControlWith([])` + 标记 op → `writes[0].ops === [{ op: 'set', path: ['editorPreferences'], value: [] }]`、`writes.length === 1`。3.3 的端到端断言不能替代该层断言（它锁卡面，锁不住桥的 `undefined` / `[]` 之分）。
+  2. （Suggestion，不阻断）`FIELDS` 与 `SETTINGS_FIELDS` 双表并存的收敛口径须交给 3.3。注册点改用 `SETTINGS_FIELDS`（`register.ts:70`），卡仍绑 `FIELDS`（`settings-card.tsx:18-22`）。3.3 接三布尔行 + 表格时若把卡的取表面切到 `SETTINGS_FIELDS`，必须保留 `kind === 'boolean'` 筛选，否则标记字段会以 `KEY.showMenuItemsLabel` 的文案渲染成一行假配置（`fields.ts:36` 复用了该 labelKey，沿用 `dsh-cost-panel` 复用 `REFRESH_FIELD.labelKey` 的先例）。建议在 3.3 留一条「卡面行数 = 布尔字段数」的断言，而不是只断言三个字段名。
+  3. （FYI）与 design 的一处措辞冲突，实现取的是自洽解。`design.md:559` 字面为「`pending()` 返回 `undefined` 且无其余 op 则直接返回 `true`，否则把 `{ op:'set', path:['editorPreferences'], value: next }` 追加到其余 op 中」，按字面会在「有其余 op + 无草稿」时写入 `value: undefined`（等价清空数组），与 `design.md:534`「`undefined` 表示无草稿变更」、`design.md:601`「无表格变更不产生写操作」以及任务 3.2 的「无草稿不写盘」自相矛盾。实现改为「无草稿一律不追加数组 op」（`register.ts:34-38`），并由用例 `有标记 op 但无草稿变更时只写其余字段，不写数组`（`editor-preferences-draft.spec.ts:159-166`）锁定口径。这是唯一同时满足其余三条要求的读法，属对含糊处的合理化收窄而非静默替换强制选项（实现者已在回执「与 design 的一处从紧实现」条目声明）。建议在规格域修订该句（`design.md` 改动不得由本票顺手做，需走 `kiro-spec-design`）。
+  4. （FYI）包装后的 ctx 是新对象（`register.ts:52-66`），`registerBundleConfigPage` 的 WeakMap 去重键按对象身份失效（`plugins-config-slot.ts:57,61`：「同一 ctx 上同包只落一条」）。当前唯一调用点在 `ctx.effect` 内一次性执行（`src/client/index.ts:163`），无现网影响，且与 `dsh-cost-panel` 先例同形（`dsh-cost-panel/src/client/components/settings/register.ts:57-77`）。约束给 4.1：不得在同一个 `ctx` 上重复调用 `registerSettingsCard`（否则撞宿主 keyed 槽的重复 key），或者届时把包装下沉到 `registerBundleConfigPage` 内部、由它按原始 ctx 去重。
+  5. （FYI）`wrappedCtx` 未透传 `ConfigSlotContext.locale`（`plugins-config-slot.ts:44`）。`registerBundleConfigPage` 当前不读该字段（只把 `options.namespace` 写进注册元数据 `locale`），故无行为影响；与 cost-panel 同形。若共享层未来在此处读 `ctx.locale`，需补透传。
+  6. （FYI）3 条 `open-in-editor-fields.spec.ts` 红点归属核实为本票之外。失败断言是 `FIELDS` 长度 2、`FIELDS` 键序 == `CONFIG_DEFAULTS` 四键、默认值表 == `CONFIG_DEFAULTS`（`open-in-editor-fields.spec.ts:30-33,35-37,47-58`），根因是 1.2 扩了配置值面而 `FIELDS` 尚缺 `showCopyDirectory` 行；本票未改 `FIELDS`（diff 只有追加的 `SETTINGS_FIELDS`），故与 3.2 无关。承接方为 3.3：补三布尔行，并把这三条断言从「`FIELDS` == 全部配置键」改成「`FIELDS` == 布尔子集」，同时注意 `editorPreferences` 按 design 不作标准字段行。
+  7. （FYI）需求与任务逐条落点：3.1（写入 `editorPreferences` 的持久化路径 → `register.ts:38` 的 `{ op:'set', path:['editorPreferences'], value: pending }`，形状与 schema 的 `{ id, visible }` 一致，见 `src/host/behaviors/config.ts:10-13`）；3.10（顺序与显隐随一次保存落库 → 同一 `revision` 的单次 `mutate`，用例 138-149；恢复默认 → 见发现 1）；4.6（无部分写入 → 底层拒绝时原样返回 `false`，用例 178-185，且无第二次写入）。任务 3.2 的「卡片通过 `pending()` 暴露待写入数组」在本票只交付 `pending()` 契约与注册期创建（`editor-preferences-draft.ts:20-27`），卡片绑定与注入分别在 3.3 / 4.1 的边界内，属任务图既定切分，非缺口；后果是当前端到端路径仍为惰性（无人 `setPending` 时 `pending()` 恒 `undefined`，标记 op 会被丢弃且不写数组），4.1 合拢前不得据此判断特性可用。
+  8. （FYI）测试质量与判别力：桥层 5 例分别锁「一次写入 + 同一 revision + 标记字段不来到底层」「纯标记无草稿零写入」「标记 + 无草稿只写其余字段」「纯标记有草稿写 `[]` 之外的数组」「拒绝时单次写入且返回 `false`」，逐条对应任务的三条验收（无草稿不写盘 / 合并写入 / 失败不部分写入），且 RED 已证明删掉过滤与合并会变红；透传用例断言 `getSnapshot()` 恒等与退订生效（187-200），锁住包装层不改读取语义。留存缺口只有发现 1 的 `[]` 一例。
+- REMEDIATION: 无（本票通过）。发现 1 / 2 为可选加固，建议在 3.3 一并落地；发现 3 的 `design.md:559` 措辞修订走规格域，不在本票代码边界；发现 4 的重复注册约束须写入 4.1 的派发说明。
+- SUMMARY: 保存桥按 design 的 `pending()` 契约与「标记 op 过滤 + 单次合并写入」实现，失败不部分落库、无草稿不写盘都有可观察承载，边界未溢出、未新增红点，可置勾。
+
+## 证据明细
+
+- 独立复跑命令与 RC：`pnpm -C packages/dsh-open-in-editor exec vitest run tests/client/components/settings/editor-preferences-draft.spec.ts --maxWorkers=1` → RC=0（1 文件 / 11 用例）；`pnpm -C packages/dsh-open-in-editor typecheck` → RC=0（仅 `$ tsc --noEmit`）；`pnpm exec oxlint --config .oxlintrc.json --format=unix --deny-warnings <5 文件>` → RC=0；`pnpm exec oxfmt --check <5 文件>` → RC=0；同批 `vitest run editor-preferences-draft.spec.ts open-in-editor-fields.spec.ts --maxWorkers=1` → RC=1，`Tests 3 failed | 22 passed (25)`，3 条即发现 6 的基线红点。
+- 证据新鲜度：5 个改动文件 mtime 21:37:07–21:41:16，`impl-3.2.log` / `impl-3.2-red.log` 21:42，本票复跑 21:45–21:48 之后 → 复跑证据产生于最后一次代码改动之后，有效。实现者全包证据（CMD 3）产生于 `register.ts` 恢复前一刻，但恢复是逐字节回滚临时退化（`IDENTICAL` 校验），且其后 CMD 6 重跑了 typecheck / 目标用例 / 格式三项，故不影响失败集合结论；本票另用「红点所属文件 = 零改动文件 / 被测面未改」的构造性论证替代全包重跑。
+- 契约逐字核对：`EditorPreferencesDraftControl` 的 `setPending(source | null)` / `pending()` 与 `design.md:544-548` 逐字一致；`SettingsScopeBridge` 三条职责（含标记 op 的 `mutate` 过滤标记、取 `pending()`、与其余 op 合并为一次 `mutate`；无标记原样转发；失败回 `false`）对应 `design.md:557-570`；`registerSettingsCard` 仍走 `registerBundleConfigPage`、`fields` 传 `SETTINGS_FIELDS`、`configForms` 缺席时不注入（`register.ts:54-60`），fail-open 行为与 `design.md:561` 一致。
+- 与 `dsh-cost-panel` 先例对照（design「保留既有模式」）：包装形状（`getSnapshot` / `subscribe` / `mutate` 三面透传、`as unknown as SettingsFormScope<T>` 断言）、标记字段形态（`kind: 'number'`、`defaultValue: 0`、`min: 0`、`max: 1`、复用邻字段 `labelKey`）逐项同形；差异只有 design 要求的 `save()` → `pending()`，以及「无草稿不写盘」这一处收紧（发现 3）。
+- 传递链核对：`PluginConfigPage` 只把 `fields` 交给卡（`plugin-config-page.tsx:107,320-325`），不按字段表生成行，故标记字段（number）不会被渲染；`projectConfigScope` 只对 `isEditableFieldSpec` 建路由、单段路径不进 `deepRoutes`（`plugin-config-page.tsx:176-205`），标记 op 因此可原样穿到桥层；`editorPreferences` 不在 `SETTINGS_FIELDS` 中，故不进宿主表单模型，数组写入由桥直接对底层 scope 发起——与 design「不先写数组再写其余字段」的意图一致。

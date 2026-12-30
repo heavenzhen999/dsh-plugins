@@ -8,6 +8,15 @@
   gap: 4px;
 }
 
+/* 顶层刷新区分隔线：只挂在刷新频率字段之后的顶层动作行上边界，全卡仅此一条（线宽与色沿用共享层既有取值，不新造 token）。
+ * 线上留白 = 字段壳下内衬 12px + 卡级 4px 间距 − 本规则的负 4px = 12px，与动作行自身 12px 上内衬等值；
+ * 与 07 正式屏（`.cfg-field` / `.cfg-action-row` 各 `padding: 12px 0`、`.cfg-card { gap: 0 }`）的 12 / 12 一致。
+ * 选择器由本模块哈希类 `.card` 限定，属性选择器本身不哈希，靠这层限定才不外溢到其它卡片。 */
+.card > [data-action-row] {
+  margin-top: calc(-1 * var(--dcp-sp-4));
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
 /* 分组标题：只在所辖字段超过五个时出现（排版位由本类承载，标题语义由 h3 承担）。 */
 .groupTitle {
   margin: 12px 0 4px;
@@ -22,10 +31,12 @@
   flex-direction: column;
 }
 
-/* 新增入口的布局位：铺满列表宽度，与上面条目留出间距（按钮外观由宿主承载）。 */
+/* 入口行的布局位：手动新增与快速添加同处一行、同一层级，与上面条目留出间距（按钮外观由宿主承载）。 */
 .addSlot {
   display: flex;
-  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dcp-sp-8);
   margin-top: var(--dcp-sp-8);
 }
 

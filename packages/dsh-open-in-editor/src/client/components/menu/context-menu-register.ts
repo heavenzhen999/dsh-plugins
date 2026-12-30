@@ -1,9 +1,10 @@
 /**
- * dsh-open-in-editor — 上下文菜单图标槽注册助手：单次注入 `contextMenu.icon` 并注册编辑器、复制行与打开方式父动作图标 key。
+ * dsh-open-in-editor — 上下文菜单图标槽注册助手：单次注入 `contextMenu.icon` 并注册编辑器、复制行与父动作图标 key。
  *
  * @module dsh-open-in-editor/client/components/menu/context-menu-register
  */
 import { createElement, type ComponentType, type ReactElement } from 'react'
+import { IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { CONTEXT_MENU_ICON_SLOT, type ContextMenuIcon } from '@heavenzhen999/dsh-plugin-shared/client'
 import { EDITOR_ORDER } from '../../../shared/editor-catalog.ts'
 import { CopyPathMenuIcon } from './copy-path-menu-icon.tsx'
@@ -17,8 +18,11 @@ export function editorMenuIconKey(id: string, variant: EditorMenuIconVariant = '
 /** 图标 key：复制目录行。 */
 export const COPY_PATH_MENU_ICON_KEY = 'dsh-open-in-editor.copy-path'
 
-/** 图标 key：打开方式父动作行（通用兜底线稿）。 */
+/** 图标 key：父动作行（官方同款右上方箭头图标）。 */
 export const OPEN_WITH_MENU_ICON_KEY = 'dsh-open-in-editor.open-with'
+
+/** 菜单行图标边长（与编辑器行、复制目录行一致）。 */
+const MENU_ICON_SIZE = 14
 
 /** 宿主 keyed 图标槽传给注册组件的渲染参数。 */
 export interface ContextMenuIconSlotProps {
@@ -52,6 +56,10 @@ function CopyPathSlotComponent(): ReactElement {
   return createElement(CopyPathMenuIcon)
 }
 
+function OpenWithSlotComponent(): ReactElement {
+  return createElement(IconRightUpOutlineRegular, { size: MENU_ICON_SIZE })
+}
+
 function iconEntries(): readonly ContextMenuIconEntry[] {
   const entries: ContextMenuIconEntry[] = []
   for (const id of EDITOR_ORDER) {
@@ -61,11 +69,11 @@ function iconEntries(): readonly ContextMenuIconEntry[] {
     )
   }
   entries.push({ key: COPY_PATH_MENU_ICON_KEY, component: CopyPathSlotComponent })
-  entries.push({ key: OPEN_WITH_MENU_ICON_KEY, component: slotComponentOf('', 'regular') })
+  entries.push({ key: OPEN_WITH_MENU_ICON_KEY, component: OpenWithSlotComponent })
   return entries
 }
 
-/** 在 `contextMenu.icon` 槽注册名册全部编辑器普通/默认 key、复制目录 key 与打开方式父动作 key，返回 disposer。 */
+/** 在 `contextMenu.icon` 槽注册名册全部编辑器普通/默认 key、复制目录 key 与父动作 key，返回 disposer。 */
 export function registerContextMenuIcons(slots: ContextMenuSlotsLike): () => void {
   return slots.inject(CONTEXT_MENU_ICON_SLOT, function* () {
     for (const entry of iconEntries()) {

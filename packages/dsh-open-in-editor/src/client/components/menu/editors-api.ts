@@ -38,9 +38,12 @@ function toEditors(payload: unknown): readonly BuiltinEditorStatus[] {
 }
 
 /** 单次探测（fail-open）：成功（含空表）→ 编辑器数组；失败 → `null`，绝不抛错、绝不阻塞菜单。 */
-async function probeEditors(): Promise<readonly BuiltinEditorStatus[] | null> {
+async function probeEditors(signal?: AbortSignal): Promise<readonly BuiltinEditorStatus[] | null> {
   try {
-    const response = await fetch(OPEN_IN_EDITOR_API.editors, { headers: { accept: 'application/json' } })
+    const response = await fetch(OPEN_IN_EDITOR_API.editors, {
+      headers: { accept: 'application/json' },
+      ...(signal === undefined ? {} : { signal }),
+    })
     if (!response.ok) return null
     return toEditors((await response.json()) as unknown)
   } catch {
@@ -61,7 +64,7 @@ export function listInstalledEditors(signal?: AbortSignal): Promise<readonly Bui
   if (editorsCache !== null) return Promise.resolve(editorsCache)
   editorsInFlight ??= probeEditors().then((result) => {
     editorsInFlight = null
-    if (result !== null && result.length > 0) {
+    if (editorsCache === null && result !== null && result.length > 0) {
       editorsCache = result // 非空结果才写缓存；空表不写，下次重新探测
     }
     return result ?? [] // 失败返回 [] 但不写缓存，允许后续重试
@@ -82,6 +85,18 @@ export function listInstalledEditors(signal?: AbortSignal): Promise<readonly Bui
       resolve(editors)
     })
   })
+}
+
+/**
+ * 强制刷新探测（设置卡用）：**绕过缓存**重新请求，成功且非空 → 更新缓存并返回该数组；
+ * 成功但空表 → 返回 `[]` 并保留旧缓存；失败或调用侧中止 → 返回 `null`，不抛错、不清空缓存。
+ */
+export async function refreshInstalledEditors(signal?: AbortSignal): Promise<readonly BuiltinEditorStatus[] | null> {
+  if (signal?.aborted) return null
+  const result = await probeEditors(signal)
+  if (result === null || signal?.aborted) return null
+  if (result.length > 0) editorsCache = result
+  return result
 }
 
 /** 清空模块级记忆化缓存（测试重置；下次调用重新探测）。 */
