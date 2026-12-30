@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-open-in-editor
 
+## 0.5.0
+
+### Minor Changes
+
+- [#25](https://github.com/heavenzhen999/dsh-plugins/pull/25) [`6a217a5`](https://github.com/heavenzhen999/dsh-plugins/commit/6a217a5699d284b15a31ddc90fe029c80558921c) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 菜单父项统一为「在应用中打开」并支持工作区菜单折叠；「复制目录」抽离为会话、会话头与工作区三个菜单目标的独立顶层行并由 `showCopyDirectory` 控制；新增 `editorPreferences` 配置与已安装软件设置表格，支持逐项显隐与上下排序。
+
 ## 0.4.0
 
 ### Minor Changes
