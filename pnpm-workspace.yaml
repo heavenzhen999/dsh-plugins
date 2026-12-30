@@ -4,16 +4,16 @@ packages:
 # SDK peers 不自动安装，运行时由 DSH profile 树解析（同 dsh-web 的 autoInstallPeers: false）。
 autoInstallPeers: false
 
-# 构建期把宿主 0.3.0-rc.1 的下界三件套钉到单一版本：cordis `~4.2.0`、cordis-plugin-loader
-# `~1.2.0`、schemastery `~3.20.0` 三者需同批钉版——任其浮动会解析到 loader 1.2.1
-# （peer cordis `~4.2.1`、依赖 schemastery `~3.20.1`），与宿主 peer 下界脱节；schemastery
+# 构建期把宿主 0.3.0-rc.5 的三件套钉到单一版本：cordis `4.2.1`、cordis-plugin-loader
+# `1.2.1`、schemastery `3.20.1` 三者需同批钉版——loader 1.2.1 的 peer 为 cordis `~4.2.1`
+# 并依赖 schemastery `~3.20.1`，与宿主 peer 脱节会解析不一致；schemastery
 # 多版本并存时 tsc 生成 .d.ts 会报 TS2742（ObjectS / ObjectT 辅助类型未导出，推断类型
 # 无法用稳定说明符命名）。
 # 另：`.volatile()` 只在 @deepseek-ai 这条 fork 线存在，裸 `schemastery` 无此方法。
 overrides:
-  '@deepseek-ai/cordis': '4.2.0'
-  '@deepseek-ai/cordis-plugin-loader': '1.2.0'
-  '@deepseek-ai/schemastery': '3.20.0'
+  '@deepseek-ai/cordis': '4.2.1'
+  '@deepseek-ai/cordis-plugin-loader': '1.2.1'
+  '@deepseek-ai/schemastery': '3.20.1'
   # 安全修复：统一覆盖到已修补版本（部分宿主包把旧传递版本写死）。
   '@modelcontextprotocol/client': 2.3.0
   'ansi-regex@5.0.0': 5.0.1

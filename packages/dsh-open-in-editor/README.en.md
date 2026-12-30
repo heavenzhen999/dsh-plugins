@@ -15,7 +15,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `^24.22.3 || >=26.13.1` (see [.nvmrc](../../.nvmrc)), pnpm 11.x, dsh CLI `>=0.3.0-rc.1 <0.4.0`;
+Prerequisites: Node `^24.22.3 || >=26.13.1` (see [.nvmrc](../../.nvmrc)), pnpm 11.x, dsh CLI `>=0.3.0-rc.5 <0.4.0`;
 the GUI address `http://127.0.0.1:3080` in the example below is the default dsh web listen address (it varies with launch arguments).
 
 ```sh
@@ -23,7 +23,7 @@ the GUI address `http://127.0.0.1:3080` in the example below is the default dsh 
 pnpm install
 pnpm -C packages/dsh-open-in-editor build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-open-in-editor
 
 # 首次装入必须重启 dsh web（bundle 变更不热重载），再打开 http://127.0.0.1:3080

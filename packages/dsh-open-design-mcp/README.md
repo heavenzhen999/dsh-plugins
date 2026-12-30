@@ -11,7 +11,7 @@
 
 ### 基于本地
 
-前置：Node `^24.22.3 || >=26.13.1`（`package.json` 的 `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.1 <0.4.0`（`engines.dsh`）。宿主版本落在区间外会被判为不兼容，`dsh plugin add` 直接失败。
+前置：Node `^24.22.3 || >=26.13.1`（`package.json` 的 `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`engines.dsh`）。宿主版本落在区间外会被判为不兼容，`dsh plugin add` 直接失败。
 
 ```sh
 # 仓库根

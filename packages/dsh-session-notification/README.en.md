@@ -12,7 +12,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node (`engines` requires `^24.22.3 || >=26.13.1`), pnpm 11.x, dsh CLI `>=0.3.0-rc.1 <0.4.0` (`engines.dsh` in `package.json`). `<dir>` is the package directory name under the
+Prerequisites: Node (`engines` requires `^24.22.3 || >=26.13.1`), pnpm 11.x, dsh CLI `>=0.3.0-rc.5 <0.4.0` (`engines.dsh` in `package.json`). `<dir>` is the package directory name under the
 repository's `packages` directory (this package = `dsh-session-notification`). The first installation requires **restarting `dsh web`**; the plugin row is injected by the bundle patch at startup.
 
 ```sh
@@ -20,7 +20,7 @@ repository's `packages` directory (this package = `dsh-session-notification`). T
 pnpm install
 pnpm -C packages/dsh-session-notification build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-session-notification
 
 # 重启 dsh web 后打开 http://127.0.0.1:3080

@@ -37,7 +37,7 @@ export const DEFAULT_PROFILE = 'web'
 /** web profile 启动后的访问地址（收尾提示用）。 */
 export const WEB_URL = 'http://127.0.0.1:3080'
 /** 本仓插件要求的 dsh CLI 兼容区间（缺 CLI 时的提示用）。 */
-export const DSH_ENGINES = '>=0.3.0-rc.1 <0.4.0'
+export const DSH_ENGINES = '>=0.3.0-rc.5 <0.4.0'
 
 /**
  * DSH_HOME 的两个候选：默认家目录，与插件开发隔离环境。

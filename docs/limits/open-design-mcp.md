@@ -17,7 +17,7 @@
   - 字面量：候选前缀两个：`$TMPDIR` 与 `/tmp`；darwin 下端点路径**字节长超过 103** 时上游改落 `/tmp`，故 `$TMPDIR` 命不中时 `/tmp` 仍在候选内
   - 失效后果：两处都命中不到（IPC 布局换掉）→ **报错 / 拒绝**：`endpoint-missing`，附候选清单供自查
 - **DSH 运行时版本区间**
-  - 字面量：`engines.dsh` 与 `peerDependencies` 同为 `>=0.3.0-rc.1 <0.4.0`（全仓统一值，下界即本仓唯一的宿主兼容基线；连接测试依赖的宿主 `mcpClientHost.probe` 与 `McpClientConfig` 的 `toolLoading` / `catalogDescriptionMaxLength` 都由该基线提供）。上界为全仓约定；宿主校验按 `includePrerelease` 比较，`0.4.0-alpha.1` 数值上小于 `0.4.0`，仍会放行。
+  - 字面量：`engines.dsh` 与 `peerDependencies` 同为 `>=0.3.0-rc.5 <0.4.0`（全仓统一值，下界即本仓唯一的宿主兼容基线；连接测试依赖的宿主 `mcpClientHost.probe` 与 `McpClientConfig` 的 `toolLoading` / `catalogDescriptionMaxLength` 都由该基线提供）。上界为全仓约定；宿主校验按 `includePrerelease` 比较，`0.4.0-alpha.1` 数值上小于 `0.4.0`，仍会放行。
   - 失效后果：宿主落在区间外 → **报错 / 拒绝**：`app-boot` 的 `evaluatePluginCompatibility` 先看 `engines.dsh`，不满足即判不兼容，`dsh plugin add` 失败；该字段存在时 `peerDependencies` 不参与判定。处置见 `e2e-smoke.md` 的三条去路（授豁免 / 升宿主 / 再收窄下界）
 - **连接测试：宿主 `mcpClientHost` 的 `probe` 面**
   - 字面量：`ctx.get('mcpClientHost').probe(config, options)`，`options` 为 `{ timeoutMs, signal }`；`config` 显式列全 `McpClientConfig` 必填项（`transport: 'stdio'`、`serverName`、`command`、`args`、`env`、`cwd`、`toolCallTimeoutMs`、

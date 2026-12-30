@@ -26,7 +26,7 @@ const MODE = process.env.NODE_ENV ?? 'production'
 
 /**
  * 平台模块表：宿主 module table 在 shell 启动时提供这些 specifier，客户端 bundle 一律外部 require。
- * 对齐 `@deepseek-ai/dsh-client-web@0.3.0-rc.1` 导出的 `PLATFORM_MODULES`：`@deepseek-ai/cordis`、`zod`
+ * 对齐 `@deepseek-ai/dsh-client-web@0.3.0-rc.5` 导出的 `PLATFORM_MODULES`：`@deepseek-ai/cordis`、`zod`
  * 与 client-store 由 shell 种子提供；React、React DOM 与 TanStack Virtual 由 immediately 行
  * `@deepseek-ai/dsh-client-ui-react` 的 bundle 提供；ui-slots、ui-primitives 与 ui-dockkit 是带
  * `immediately: true` 的动态客户端包，经各自 Client 行注册。

@@ -13,13 +13,13 @@
 
 首次把本包装进 profile 时必须重启一次 `dsh web`（bundles 在启动期合成 cordis 图）。
 
-前置：Node `^24.22.3 || >=26.13.1`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.1 <0.4.0`（`engines.dsh`）。
+前置：Node `^24.22.3 || >=26.13.1`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`engines.dsh`）。
 
 ```sh
 # 仓库根
 pnpm install
 
-# 构建并装入 dsh web profile（需 dsh CLI `>=0.3.0-rc.1 <0.4.0`）
+# 构建并装入 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 pnpm -C packages/dsh-prompt-hub build
 dsh plugin --profile web add ./packages/dsh-prompt-hub
 ```
