@@ -1,5 +1,5 @@
 /**
- * 连接测试：把宿主 `mcpClientHost.probe` 包成一次有界、可观测、不落注册的临时建连。超时判定在包装层（`timedOut = durationMs >= timeoutMs`，上游 `stage` 只有 connect / list），探测不触碰已注册连接，一次探测恰一条日志且不含任何 `env` 取值。
+ * 连接测试：把宿主 `mcpClientHost.probe` 包成一次有界、可观测、不落注册的临时建连。超时判定在包装层（abort 已触发或 `durationMs >= timeoutMs`，上游 `stage` 只有 connect / list），探测不触碰已注册连接，一次探测恰一条日志且不含任何 `env` 取值。
  *
  * @module dsh-open-design-mcp/host/behaviors/probe
  */
@@ -67,13 +67,13 @@ export async function runProbe(
             timedOut: true,
             message: `probe did not settle within ${timeoutMs}ms (+${PROBE_CLEANUP_TIMEOUT_MS}ms cleanup)`,
           }
-        : toOutcome(server, settled, timeoutMs)
+        : toOutcome(server, settled, timeoutMs, controller.signal.aborted)
   } catch (error) {
     // 拼装 Config 或上游抛出：没有 stage 可透出，按握手阶段记 connect
     outcome = {
       ok: false,
       stage: 'connect',
-      timedOut: Date.now() - startedAt >= timeoutMs,
+      timedOut: controller.signal.aborted || Date.now() - startedAt >= timeoutMs,
       message: describeError(error),
     }
   } finally {
@@ -102,8 +102,8 @@ function toProbeConfig(server: ParsedServer, timeoutMs: number): McpClientConfig
   }
 }
 
-/** 把上游结果规范化成 `ProbeOutcome`：成功支工具数与工具名取自同一数组，端点缺省回落命令路径；失败支只补包装层判定的 `timedOut`。 */
-function toOutcome(server: ParsedServer, result: McpProbeResult, timeoutMs: number): ProbeOutcome {
+/** 把上游结果规范化成 `ProbeOutcome`：成功支工具数与工具名取自同一数组，端点缺省回落命令路径；失败支按 abort 已触发或 `durationMs >= timeoutMs` 补包装层判定的 `timedOut`。 */
+function toOutcome(server: ParsedServer, result: McpProbeResult, timeoutMs: number, aborted: boolean): ProbeOutcome {
   if (result.ok) {
     return {
       ok: true,
@@ -116,7 +116,7 @@ function toOutcome(server: ParsedServer, result: McpProbeResult, timeoutMs: numb
   return {
     ok: false,
     stage: result.stage,
-    timedOut: result.durationMs >= timeoutMs,
+    timedOut: aborted || result.durationMs >= timeoutMs,
     message: result.message,
   }
 }

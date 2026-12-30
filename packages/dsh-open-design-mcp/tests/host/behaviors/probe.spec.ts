@@ -1,5 +1,5 @@
 /**
- * 连接测试的包装契约：上游探测一律以注桩替换（不 spawn 真实子进程、不握手、不碰真实管理器与配置）；断言点是阶段原样透出、超时由 `durationMs >= timeoutMs` 判定而不并入阶段、预算与 1 s 清理宽限之和、一次探测恰一条日志且不含任何 `env` 取值。
+ * 连接测试的包装契约：上游探测一律以注桩替换（不 spawn 真实子进程、不握手、不碰真实管理器与配置）；断言点是阶段原样透出、超时由 abort 已触发或 `durationMs >= timeoutMs` 判定而不并入阶段、预算与 1 s 清理宽限之和、一次探测恰一条日志且不含任何 `env` 取值。
  *
  * @module dsh-open-design-mcp/tests/host/behaviors/probe
  */
@@ -212,7 +212,7 @@ describe('runProbe 超时清理与隔离', () => {
               ok: false,
               stage: 'connect',
               message: 'probe aborted',
-              durationMs: Date.now() - startedAt,
+              durationMs: 1,
               closeConfirmed: true,
             })
           })
