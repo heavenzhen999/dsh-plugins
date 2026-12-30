@@ -1,0 +1,90 @@
+/* 快速添加弹窗：壳（遮罩 / 卡片 / 头 / 脚 / 关闭与 Esc）归宿主 `Modal`，复选框与按钮外貌归宿主 `Checkbox` / `Button`；本文件只留布局、间距与文本节点字色。取色一律引 `--dcp-*`（token 载体在 `settings-card.module.css`），不写字面量色值，也不写原生控件选择器。*/
+
+/* 体部：引导句 + 状态位 + 候选列表，纵向同距。 */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-12);
+}
+
+/* 引导句（设计稿 `.dialog-lead`）：正文档字号，读起来是说明而非告警。 */
+.lead {
+  margin: 0;
+  font-size: var(--dsw-font-xs-13-font-size);
+  line-height: 1.65;
+  color: var(--dcp-muted);
+}
+
+/* 处理中提示：与引导句同档字号，位置在候选列表之上。 */
+.notice {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.65;
+  color: var(--dcp-muted);
+}
+
+/* 失败摘要告警位：部分失败与全部失败共用这一处（形态与配色由语义色 token 承载）。 */
+.alert {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.65;
+  color: var(--dcp-warn);
+}
+
+/* 空态：无候选时只留说明与引导，提交动作不渲染。 */
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dcp-sp-6);
+  padding: var(--dcp-sp-16) var(--dcp-sp-12);
+  border: 0.5px dashed var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--dsw-font-xs-13-font-size);
+  color: var(--dcp-text);
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 1.65;
+  color: var(--dcp-muted);
+}
+
+/* 候选列表：去列表符号，行间用细线分隔。 */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 0.5px solid var(--dcp-line);
+  border-radius: var(--dsw-radius-md);
+}
+
+/* 候选行：复选框与失败标记一行两端对齐；分隔线挂在除首行外的行上边界。 */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dcp-sp-8);
+  padding: var(--dcp-sp-8) var(--dcp-sp-12);
+}
+
+.row + .row {
+  border-top: 0.5px solid var(--dcp-line-soft);
+}
+
+/* 失败标记：失败行行尾的小号文字标记（不新造色值）。 */
+.failedTag {
+  flex: 0 0 auto;
+  padding: 0 var(--dcp-sp-6);
+  border: 0.5px solid var(--dcp-danger);
+  border-radius: var(--dsw-radius-sm);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  line-height: 18px;
+  color: var(--dcp-danger);
+}

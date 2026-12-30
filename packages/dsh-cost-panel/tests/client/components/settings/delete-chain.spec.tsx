@@ -580,7 +580,9 @@ describe('11.1 删除失败提示行的 DOM 位置', () => {
     const list = document.querySelector<HTMLElement>('[data-instance-list]')
     const note = deleteNote()
     const add = document.querySelector<HTMLElement>('[data-instance-add]')
-    if (list === null || note === null || add === null) throw new Error('实例列表、提示行或新增按钮未渲染')
+    const actions = document.querySelector<HTMLElement>('[data-instance-actions]')
+    if (list === null || note === null || add === null || actions === null)
+      throw new Error('实例列表、提示行或入口行未渲染')
 
     const cards = [...list.querySelectorAll<HTMLElement>('[data-instance]')]
     expect(cards).toHaveLength(2)
@@ -588,9 +590,10 @@ describe('11.1 删除失败提示行的 DOM 位置', () => {
       expect(card.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
     }
     expect(note.parentElement).toBe(list)
-    expect([...list.children]).toEqual([...cards, note, add])
+    expect([...list.children]).toEqual([...cards, note, actions])
+    expect(actions.contains(add)).toBe(true)
     expect(note.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    expect(list.lastElementChild).toBe(add)
+    expect(list.lastElementChild).toBe(actions)
     expect(note.getAttribute('role')).toBe('alert')
     expect(note.contains(closeButtonOf())).toBe(true)
   })

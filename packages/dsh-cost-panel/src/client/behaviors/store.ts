@@ -10,6 +10,7 @@ import type {
   ProviderCandidate,
   ProviderState,
   ProviderUnavailableView,
+  QuickAddSuggestion,
 } from '../../shared/protocol.ts'
 import { type ChannelId, type PanelProviderId, type ProviderPricingPreset } from '../../shared/types/index.ts'
 import { DEFAULT_REFRESH_MS } from '../../shared/constants.ts'
@@ -40,6 +41,8 @@ export interface CostPanelState {
   providerCandidates: readonly ProviderCandidate[]
   /** 不可选条目（`/state` 的 `providerUnavailable` 原样；说明行的唯一数据源）。恒为数组：旧 host 缺席时由 `normalizeStateView` 折成 `[]`，读这里的一方不必判空—— 说明行只在长度 > 0 时渲染。client **不自行推算差集**（候选表与不可选表由 host 一次下发）。 */
   providerUnavailable: readonly ProviderUnavailableView[]
+  /** 快速添加建议（`/state` 原样；快速添加弹窗的唯一数据源）。恒为数组：旧 host 缺席时由 `normalizeStateView` 折成 `[]`，弹窗只在长度 > 0 时渲染候选。 */
+  quickAddSuggestions: readonly QuickAddSuggestion[]
   /** host 侧刷新间隔（ms，钳制后的真值）。 */
   refreshMs: number
   /** 当前 harness 活跃路由（面板副信息用）。 */
@@ -82,6 +85,7 @@ export const EMPTY_STATE: CostPanelState = Object.freeze({
   instances: Object.freeze([]) as readonly InstanceStateView[],
   providerCandidates: Object.freeze([]) as readonly ProviderCandidate[],
   providerUnavailable: Object.freeze([]) as readonly ProviderUnavailableView[],
+  quickAddSuggestions: Object.freeze([]) as readonly QuickAddSuggestion[],
   refreshMs: DEFAULT_REFRESH_MS,
   activeRoutes: Object.freeze([]) as readonly string[],
   dataAsOf: 0,
@@ -111,6 +115,7 @@ function freezeState(state: CostPanelState): CostPanelState {
     instances: Object.freeze([...state.instances]) as readonly InstanceStateView[],
     providerCandidates: Object.freeze([...state.providerCandidates]) as readonly ProviderCandidate[],
     providerUnavailable: Object.freeze([...state.providerUnavailable]) as readonly ProviderUnavailableView[],
+    quickAddSuggestions: Object.freeze([...state.quickAddSuggestions]) as readonly QuickAddSuggestion[],
     activeRoutes: Object.freeze([...state.activeRoutes]) as readonly string[],
   })
 }
@@ -175,6 +180,8 @@ export function createCostPanelStore(api: ApiClient): CostPanelStore {
         instances: view.instances,
         providerCandidates: view.providerCandidates,
         providerUnavailable: view.providerUnavailable,
+        // 建议表：归一后恒为数组；`??` 只兜注入替身 / 旧 host 的类型面（`StateView` 上该键仍是可选增量）。
+        quickAddSuggestions: view.quickAddSuggestions ?? [],
         refreshMs: view.refreshMs,
         activeRoutes: view.activeHarnessRoutes,
         dataAsOf: view.dataAsOf,

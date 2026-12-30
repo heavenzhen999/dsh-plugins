@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261229-open-in-editor-menu-config",
+  "created_at": "2026-12-29T18:28:38+08:00",
+  "updated_at": "2026-12-29T18:59:46+08:00",
+  "language": "zh",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": true,
+      "reason": "设置卡新增已安装软件表格（每行显示开关与上下排序操作），改动既有设置页的区块划分与组件构成",
+      "generated": true,
+      "approved": true,
+      "source": "Open Design 项目 `dsh-plugins`（~/Workspaces/open-design-workspace/dsh-plugins，06-open-in-editor.html）",
+      "standard": "docs/standards/09-设计稿.md、docs/standards/08-配置页.md"
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

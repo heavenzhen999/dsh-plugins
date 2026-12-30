@@ -37,6 +37,7 @@ import { DEFAULT_IDLE_BUSY, tierAt } from '../behaviors/pricing.ts'
 import { PROVIDER_PRESETS } from '../behaviors/pricing-table.ts'
 import { createMethodGuard, sendError, type CostPanelRoutesDeps, type CredentialStateSource } from './route-face.ts'
 import { UNCONFIGURED_CREDENTIAL_STATE } from '../behaviors/credential-state.ts'
+import { buildQuickAddSuggestions } from '../behaviors/quick-add.ts'
 
 const UNCONFIGURED: CredentialStateSource = UNCONFIGURED_CREDENTIAL_STATE
 
@@ -217,11 +218,15 @@ export function makeStateRoute(deps: CostPanelRoutesDeps): WebRoute {
       const instances = deps.getConfig().configProviders
       // 候选表与不可选条目**同一次遍历**产出、互为补集：一次分流即定归属，不另算差集。
       const { candidates, unavailable } = buildCandidates({ channels, credentials: credentialStates })
+      // 快速添加建议复用这一份发现快照、同一份候选表与当前实例列表（不触发第二次发现）。
+      const quickAddSuggestions = buildQuickAddSuggestions({ candidates, channels, instances })
       const payload: StateView = {
         // 接口形状唯一真源；无实例 = `[]`（键恒在，不省略）。逐实例字段只走一处组装（`buildInstanceViews`），损坏态读上面同一份 `active` 快照。
         instances: await buildInstanceViews(instances, deps, active),
         // 候选表 = 发现通道里「非账号类 ∧ 凭据可解析」的那些（空发现 = `[]`，键恒在）：与不可选条目同一次遍历产出，过滤只读上面那份已解析的凭据快照（不重复解析）。
         providerCandidates: [...candidates],
+        // 建议 = 候选里能确定匹配方案且尚未建实例的那些；每项只含 providerId / label / kind（不带凭据、不带地址）。
+        quickAddSuggestions,
         // 不可选条目 = 其余通道（两档原因由 `buildCandidates` 分流）：同一份快照、同一次遍历，与候选表互斥且互补，且不触发第二次发现。
         providerUnavailable: [...unavailable],
         // 发现快照原样下发（诊断与损坏态同源）：client 不必再发现一次。

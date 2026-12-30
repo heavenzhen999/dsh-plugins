@@ -6,7 +6,6 @@
 
 import {
   createElement,
-  Fragment,
   useMemo,
   useRef,
   useState,
@@ -211,10 +210,11 @@ export function PluginConfigPage(props: PluginConfigPageProps): ReactNode {
   const { config, fields, t } = props
   const page =
     config === undefined ? createElement(DefaultValuesPage, props) : createElement(FormConfigPage, { ...props, config })
+  // 没有可显示项时保持早退：既不渲染标题，也不套卡片。
   if (!fields.some((spec) => spec.kind !== 'group')) return page
   return createElement(
-    Fragment,
-    null,
+    'div',
+    { className: css.card, 'data-config-card': '' },
     createElement(
       'h4',
       { className: css.sectionTitle, 'data-config-section-title': '' },

@@ -10,13 +10,13 @@ const readJson = <T>(relativePath: string): T =>
 const EXPECTED_ZH_META = {
   title: '在编辑器中打开',
   description:
-    '在会话「更多」菜单与会话行菜单提供打开方式入口，并在工作区行菜单提供本包的打开菜单：把会话工作区交给本机检测到的编辑器打开，名册含 35 项内置编辑器，列表随附内联图标。',
+    '在会话「更多」菜单、会话行菜单与工作区「…」菜单提供「在应用中打开」子菜单与顶层「复制目录」行：把会话工作区交给本机检测到的编辑器打开，名册含 35 项内置编辑器，列表随附内联图标；设置卡可开关三个菜单入口，并调整已安装软件的显示与顺序。',
 }
 
 const EXPECTED_EN_META = {
   title: 'Open in editor',
   description:
-    'Open the session workspace in editors detected on this machine: an Open with entry in the session More and session-row menus, a workspace row menu contribution, and inline icons for the 35-editor catalog.',
+    'Open the session workspace in editors detected on this machine: an Open in submenu in the session More, session-row and workspace-row menus, a top-level Copy directory row, inline icons for the 35-editor catalog, and a settings card for the three menu switches plus installed-app visibility and order.',
 }
 
 describe('在编辑器中打开插件的 locale 元数据与包清单对齐', () => {

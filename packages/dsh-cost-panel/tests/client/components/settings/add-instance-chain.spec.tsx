@@ -207,12 +207,21 @@ function listOf(): HTMLElement {
 }
 
 function entryOrderOf(list: HTMLElement): string[] {
-  return [...list.children].flatMap((element) => {
+  const tagOf = (element: Element): string | null => {
     const instance = element.getAttribute('data-instance')
-    if (instance !== null) return [instance]
-    if (element.hasAttribute('data-instance-empty')) return ['<empty>']
-    if (element.hasAttribute('data-instance-add')) return ['<add>']
-    return []
+    if (instance !== null) return instance
+    if (element.hasAttribute('data-instance-empty')) return '<empty>'
+    if (element.hasAttribute('data-instance-add')) return '<add>'
+    if (element.hasAttribute('data-instance-quick-add')) return '<quick-add>'
+    return null
+  }
+  return [...list.children].flatMap((element) => {
+    // 入口行内部按行内顺序展开：末位仍是入口行，行首是手动新增入口。
+    const members = element.hasAttribute('data-instance-actions') ? [...element.children] : [element]
+    return members.flatMap((member) => {
+      const tag = tagOf(member)
+      return tag === null ? [] : [tag]
+    })
   })
 }
 
@@ -280,8 +289,8 @@ describe('6.3 确认新增的跨层链路（需求 1.1 / 1.2 / 1.3）', () => {
 
     // ② 新卡在**卡片序列末位**、新增行仍是整体末位（绝对顺序，不是「存在某个新 id」）。
     const order = entryOrderOf(listOf())
-    expect(order).toEqual([...after.map((instance) => instance.id), '<add>'])
-    expect(order[order.length - 2]).toBe(created.id)
+    expect(order).toEqual([...after.map((instance) => instance.id), '<add>', '<quick-add>'])
+    expect(order[order.length - 3]).toBe(created.id)
     expect(listOf().querySelectorAll('[data-instance]')).toHaveLength(before + 1)
 
     // ③ 三段同源：写缝落盘值 = store 反弹值 = 卡面显示名（client 不参与命名，名一律来自落库）。
@@ -318,9 +327,10 @@ describe('6.3 确认新增的跨层链路（需求 1.1 / 1.2 / 1.3）', () => {
 
     // ③ 落库值与卡面显示名同源：两张卡的显示名逐字等于落库名，且顺序 = store 顺序。
     expect(chain.persisted().map((instance) => instance.label)).toEqual([first.label, second.label])
-    expect(entryOrderOf(listOf())).toEqual([first.id, second.id, '<add>'])
+    expect(entryOrderOf(listOf())).toEqual([first.id, second.id, '<add>', '<quick-add>'])
     expect(displayedLabelOf(first.id)).toBe(first.label)
     expect(displayedLabelOf(second.id)).toBe(second.label)
-    expect(listOf().lastElementChild?.hasAttribute('data-instance-add')).toBe(true)
+    expect(listOf().lastElementChild?.hasAttribute('data-instance-actions')).toBe(true)
+    expect(listOf().lastElementChild?.firstElementChild?.hasAttribute('data-instance-add')).toBe(true)
   })
 })

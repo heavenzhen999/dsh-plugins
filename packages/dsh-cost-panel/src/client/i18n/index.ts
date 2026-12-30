@@ -146,6 +146,25 @@ export const KEY = {
   instanceDetailOpenSettings: 'instanceDetailOpenSettings',
   /** 实例卡就地改名输入框的可访问名（与「阈值」等其它字段名区分）。 */
   instanceName: 'instanceName',
+
+  /** 实例区的快速添加入口与快速添加弹窗：入口按钮 / 弹窗标题与引导、空态、脚部按钮与失败摘要。 */
+  quickAdd: 'quickAdd',
+  quickAddTitle: 'quickAddTitle',
+  quickAddLead: 'quickAddLead',
+  quickAddEmptyTitle: 'quickAddEmptyTitle',
+  quickAddEmptyHint: 'quickAddEmptyHint',
+  quickAddCancel: 'quickAddCancel',
+  quickAddConfirm: 'quickAddConfirm',
+  quickAddSubmitting: 'quickAddSubmitting',
+  /** 部分失败摘要（`{added}` / `{failed}` / `{channels}` 插值）。 */
+  quickAddPartialFailure: 'quickAddPartialFailure',
+  /** 全部失败摘要（`{failed}` / `{channels}` 插值；成功数为零故不设占位）。 */
+  quickAddAllFailed: 'quickAddAllFailed',
+  /** 创建中提示（`{count}` 插值：本轮选中的实例数），压在候选列表上方。 */
+  quickAddCreatingNotice: 'quickAddCreatingNotice',
+  /** 失败行标记（候选行尾的短标记，无插值）。 */
+  quickAddFailedTag: 'quickAddFailedTag',
+
   routeTitle: 'routeTitle',
   routeCardMeta: 'routeCardMeta',
   routeCardDesc: 'routeCardDesc',
@@ -285,6 +304,18 @@ export const zh = {
   [KEY.instanceThreshold]: '阈值',
   [KEY.instanceDetailOpenSettings]: '打开设置',
   [KEY.instanceName]: '实例名',
+  [KEY.quickAdd]: '快速添加',
+  [KEY.quickAddTitle]: '快速添加',
+  [KEY.quickAddLead]: '已自动识别可快速添加的通道。请选择要添加的实例。',
+  [KEY.quickAddEmptyTitle]: '暂无可快速添加的通道',
+  [KEY.quickAddEmptyHint]: '请通过手动添加配置实例。',
+  [KEY.quickAddCancel]: '取消',
+  [KEY.quickAddConfirm]: '添加选中项',
+  [KEY.quickAddSubmitting]: '添加中…',
+  [KEY.quickAddPartialFailure]: '已添加 {added} 项，{failed} 项失败：{channels}。失败项保留在列表中，可再次尝试。',
+  [KEY.quickAddAllFailed]: '添加失败：{failed} 项全部未添加（{channels}）。失败项保留在列表中，可再次尝试。',
+  [KEY.quickAddCreatingNotice]: '正在创建选中的 {count} 个实例，请稍候…',
+  [KEY.quickAddFailedTag]: '失败',
   [KEY.routeTitle]: '额度路由',
   [KEY.routeCardMeta]: '当前：{tier}',
   [KEY.routeCardDesc]: '按顺序取第一条可用',
@@ -422,6 +453,21 @@ export const en = {
   [KEY.instanceThreshold]: 'Threshold',
   [KEY.instanceDetailOpenSettings]: 'Open settings',
   [KEY.instanceName]: 'Instance name',
+  [KEY.quickAdd]: 'Quick add',
+  [KEY.quickAddTitle]: 'Quick add',
+  [KEY.quickAddLead]:
+    'Channels that can be added in one step were detected automatically. Select the instances to add.',
+  [KEY.quickAddEmptyTitle]: 'No channels available for quick add',
+  [KEY.quickAddEmptyHint]: 'Add a config instance manually.',
+  [KEY.quickAddCancel]: 'Cancel',
+  [KEY.quickAddConfirm]: 'Add selected',
+  [KEY.quickAddSubmitting]: 'Adding…',
+  [KEY.quickAddPartialFailure]:
+    'Added {added}, {failed} failed: {channels}. Failed items stay in the list so you can retry.',
+  [KEY.quickAddAllFailed]:
+    'Nothing was added: {failed} failed ({channels}). Failed items stay in the list so you can retry.',
+  [KEY.quickAddCreatingNotice]: 'Creating the {count} selected instances, please wait…',
+  [KEY.quickAddFailedTag]: 'Failed',
   [KEY.routeTitle]: 'Quota Routing',
   [KEY.routeCardMeta]: 'Current: {tier}',
   [KEY.routeCardDesc]: 'Takes the first available entry in order',

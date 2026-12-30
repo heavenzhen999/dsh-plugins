@@ -401,22 +401,20 @@ describe('一级页无二级入口（整页 DOM）', () => {
   })
 })
 
-describe('落位：启用字段 → 连接测试操作行 → 使用前置 → 保存', () => {
-  it('整页文档顺序为参数段、验证段、使用前置块、宿主保存键', async () => {
+describe('落位：启用字段 → 连接测试操作行 → 保存', () => {
+  it('整页文档顺序为参数段、验证段、宿主保存键，且无使用前置块', async () => {
     stubFetch([snapshot('ready')])
     const scope = makeScope({ enabled: true })
     await renderPage(makeClient(scope.scope).component)
 
     const field = container.querySelector<HTMLElement>('[data-settings-field-row]')
     const row = container.querySelector<HTMLElement>('[data-action-row]')
-    const guide = container.querySelector<HTMLElement>('[data-guide]')
     expect(field).not.toBeNull()
     expect(row).not.toBeNull()
-    expect(guide).not.toBeNull()
-    if (field === null || row === null || guide === null) throw new Error('找不到落位节点')
+    if (field === null || row === null) throw new Error('找不到落位节点')
+    expect(container.querySelector('[data-guide]')).toBeNull()
     expect(field.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    expect(row.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    expect(guide.compareDocumentPosition(saveButton()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(row.compareDocumentPosition(saveButton()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 })
 

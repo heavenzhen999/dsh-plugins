@@ -19,13 +19,23 @@ import { en, NS, zh, type OpenInEditorKey } from './i18n/index.ts'
 import { createOpenInEditorMenuFace } from './components/menu/open-in-app-menu.tsx'
 import { OPEN_IN_EDITOR_MENU_SERVICE } from './components/menu/service.ts'
 import { setWorkspacePathDeps } from './behaviors/session-path.ts'
-import { readShowMenuItems, readWorkspaceMenuConfig } from './components/menu/register.ts'
+import {
+  readEditorPreferences,
+  readShowCopyDirectory,
+  readShowMenuItems,
+  readWorkspaceMenuConfig,
+  settingsObservableSource,
+} from './components/menu/register.ts'
 import { registerContextMenuIcons, type ContextMenuSlotsLike } from './components/menu/context-menu-register.ts'
 import {
   registerSessionMenuContribution,
   type SessionListSourceLike,
+  type SessionMenuSettings,
 } from './components/menu/session-menu-contribution.ts'
-import { registerWorkspaceMenuContribution } from './components/menu/workspace-menu-contribution.ts'
+import {
+  registerWorkspaceMenuContribution,
+  type WorkspaceMenuSettings,
+} from './components/menu/workspace-menu-contribution.ts'
 import { registerSettingsCard } from './components/settings/register.ts'
 import type { ConfigValues } from '../shared/types/index.ts'
 
@@ -171,31 +181,47 @@ export function apply(ctx: Context): void {
   if (scope === undefined) return
 
   // 上下文菜单服务是可选依赖：本插件 apply 时它可能尚未就绪（上下文菜单插件的激活依赖
-  // shortcuts 链，晚于本插件消费的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
+  // shortcuts 链，晚于本插件依赖的 locale/configForms）；就绪后由子 fiber 挂上菜单贡献，
   // 服务缺席或残缺时保持 fail-open。
   const mountContextMenuFeatures = (hostCtx: Context, contextMenus: ContextMenusLike): void => {
+    // 门与 resolve 读同一份设置快照：门只决定挂/摘，开关内的细粒度变化由 observe + resolve 承接。
+    const readSessionSettings = (): SessionMenuSettings => ({
+      openEntry: readShowMenuItems(scope),
+      copyEntry: readShowCopyDirectory(scope),
+      preferences: readEditorPreferences(scope),
+    })
+    const readWorkspaceSettings = (): WorkspaceMenuSettings => ({
+      showWorkspaceMenu: readWorkspaceMenuConfig(scope).enabled,
+      showCopyDirectory: readShowCopyDirectory(scope),
+      editorPreferences: readEditorPreferences(scope),
+    })
+    const settingsSource = settingsObservableSource(scope)
+
     // 图标槽注册与双开关无关，随宿主 ctx.effect 生命周期回收。
     hostCtx.effect(
       () => registerContextMenuIcons(contextMenuSlotsOf(hostCtx.slots)),
       'dsh-open-in-editor: context menu icons',
     )
 
-    // 会话菜单：仅由会话菜单开关控制；设置快照变化只在开关值改变时摘挂双目标贡献。
+    // 会话菜单：打开入口与复制行任一开启即挂载（OR 门）；两者都关才注销，重开按当前状态重挂。
     hostCtx.effect(() => {
       let disposeContribution: (() => void) | undefined
       let mountedEnabled: boolean | undefined
       const mountContribution = (): void => {
-        const next = readShowMenuItems(scope)
-        if (mountedEnabled === next) return
-        mountedEnabled = next
+        const next = readSessionSettings()
+        const enabled = next.openEntry || next.copyEntry
+        if (mountedEnabled === enabled) return
+        mountedEnabled = enabled
         disposeContribution?.()
         disposeContribution = undefined
-        if (!next) return
+        if (!enabled) return
         disposeContribution = registerSessionMenuContribution({
           contextMenus,
           t: localeTranslateOf(hostCtx.locale, NS),
           localeSource: localeSourceOf(hostCtx.locale),
           sessionsSource: sessionList,
+          readSettings: readSessionSettings,
+          settingsSource,
         })
       }
       mountContribution()
@@ -207,21 +233,24 @@ export function apply(ctx: Context): void {
       }
     }, 'dsh-open-in-editor: session menu')
 
-    // 工作区菜单整块贡献：仅由工作区菜单开关控制；开关值改变时摘挂，清理时停止订阅并幂等注销。
+    // 工作区菜单整块贡献：打开入口与复制行任一开启即挂载（OR 门）；两者都关才注销。
     hostCtx.effect(() => {
       let disposeContribution: (() => void) | undefined
       let mountedEnabled: boolean | undefined
       const mountContribution = (): void => {
-        const next = readWorkspaceMenuConfig(scope).enabled
-        if (mountedEnabled === next) return
-        mountedEnabled = next
+        const next = readWorkspaceSettings()
+        const enabled = next.showWorkspaceMenu || next.showCopyDirectory
+        if (mountedEnabled === enabled) return
+        mountedEnabled = enabled
         disposeContribution?.()
         disposeContribution = undefined
-        if (!next) return
+        if (!enabled) return
         disposeContribution = registerWorkspaceMenuContribution({
           contextMenus,
           t: localeTranslateOf(hostCtx.locale, NS),
           localeSource: localeSourceOf(hostCtx.locale),
+          readSettings: readWorkspaceSettings,
+          settingsSource,
         })
       }
       mountContribution()

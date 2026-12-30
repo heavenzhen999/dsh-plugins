@@ -1,20 +1,21 @@
 /**
- * dsh-open-in-editor — 会话菜单贡献：为会话行/标题菜单与会话头「更多」菜单注册同一「打开方式」贡献。
+ * dsh-open-in-editor — 会话菜单贡献：为会话行/标题菜单与会话头「更多」菜单注册同一「在应用中打开」贡献。
  *
  * @module dsh-open-in-editor/client/components/menu/session-menu-contribution
  */
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ContextMenuAction,
   ContextMenuContribution,
   ContextMenuObservableSnapshot,
   ContextMenusLike,
 } from '@heavenzhen999/dsh-plugin-shared/client'
+import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
+import type { BuiltinEditorStatus } from '../../../shared/protocol.ts'
+import type { EditorPreference } from '../../../shared/types/editor-preference.ts'
 import { resolveWorkspacePath } from '../../behaviors/session-path.ts'
 import { appLabelKeyOf } from './app-labels.ts'
-import { COPY_PATH_MENU_ICON_KEY, editorMenuIconKey, OPEN_WITH_MENU_ICON_KEY } from './context-menu-register.ts'
-import { openEditorFailureText } from './editor-failure.ts'
-import { listInstalledEditors, openEditor } from './editors-api.ts'
+import { buildEditorMenuActions, type EditorMenuSeparatorOptions, type MenuTranslate } from './editor-actions.ts'
+import { listInstalledEditors } from './editors-api.ts'
 
 /** 会话菜单贡献的固定 id。 */
 export const SESSION_MENU_CONTRIBUTION_ID = 'dsh-open-in-editor.openWith'
@@ -33,7 +34,17 @@ export interface SessionListSourceLike extends ContextMenuObservableSnapshot<unk
 }
 
 /** 会话菜单贡献的任务文案翻译座。 */
-export type SessionMenuTranslate = (key: string, params?: Record<string, string | number | undefined>) => string
+export type SessionMenuTranslate = MenuTranslate
+
+/** 单次解析读取的设置面：两个开关互不控制对方，偏好决定子项顺序与显隐。 */
+export interface SessionMenuSettings {
+  /** 打开入口开关（`showMenuItems`）。 */
+  readonly openEntry: boolean
+  /** 复制目录行开关（`showCopyDirectory`）。 */
+  readonly copyEntry: boolean
+  /** 已安装软件的显隐与顺序偏好（`editorPreferences`）。 */
+  readonly preferences: readonly EditorPreference[]
+}
 
 /** 注册会话菜单贡献所需的依赖面。 */
 export interface SessionMenuContributionDeps {
@@ -45,11 +56,28 @@ export interface SessionMenuContributionDeps {
   readonly localeSource?: ContextMenuObservableSnapshot<unknown>
   /** 会话列表可观察源；提供时作为 `observe` 的触发源。 */
   readonly sessionsSource?: SessionListSourceLike
+  /** 设置读取：每次解析现取最新快照；缺省按默认值（父项与复制行同开、偏好为空）。 */
+  readonly readSettings?: () => SessionMenuSettings
+  /** 设置可观察源：提供时并入 `observe`，设置变化时重新解析。 */
+  readonly settingsSource?: ContextMenuObservableSnapshot<unknown>
 }
 
 type SessionMenuTargetKind = 'session' | 'sessionHeader'
 
-/** 注册会话行/标题菜单与会话头两个目标的「打开方式」贡献；返回幂等的注销函数。 */
+/** 缺省设置：两开关同开、偏好为空，直接引用值与 host schema 同源的 `CONFIG_DEFAULTS`。 */
+const DEFAULT_SETTINGS: SessionMenuSettings = Object.freeze({
+  openEntry: CONFIG_DEFAULTS.showMenuItems,
+  copyEntry: CONFIG_DEFAULTS.showCopyDirectory,
+  preferences: CONFIG_DEFAULTS.editorPreferences,
+})
+
+/** 两个目标的分隔线口径：会话头保留父项前分隔线；复制行按顶层行带分隔线。 */
+const SEPARATOR_BY_TARGET: Readonly<Record<SessionMenuTargetKind, EditorMenuSeparatorOptions>> = {
+  session: { parent: false, copy: true },
+  sessionHeader: { parent: true, copy: true },
+}
+
+/** 注册会话行/标题菜单与会话头两个目标的「在应用中打开」贡献；返回幂等的注销函数。 */
 export function registerSessionMenuContribution(deps: SessionMenuContributionDeps): () => void {
   let disposed = false
   const inFlight = new Set<string>()
@@ -58,22 +86,16 @@ export function registerSessionMenuContribution(deps: SessionMenuContributionDep
     const sources: ContextMenuObservableSnapshot<unknown>[] = []
     if (deps.localeSource !== undefined) sources.push(deps.localeSource)
     if (deps.sessionsSource !== undefined) sources.push(deps.sessionsSource)
+    if (deps.settingsSource !== undefined) sources.push(deps.settingsSource)
     return sources
   }
 
-  const copyActionOf = (directory: string, separatorBefore: boolean): ContextMenuAction => ({
-    id: 'copy-path',
-    label: deps.t('menu.item.copyPath'),
-    icon: { key: COPY_PATH_MENU_ICON_KEY },
-    ...(separatorBefore ? { separatorBefore: true } : {}),
-    failureLabel: deps.t('copyPath.failed'),
-    run: async (): Promise<void> => {
-      if (disposed) return
-      const ok = await writeClipboard(directory)
-      if (disposed) return
-      if (!ok) throw new Error(deps.t('copyPath.failed'))
-    },
-  })
+  const settingsOf = (): SessionMenuSettings => deps.readSettings?.() ?? DEFAULT_SETTINGS
+
+  const labelOf = (entry: BuiltinEditorStatus): string => {
+    const labelKey = appLabelKeyOf(entry.id)
+    return labelKey === null ? entry.id : deps.t(labelKey)
+  }
 
   const resolveActions = async (
     targetKind: SessionMenuTargetKind,
@@ -82,47 +104,28 @@ export function registerSessionMenuContribution(deps: SessionMenuContributionDep
   ): Promise<readonly ContextMenuAction[]> => {
     if (disposed) return []
     signal.throwIfAborted()
+    const settings = settingsOf()
+    if (!settings.openEntry && !settings.copyEntry) return []
     const directory = await resolveWorkspacePath({ sessionId })
     if (disposed) return []
     signal.throwIfAborted()
     if (directory === null) return []
-    const installed = await listInstalledEditors(signal)
+    // 打开入口关闭时无需探测已装编辑器：复制行不依赖探测结果。
+    const installed = settings.openEntry ? await listInstalledEditors(signal) : []
     if (disposed) return []
     signal.throwIfAborted()
-    const headerTarget = targetKind === 'sessionHeader'
-    if (installed.length === 0) return [copyActionOf(directory, headerTarget)]
-    const editorActions = installed.map((entry): ContextMenuAction => {
-      const editorId = entry.id
-      const labelKey = appLabelKeyOf(editorId)
-      return {
-        id: `editor:${editorId}`,
-        label: labelKey === null ? editorId : deps.t(labelKey),
-        icon: {
-          key: editorMenuIconKey(editorId, entry.default ? 'default' : 'regular'),
-          ...(entry.icon === null ? {} : { src: entry.icon }),
-        },
-        run: async (): Promise<void> => {
-          if (disposed || inFlight.has(editorId)) return
-          inFlight.add(editorId)
-          try {
-            await openEditor(editorId, directory)
-          } catch (cause: unknown) {
-            if (!disposed) deps.contextMenus.notify(openEditorFailureText(cause, deps.t))
-          } finally {
-            inFlight.delete(editorId)
-          }
-        },
-      }
-    })
-    return [
+    return buildEditorMenuActions(
+      { contextMenus: deps.contextMenus, t: deps.t, inFlight, isDisposed: () => disposed },
       {
-        id: 'openWith',
-        label: deps.t('menu.toggle'),
-        icon: { key: OPEN_WITH_MENU_ICON_KEY },
-        ...(headerTarget ? { separatorBefore: true } : {}),
-        children: [...editorActions, copyActionOf(directory, true)],
+        installed,
+        preferences: settings.preferences,
+        directory,
+        openEntry: settings.openEntry,
+        copyEntry: settings.copyEntry,
+        labelOf,
+        separator: SEPARATOR_BY_TARGET[targetKind],
       },
-    ]
+    )
   }
 
   const sessionContribution: ContextMenuContribution<'session'> = {
