@@ -1,5 +1,5 @@
 /**
- * client 文案字典用例：`NS` = `ENTRY_ID`；zh / en 两份表的键集与占位符集逐个相等，`KEY` 的每一枚键两侧都有词条，描述行状态句按键取词。
+ * client 文案字典用例：`NS` = `ENTRY_ID`；zh / en 两份表的键集与占位符集逐个相等，`KEY` 的每一枚键两侧都有词条，描述行状态句按键取词，失败句自包含下一步且提示块专用键已删除。
  *
  * @module dsh-figma-mcp/tests/client/i18n
  */
@@ -88,5 +88,44 @@ describe('client 文案字典', () => {
     expect(en[KEY.hintEnabled]).toContain('model')
     expect(en[KEY.hintEnabled]).toContain('removes')
     expect(en[KEY.hintEnabled]).toContain('tool list')
+  })
+
+  it('失败句自包含：两个占位符锁步、句内含失败原因与下一步、不引用已移除的使用前置', () => {
+    expect(placeholdersOf(zh[KEY.testFail])).toEqual(['code', 'reason'])
+    expect(placeholdersOf(en[KEY.testFail])).toEqual(['code', 'reason'])
+    expect(zh[KEY.testFail]).toMatch(/^连接失败（\{code\}）：\{reason\}；/u)
+    expect(zh[KEY.testFail]).toContain('Figma 桌面版')
+    expect(zh[KEY.testFail]).toContain('Figwright 插件')
+    expect(zh[KEY.testFail]).toContain('再点一次「测试」')
+    expect(zh[KEY.testFail]).not.toContain('使用前置')
+    expect(en[KEY.testFail]).toMatch(/^Failed \(\{code\}\): \{reason\}\./u)
+    expect(en[KEY.testFail]).toContain('Figma desktop')
+    expect(en[KEY.testFail]).toContain('Figwright plugin')
+    expect(en[KEY.testFail]).toContain('click Test again')
+    expect(en[KEY.testFail]).not.toMatch(/before you start/iu)
+  })
+
+  it('使用前置提示块的专用键已从 KEY、zh、en 三处删除', () => {
+    const removed = [
+      'settings.guide.title',
+      'settings.guide.desktop',
+      'settings.guide.import',
+      'settings.guide.release',
+      'settings.guide.port',
+    ]
+    const dicts: ReadonlyArray<readonly [string, Readonly<Record<string, string>>]> = [
+      ['zh', zh],
+      ['en', en],
+    ]
+    for (const key of removed) {
+      expect(Object.values(KEY), `KEY:${key}`).not.toContain(key)
+      for (const [name, dict] of dicts) {
+        expect(Object.hasOwn(dict, key), `${name}:${key}`).toBe(false)
+        expect(
+          Object.keys(dict).filter((entry) => entry.startsWith('settings.guide.')),
+          name,
+        ).toEqual([])
+      }
+    }
   })
 })

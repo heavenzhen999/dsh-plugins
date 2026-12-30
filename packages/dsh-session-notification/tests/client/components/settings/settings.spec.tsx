@@ -470,6 +470,70 @@ describe('· 事件行与字段区操作位（任务 2.9）', () => {
   })
 })
 
+describe('· 顶层分组分隔线（SC-3）', () => {
+  /** 顶层分组分隔线规则：选择器本身参与断言——必须由卡内已作用域的 `.rows` 类收窄到顶层子块；属性选择器在 CSS Modules 下原样输出、会成为全局规则，外溢到其它卡的同名节点。 */
+  const dividerDeclarations = (): string => {
+    const match = /\.rows\s*>\s*\*\s*\+\s*\*\s*\{([^}]*)\}/s.exec(MODULE_CSS)
+    if (match === null) throw new Error('缺少作用域化的顶层分组分隔线规则')
+    return match[1]!
+  }
+
+  /** 卡根容器：音量行与三个事件分组同属一层，分组边界就是这一层的相邻关系。 */
+  const cardRoot = (): HTMLElement => fieldRows()[0]!.parentElement!
+
+  it('四组边界共三条线：音量行之后的三组各占一个顶层节点，组序为完成 / 提问 / 授权，分组不嵌套', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    const root = cardRoot()
+    const groups = screen.getAllByRole('group')
+    expect(root.children).toHaveLength(4)
+    expect(root.children[0]).toBe(fieldRows()[0])
+    expect([...root.children].slice(1)).toEqual(groups)
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(
+      EVENT_KINDS.map((kind) => KIND_LABELS[kind]),
+    )
+    for (const group of groups) expect(within(group).queryAllByRole('group')).toHaveLength(0)
+  })
+
+  it('分隔线只挂在顶层后续子块的顶边：首组的前一项是音量行，后两组各以前一组为前项，末组之后无节点', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    const groups = screen.getAllByRole('group')
+    expect(groups[0]!.previousElementSibling).toBe(fieldRows()[0])
+    expect(groups[1]!.previousElementSibling).toBe(groups[0])
+    expect(groups[2]!.previousElementSibling).toBe(groups[1])
+    expect(groups[2]!.nextElementSibling).toBeNull()
+  })
+
+  it('组内无线：试听 / 上传与字段同组，组内只有一条字段行、一个动作组与一个状态行', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    for (const kind of EVENT_KINDS) {
+      const group = groupOf(kind)
+      expect(group.querySelectorAll('[data-settings-field-row]')).toHaveLength(1)
+      expect(group.querySelectorAll('[role="status"]')).toHaveLength(1)
+      // 上传按钮与试听同在一个动作组里，动作组落在该事件分组内（组内不加线）。
+      expect(uploadButtonOf(kind).closest('[role="group"]')).toBe(group)
+    }
+    // 样式面同样不留组内边线：整份模块只有顶层那一条 border-top。
+    expect(MODULE_CSS.match(/border-top/g) ?? []).toHaveLength(1)
+    expect(MODULE_CSS).not.toMatch(/border-(bottom|left|right):/)
+  })
+
+  it('分隔线取共享层既有线宽与边界色（0.5px + --dsw-alias-border-l2），规则自身不带单向间距', () => {
+    const declarations = dividerDeclarations()
+    expect(declarations).toMatch(/border-top:\s*0\.5px\s+solid\s+var\(--dsw-alias-border-l2\)/)
+    expect(declarations).not.toMatch(/margin|padding/)
+    expect(MODULE_CSS).not.toMatch(/\[\s*data-/)
+  })
+
+  it('线两侧等距：组自身不留纵向内衬，组尾尾缝补齐空状态行让两侧同为行首内衬值', () => {
+    expect(declarationsOf('eventGroup')).not.toMatch(/margin/)
+    expect(declarationsOf('eventGroup')).not.toMatch(/padding:\s*[1-9]/)
+    const actions = declarationsOf('fieldActions')
+    expect(actions).toMatch(/gap:\s*6px/)
+    expect(actions).toMatch(/padding-bottom:\s*6px/)
+    expect(MODULE_CSS).not.toMatch(/margin-bottom/)
+  })
+})
+
 describe('· 上传中态（SC-3 加载中）', () => {
   const previewButtonOf = (kind: EventKind): HTMLButtonElement =>
     within(groupOf(kind)).getByRole('button', { name: zh[KEY.preview] }) as HTMLButtonElement

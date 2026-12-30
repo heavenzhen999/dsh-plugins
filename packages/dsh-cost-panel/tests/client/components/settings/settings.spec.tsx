@@ -25,6 +25,7 @@ import type {
   InstanceStateView,
   ProviderCandidate,
   ProviderState,
+  QuickAddSuggestion,
   UpdateInstancePayload,
 } from '../../../../src/shared/protocol.ts'
 import { CHANNEL_LABELS, PROVIDER_LABELS } from '../../../../src/shared/constants.ts'
@@ -53,6 +54,7 @@ import {
   thresholdFieldOf,
 } from '../../../../src/client/components/settings/fields.ts'
 import { registerSettingsCard } from '../../../../src/client/components/settings/register.ts'
+import { fill } from '../../../../src/client/components/settings/settings-model.ts'
 import type { ComponentType } from 'react'
 
 afterEach(() => {
@@ -358,6 +360,7 @@ function mountState(
     providerCandidates?: readonly ProviderCandidate[]
     providerRows?: readonly ProviderState[]
     reload?: () => Promise<void>
+    quickAddSuggestions?: readonly QuickAddSuggestion[]
   } = {},
 ): void {
   const providerRows = extra.providerRows ?? []
@@ -367,6 +370,7 @@ function mountState(
     providers: providerRows,
     providerById: new Map(providerRows.map((row) => [row.providerId, row])),
     providerCandidates: extra.providerCandidates ?? candidatesOf(instances),
+    quickAddSuggestions: extra.quickAddSuggestions ?? [],
   } as CostPanelState
   const store: CostPanelStore = {
     subscribe: () => () => {},
@@ -1177,6 +1181,60 @@ describe('任务 7 — 三类非布尔行回归与区块边界', () => {
     expect(cssBlockOf(routeCss, 'sheetHead')).toMatch(/border-bottom:\s*1px solid var\(--dcp-line\)/)
     expect(cssBlockOf(routeCss, 'foot')).toMatch(/border-top:\s*1px solid var\(--dcp-line\)/)
   })
+
+  it('W8 顶层刷新区分隔线只落一处：刷新频率字段与动作行之间一条，复合块内外不叠新线', () => {
+    mountState([makeInstance({ ...PERCENT })])
+    renderCard(makeScope())
+
+    const card = document.querySelector('[data-cost-panel-card]') as HTMLElement
+    // ① DOM：动作行仍是卡顶层子节点（字段行之后），卡内恰一个，无新壳层。
+    const fieldRow = card.children[0] as HTMLElement
+    const actionRow = card.children[1] as HTMLElement
+    expect(fieldRow.hasAttribute('data-settings-field-row')).toBe(true)
+    expect(actionRow.hasAttribute('data-action-row')).toBe(true)
+    expect(card.querySelectorAll('[data-action-row]')).toHaveLength(1)
+    // ② 复合块是卡顶层兄弟：实例列表与额度路由不在动作行内，也不被额外壳层包住。
+    expect(actionRow.querySelector('[data-instance-list]')).toBeNull()
+    expect(actionRow.querySelector('[data-route-panel]')).toBeNull()
+    expect([...card.children].some((child) => child.hasAttribute('data-instance-list'))).toBe(true)
+    expect([...card.children].some((child) => child.hasAttribute('data-route-panel'))).toBe(true)
+
+    const cardCss = readFileSync(
+      resolve(process.cwd(), 'src/client/components/settings/settings-card.module.css'),
+      'utf8',
+    )
+    const stripped = cardCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    // ③ 线只此一条：本模块唯一的 border-top 就挂在顶层动作行上（实例卡 / 字段区 / 空态等复合块不叠线）。
+    expect(stripped.match(/border-top/g) ?? []).toHaveLength(1)
+    const dividerRule = /\.card > \[data-action-row\]\s*\{([^}]*)\}/.exec(stripped)?.[1] ?? ''
+    expect(dividerRule).toMatch(/border-top:\s*0\.5px solid var\(--dsw-alias-border-l2\)/)
+    expect(dividerRule).toMatch(/margin-top:\s*calc\(-1 \* var\(--dcp-sp-4\)\)/)
+    // ④ 属性选择器必须由本模块哈希类限定（裸属性选择器在 CSS Modules 下原样输出会全局外溢；深色主题选择器为既有例外）。
+    const selectors = [...stripped.matchAll(/(^|\})\s*([^{}]+)\{/g)].map((match) => (match[2] ?? '').trim())
+    expect(selectors).toContain('.card > [data-action-row]')
+    const unqualified = selectors.filter(
+      (selector) => selector.includes('[') && selector !== 'body[data-ds-dark-theme]' && !selector.includes('.'),
+    )
+    expect(unqualified, '属性选择器必须由模块哈希类限定').toEqual([])
+    // ⑤ 真实量纲（内容到线）：字段壳下内衬 + 卡级间距 − 负外边距 = 动作行上内衬 = 稿面 12 / 12；
+    //    24 / 12（多加一份字段壳）或 16 / 12（不抵消卡级间距）都会转红。
+    const cardGap = Number(/gap:\s*(\d+)px/.exec(cssBlockOf(cardCss, 'card'))?.[1])
+    const cancel = Number(/calc\(-1 \* var\(--dcp-sp-(\d+)\)\)/.exec(dividerRule)?.[1])
+    const sharedDir = resolve(process.cwd(), '../dsh-plugin-shared/src/client/components/settings')
+    const fieldCss = readFileSync(resolve(sharedDir, 'settings-field-row.module.css'), 'utf8')
+    const actionCss = readFileSync(resolve(sharedDir, 'action-row.module.css'), 'utf8')
+    const fieldInset = Number(/padding:\s*(\d+)px 0/.exec(cssBlockOf(fieldCss, 'fieldFallback'))?.[1])
+    const actionInset = Number(/padding:\s*(\d+)px 0/.exec(cssBlockOf(actionCss, 'row'))?.[1])
+    expect(fieldInset).toBe(12)
+    expect(actionInset).toBe(12)
+    expect(fieldInset + cardGap - cancel, '线上留白应等于线下留白').toBe(actionInset)
+    // ⑥ 额度路由（复合块）不引共享层边界色：分隔线只在本卡刷新动作行上出现一次。
+    const routeCss = readFileSync(
+      resolve(process.cwd(), 'src/client/components/settings/route-panel.module.css'),
+      'utf8',
+    )
+    expect(routeCss).not.toMatch(/--dsw-alias-border-l2/)
+  })
 })
 
 describe('09 registerSettingsCard — 宿主按包配置槽注册（切槽）', () => {
@@ -1532,29 +1590,38 @@ function listOf(): HTMLElement {
   return list as HTMLElement
 }
 
-/** 列表里条目节点的**绝对 DOM 顺序**（实例卡 / 空态 / 新增行）：只收集三类带标记的节点，区块标题 `h3` 不参与。 */
+/** 列表里条目节点的**绝对 DOM 顺序**（实例卡 / 空态 / 入口行内的两枚入口）：只收集带标记的节点，区块标题 `h3` 与说明行不参与。 */
 function entryOrderOf(list: HTMLElement): string[] {
-  return [...list.children].flatMap((element) => {
+  const tagOf = (element: Element): string | null => {
     const instance = element.getAttribute('data-instance')
-    if (instance !== null) return [instance]
-    if (element.hasAttribute('data-instance-empty')) return ['<empty>']
-    if (element.hasAttribute('data-instance-add')) return ['<add>']
-    return []
+    if (instance !== null) return instance
+    if (element.hasAttribute('data-instance-empty')) return '<empty>'
+    if (element.hasAttribute('data-instance-add')) return '<add>'
+    if (element.hasAttribute('data-instance-quick-add')) return '<quick-add>'
+    return null
+  }
+  return [...list.children].flatMap((element) => {
+    // 入口行本身不参与排序：它内部的两枚按钮按行内顺序展开，末位仍是入口行。
+    const members = element.hasAttribute('data-instance-actions') ? [...element.children] : [element]
+    return members.flatMap((member) => {
+      const tag = tagOf(member)
+      return tag === null ? [] : [tag]
+    })
   })
 }
 
 describe('5.5 新增入口与空态（需求 1.1 / 3.2）', () => {
   it('A1 新增行恒在列表末尾：0 / 1 / 3 三档下条目绝对顺序都是「…实例卡、新增行」', () => {
     const tiers: readonly { readonly instances: InstanceStateView[]; readonly order: readonly string[] }[] = [
-      { instances: [], order: ['<empty>', '<add>'] },
-      { instances: [makeInstance({ id: 'inst-a' })], order: ['inst-a', '<add>'] },
+      { instances: [], order: ['<empty>', '<add>', '<quick-add>'] },
+      { instances: [makeInstance({ id: 'inst-a' })], order: ['inst-a', '<add>', '<quick-add>'] },
       {
         instances: [
           makeInstance({ id: 'inst-a' }),
           makeInstance({ id: 'inst-b', label: '备用', ...PERCENT }),
           makeInstance({ id: 'inst-c', sourceProviderId: 'openrouter', kind: 'openrouter' }),
         ],
-        order: ['inst-a', 'inst-b', 'inst-c', '<add>'],
+        order: ['inst-a', 'inst-b', 'inst-c', '<add>', '<quick-add>'],
       },
     ]
 
@@ -1564,9 +1631,10 @@ describe('5.5 新增入口与空态（需求 1.1 / 3.2）', () => {
       const list = listOf()
 
       expect(entryOrderOf(list)).toEqual([...tier.order])
-      // 末位子节点就是新增行本身：插到列表首位、或插在标题与列表之间都会在此转红。
-      expect(list.lastElementChild?.hasAttribute('data-instance-add')).toBe(true)
-      expect(list.lastElementChild?.textContent).toBe(zh[KEY.instanceAdd])
+      // 末位子节点就是入口行本身（行内第一枚是手动新增入口）：插到列表首位、或插在标题与列表之间都会在此转红。
+      expect(list.lastElementChild?.hasAttribute('data-instance-actions')).toBe(true)
+      expect(list.lastElementChild?.firstElementChild?.hasAttribute('data-instance-add')).toBe(true)
+      expect(list.lastElementChild?.firstElementChild?.textContent).toBe(zh[KEY.instanceAdd])
       cleanup()
     }
   })
@@ -1581,8 +1649,8 @@ describe('5.5 新增入口与空态（需求 1.1 / 3.2）', () => {
     // ② 空态说明逐字等于词典键（不是「包含」，也不得自拼文案）。
     const empty = list.querySelector('[data-instance-empty]')
     expect(empty?.textContent).toBe(zh[KEY.instanceEmpty])
-    // ③ 列表里只有这两条条目，且顺序为空态在前、新增行在后。
-    expect(entryOrderOf(list)).toEqual(['<empty>', '<add>'])
+    // ③ 列表里只有空态说明与入口行，且顺序为空态在前。
+    expect(entryOrderOf(list)).toEqual(['<empty>', '<add>', '<quick-add>'])
   })
 
   it('A4 不可编辑态（宿主写面关闭）：新增行禁用且点不开弹窗；可写时同一位置可点', () => {
@@ -1822,8 +1890,9 @@ describe('6.1 确认新增链路（需求 1.1 / 1.2 / 1.4）', () => {
     expect(order).toEqual(['create', 'reload', 'reload-done'])
 
     const list = listOf()
-    expect(entryOrderOf(list)).toEqual(['inst-a', 'inst-new', '<add>'])
-    expect(list.lastElementChild?.hasAttribute('data-instance-add')).toBe(true)
+    expect(entryOrderOf(list)).toEqual(['inst-a', 'inst-new', '<add>', '<quick-add>'])
+    expect(list.lastElementChild?.hasAttribute('data-instance-actions')).toBe(true)
+    expect(list.lastElementChild?.firstElementChild?.hasAttribute('data-instance-add')).toBe(true)
   })
 
   it('D3 首次创建失败不关窗不重读；同一弹窗内重试成功后重读恰 1 次才关窗', async () => {
@@ -1866,7 +1935,7 @@ describe('6.1 确认新增链路（需求 1.1 / 1.2 / 1.4）', () => {
     })
     expect(attempts).toBe(2)
     expect(reloads).toBe(1)
-    expect(entryOrderOf(listOf())).toEqual(['inst-a', 'inst-new', '<add>'])
+    expect(entryOrderOf(listOf())).toEqual(['inst-a', 'inst-new', '<add>', '<quick-add>'])
   })
 
   it('D4 候选为空时弹窗内点名缺哪一项并保持关态（provider 空 → 不出现额度类型的假选项）', () => {
@@ -2376,5 +2445,388 @@ describe('卡壳 — 实例限制模式：先写配置，再取新结论（任�
     expect(pressedLimitModeOf()).toBe('unavailable')
     expect(log.filter((entry) => entry === 'getRoute')).toHaveLength(2)
     expect(document.querySelector('[data-route-recommended]')).not.toBeNull()
+  })
+})
+
+/** 快速添加候选样张（弹窗唯一数据源 = store 的 `quickAddSuggestions`）。 */
+const QUICK_SUGGESTIONS: readonly QuickAddSuggestion[] = [
+  { providerId: 'deepseek', label: 'DeepSeek', kind: 'deepseek' },
+  { providerId: 'opencode-go', label: 'OpenCode Go', kind: 'opencode-go' },
+  { providerId: 'openrouter', label: 'OpenRouter', kind: 'openrouter' },
+]
+
+interface QuickAddPatch {
+  instances?: readonly InstanceStateView[]
+  suggestions?: readonly QuickAddSuggestion[]
+  status?: 'ready' | 'error'
+}
+
+interface QuickAddHost {
+  /** `reload()` 被调用过几次（用例据此判「开窗前刷新」「全部成功只重读一次」）。 */
+  reloads(): number
+  /** 换快照并通知：模拟 host 在 `reload()` 之后回灌的新实例 / 新候选 / 失败态。 */
+  publish(patch: QuickAddPatch): void
+  state(): CostPanelState
+}
+
+/**
+ * 快速添加链路的可变 store 替身：`reload()` 只计数，回灌什么由用例在 `onReload` 里决定；
+ * 快照引用稳定到下次 `publish`（`useSyncExternalStore` 逐次比较引用）。
+ */
+function mountQuickAdd(options: {
+  instances?: readonly InstanceStateView[]
+  suggestions: readonly QuickAddSuggestion[]
+  onReload?: (host: QuickAddHost) => void | Promise<void>
+}): QuickAddHost {
+  let snapshot = {
+    ...EMPTY_STATE,
+    status: 'ready',
+    instances: [...(options.instances ?? [])],
+    providerCandidates: ADD_PROVIDERS,
+    quickAddSuggestions: [...options.suggestions],
+  } as CostPanelState
+  const listeners = new Set<() => void>()
+  let reloads = 0
+  const publish = (patch: QuickAddPatch): void => {
+    snapshot = {
+      ...snapshot,
+      ...(patch.instances === undefined ? {} : { instances: [...patch.instances] }),
+      ...(patch.suggestions === undefined ? {} : { quickAddSuggestions: [...patch.suggestions] }),
+      ...(patch.status === undefined
+        ? {}
+        : { status: patch.status, lastError: patch.status === 'error' ? { code: 'reload-failed' } : null }),
+    } as CostPanelState
+    for (const listener of [...listeners]) listener()
+  }
+  const host: QuickAddHost = { reloads: () => reloads, publish, state: () => snapshot }
+  const store: CostPanelStore = {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return (): void => {
+        listeners.delete(listener)
+      }
+    },
+    getState: () => snapshot,
+    getVersion: () => 1,
+    refreshNow: async () => {},
+    refreshProvider: async () => {},
+    reload: async () => {
+      reloads += 1
+      await options.onReload?.(host)
+    },
+    dropInstance: () => {},
+    start: () => {},
+    stop: () => {},
+  }
+  setCostPanelStore(store)
+  return host
+}
+
+function quickAddButton(): HTMLButtonElement {
+  const button = document.querySelector('[data-instance-quick-add]')
+  if (button === null) throw new Error('快速添加入口未渲染')
+  return button as HTMLButtonElement
+}
+
+/** 某条候选行的复选框：按行钩子取（下标会随候选增删漂移）。 */
+function quickCheckboxOf(providerId: string): HTMLInputElement {
+  const row = document.querySelector(`[data-quick-add-row="${providerId}"]`)
+  if (row === null) throw new Error(`候选行未渲染：${providerId}`)
+  const box = row.querySelector('input[type="checkbox"]')
+  if (box === null) throw new Error(`候选行缺复选框：${providerId}`)
+  return box as HTMLInputElement
+}
+
+function quickRowIds(): string[] {
+  return [...document.querySelectorAll('[data-quick-add-row]')].map(
+    (row) => row.getAttribute('data-quick-add-row') ?? '',
+  )
+}
+
+function quickAddConfirmButton(): HTMLButtonElement {
+  const button = document.querySelector('[data-quick-add-action="confirm"]')
+  if (button === null) throw new Error('弹窗确认钮未渲染')
+  return button as HTMLButtonElement
+}
+
+async function openQuickAddDialog(): Promise<void> {
+  fireEvent.click(quickAddButton())
+  await waitFor(() => {
+    expect(document.querySelector('[data-quick-add-list], [data-quick-add-empty]')).not.toBeNull()
+  })
+}
+
+describe('快速添加入口与创建编排（需求 1.1 / 1.3 / 1.4 / 4.1–4.6）', () => {
+  it('Q1 入口并存：手动新增与快速添加同处实例区入口行，文案各归其位，入口不依赖候选', () => {
+    mountState([makeInstance({ id: 'inst-a' })])
+    renderCard(makeScope())
+
+    const list = listOf()
+    const row = list.lastElementChild
+    expect(row?.hasAttribute('data-instance-actions')).toBe(true)
+    const manual = row?.querySelector('[data-instance-add]')
+    const quick = row?.querySelector('[data-instance-quick-add]')
+    expect(manual?.textContent).toBe(zh[KEY.instanceAdd])
+    expect(quick?.textContent).toBe(zh[KEY.quickAdd])
+    expect(manual?.hasAttribute('disabled')).toBe(false)
+    // ① 同处一行且都在实例列表之内：两枚按钮是同一父节点的子节点。
+    expect(quick?.parentElement).toBe(row)
+    expect(manual?.parentElement).toBe(row)
+    // ② 入口行位于实例列表之后、额度路由段之前（列表在文档顺序上先于路由面板）。
+    const sections = [...(list.parentElement?.children ?? [])].map((child) =>
+      child.hasAttribute('data-instance-list') ? 'list' : child.hasAttribute('data-route-panel') ? 'route' : 'other',
+    )
+    expect(sections.indexOf('list')).toBeGreaterThanOrEqual(0)
+    expect(sections.indexOf('route')).toBeGreaterThan(sections.indexOf('list'))
+    cleanup()
+
+    // ③ 零候选时入口仍在、仍可点：不靠候选决定是否渲染。
+    mountState([], { quickAddSuggestions: [] })
+    renderCard(makeScope())
+    expect(quickAddButton().disabled).toBe(false)
+    cleanup()
+
+    // ④ 宿主写面关闭时与手动入口同样禁用（创建属于写面）。
+    mountState([makeInstance({ id: 'inst-a' })])
+    renderCard(makeScope({ writable: false }))
+    expect(quickAddButton().disabled).toBe(true)
+    expect((document.querySelector('[data-instance-add]') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('Q2 点快速添加先重读再开窗；取消不创建实例、不改实例列表', async () => {
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const created: CreateInstancePayload[] = []
+    const host = mountQuickAdd({
+      instances: [makeInstance({ id: 'inst-a' })],
+      suggestions: QUICK_SUGGESTIONS,
+      onReload: () => gate,
+    })
+    renderCard(makeScope(), makeApi({ created }))
+
+    fireEvent.click(quickAddButton())
+    expect(host.reloads()).toBe(1)
+    // 重读未回来之前不开窗：「先开窗、后补读」的实现会在这里转红。
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    release?.()
+    await waitFor(() => {
+      expect(document.querySelector('[data-quick-add-list]')).not.toBeNull()
+    })
+    fireEvent.click(screen.getByRole('button', { name: zh[KEY.quickAddCancel] }))
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(created).toHaveLength(0)
+    expect(host.state().instances.map((instance) => instance.id)).toEqual(['inst-a'])
+    expect(listOf().querySelectorAll('[data-instance]')).toHaveLength(1)
+  })
+
+  it('Q3 确认后按候选顺序只创建选中项；全部成功重读一次、关窗并让新实例回到同一列表', async () => {
+    const created: CreateInstancePayload[] = []
+    const host = mountQuickAdd({
+      instances: [makeInstance({ id: 'inst-a' })],
+      suggestions: QUICK_SUGGESTIONS,
+      onReload: (self) => {
+        if (created.length === 0) return
+        self.publish({
+          instances: [
+            ...self.state().instances,
+            ...created.map((payload, index) =>
+              makeInstance({ id: `inst-new-${index}`, sourceProviderId: payload.sourceProviderId, kind: payload.kind }),
+            ),
+          ],
+          suggestions: self
+            .state()
+            .quickAddSuggestions.filter(
+              (item) => !created.some((payload) => payload.sourceProviderId === item.providerId),
+            ),
+        })
+      },
+    })
+    const api = makeApi({ created })
+    renderCard(makeScope(), api)
+
+    await openQuickAddDialog()
+    const untouched = cardOf('inst-a').outerHTML
+    // 取消第二条：确认只交回仍勾选的两项。
+    fireEvent.click(quickCheckboxOf('opencode-go'))
+    fireEvent.click(quickAddConfirmButton())
+
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    expect(created).toEqual([
+      { sourceProviderId: 'deepseek', kind: 'deepseek' },
+      { sourceProviderId: 'openrouter', kind: 'openrouter' },
+    ])
+    expect(api.createInstance).toHaveBeenCalledTimes(2)
+    // 开窗前一次 + 全部成功后一次：不多读也不少读。
+    expect(host.reloads()).toBe(2)
+    expect(api.updateInstance).toHaveBeenCalledTimes(0)
+    // 新实例回到同一个实例列表；既有实例卡逐字节未被改写。
+    expect(listOf().querySelectorAll('[data-instance]')).toHaveLength(3)
+    expect(cardOf('inst-a').outerHTML).toBe(untouched)
+  })
+
+  it('Q4 部分失败：保留弹窗并点名失败通道，成功项离开候选；再次确认只提交失败项', async () => {
+    const created: CreateInstancePayload[] = []
+    let failing = new Set(['opencode-go'])
+    const succeeded = new Set<string>()
+    const host = mountQuickAdd({
+      instances: [makeInstance({ id: 'inst-a' })],
+      suggestions: QUICK_SUGGESTIONS,
+      onReload: (self) => {
+        // 真实 host 会在重读成功时回灌「已排除已建实例」的新候选：本地兜底集合据此退场。
+        if (succeeded.size === 0) return
+        self.publish({
+          suggestions: self.state().quickAddSuggestions.filter((item) => !succeeded.has(item.providerId)),
+        })
+      },
+    })
+    const api = makeApi({
+      created,
+      onCreate: async (payload) => {
+        if (failing.has(payload.sourceProviderId)) throw Object.assign(new Error('nope'), { code: 'create-failed' })
+        succeeded.add(payload.sourceProviderId)
+        return { instances: [...host.state().instances] }
+      },
+    })
+    renderCard(makeScope(), api)
+
+    await openQuickAddDialog()
+    fireEvent.click(quickAddConfirmButton())
+    await waitFor(() => {
+      expect(document.querySelector('[data-quick-add-failure]')).not.toBeNull()
+    })
+
+    const alert = document.querySelector('[data-quick-add-failure]')
+    expect(alert?.getAttribute('role')).toBe('alert')
+    expect(alert?.textContent).toBe(
+      fill(zh[KEY.quickAddPartialFailure], { added: 2, failed: 1, channels: 'OpenCode Go' }),
+    )
+    // 成功项立即离开当前候选，失败项保留勾选并带「失败」标记。
+    expect(quickRowIds()).toEqual(['opencode-go'])
+    expect(document.querySelector('[data-quick-add-failed-tag]')?.textContent).toBe(zh[KEY.quickAddFailedTag])
+    expect(quickCheckboxOf('opencode-go').checked).toBe(true)
+    expect(host.reloads()).toBe(2)
+
+    failing = new Set()
+    fireEvent.click(quickAddConfirmButton())
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    // 第一轮三条各试一次；重试只再试失败的那一条，已成功通道没有被第二次提交。
+    expect(created.map((payload) => payload.sourceProviderId)).toEqual([
+      'deepseek',
+      'opencode-go',
+      'openrouter',
+      'opencode-go',
+    ])
+  })
+
+  it('Q5 全部失败：实例列表不变、不重读，弹窗提示全部失败且可再次确认', async () => {
+    const created: CreateInstancePayload[] = []
+    const host = mountQuickAdd({
+      instances: [makeInstance({ id: 'inst-a' })],
+      suggestions: QUICK_SUGGESTIONS,
+    })
+    const api = makeApi({
+      created,
+      onCreate: async () => {
+        throw Object.assign(new Error('nope'), { code: 'create-failed' })
+      },
+    })
+    renderCard(makeScope(), api)
+    const untouched = cardOf('inst-a').outerHTML
+
+    await openQuickAddDialog()
+    fireEvent.click(quickAddConfirmButton())
+    await waitFor(() => {
+      expect(document.querySelector('[data-quick-add-failure]')).not.toBeNull()
+    })
+
+    expect(document.querySelector('[data-quick-add-failure]')?.textContent).toBe(
+      fill(zh[KEY.quickAddAllFailed], { failed: 3, channels: 'DeepSeek · OpenCode Go · OpenRouter' }),
+    )
+    // 一条都没成功：候选全保留、实例列表原样、创建后不触发重读。
+    expect(quickRowIds()).toEqual(['deepseek', 'opencode-go', 'openrouter'])
+    expect(host.reloads()).toBe(1)
+    expect(listOf().querySelectorAll('[data-instance]')).toHaveLength(1)
+    expect(cardOf('inst-a').outerHTML).toBe(untouched)
+    expect(quickAddConfirmButton().disabled).toBe(false)
+  })
+
+  it('Q6 重读失败：本地成功集合仍把成功项剔出候选，重试不重复创建，并按既有口径提示重读失败', async () => {
+    const created: CreateInstancePayload[] = []
+    let failing = new Set(['openrouter'])
+    const host = mountQuickAdd({
+      instances: [makeInstance({ id: 'inst-a' })],
+      suggestions: QUICK_SUGGESTIONS,
+      onReload: (self) => {
+        // 重读失败：host 没有回灌新候选，快照落 error，候选停留在旧值（三条）。
+        if (created.length > 0) self.publish({ status: 'error' })
+      },
+    })
+    const api = makeApi({
+      created,
+      onCreate: async (payload) => {
+        if (failing.has(payload.sourceProviderId)) throw Object.assign(new Error('nope'), { code: 'create-failed' })
+        return { instances: [...host.state().instances] }
+      },
+    })
+    renderCard(makeScope(), api)
+
+    await openQuickAddDialog()
+    fireEvent.click(quickAddConfirmButton())
+    await waitFor(() => {
+      expect(document.querySelector('[data-quick-add-failure]')).not.toBeNull()
+    })
+
+    // store 的候选仍是旧的三条（重读失败），但当前弹窗里只剩失败项。
+    expect(host.state().quickAddSuggestions.map((item) => item.providerId)).toEqual([
+      'deepseek',
+      'opencode-go',
+      'openrouter',
+    ])
+    expect(quickRowIds()).toEqual(['openrouter'])
+    expect(document.querySelector('[data-instance-delete-note]')?.textContent).toContain('重读失败：reload-failed')
+
+    failing = new Set()
+    fireEvent.click(quickAddConfirmButton())
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    // 已成功创建的通道各自只提交过一次；失败通道在重试里再提交一次。
+    const attemptsOf = (id: string): number => created.filter((payload) => payload.sourceProviderId === id).length
+    expect([attemptsOf('deepseek'), attemptsOf('opencode-go'), attemptsOf('openrouter')]).toEqual([1, 1, 2])
+  })
+
+  it('Q7 提交期间连点确认不重复创建：一轮只创建一次', async () => {
+    const created: CreateInstancePayload[] = []
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mountQuickAdd({ instances: [makeInstance({ id: 'inst-a' })], suggestions: QUICK_SUGGESTIONS.slice(0, 1) })
+    const api = makeApi({
+      created,
+      onCreate: async () => {
+        await gate
+        return { instances: [makeInstance({ id: 'inst-a' })] }
+      },
+    })
+    renderCard(makeScope(), api)
+
+    await openQuickAddDialog()
+    fireEvent.click(quickAddConfirmButton())
+    expect(quickAddConfirmButton().disabled).toBe(true)
+    fireEvent.click(quickAddConfirmButton())
+    release?.()
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+    expect(created).toHaveLength(1)
   })
 })

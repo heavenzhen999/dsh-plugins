@@ -1137,3 +1137,10 @@ describe('SettingsFieldRow 非布尔行：既有形态零变化（防回归）',
     expect(declarationValue('reset', 'position')).toBe('absolute')
   })
 })
+
+describe('SettingsFieldRow 直接相邻字段行：共享分隔线规则', () => {
+  it('相邻行选择器带 0.5px 上边线并取共享边界色', () => {
+    const selector = '[data-settings-field-row] + [data-settings-field-row]'
+    expect(ruleDeclarationValue(selector, 'border-top')).toBe('0.5px solid var(--dsw-alias-border-l2)')
+  })
+})
