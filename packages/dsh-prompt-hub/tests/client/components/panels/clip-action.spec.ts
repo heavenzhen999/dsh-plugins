@@ -2,8 +2,10 @@
 /** clip-action.spec.ts — 选区监听与剪藏浮标：jsdom 的 `Range` 没有矩形能力，位置断言钉在元素矩形这条降级路径上。 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KEY, zh } from '../../../../src/client/i18n/index.ts'
+import type { ClipAnchorDirection } from '../../../../src/shared/types/index.ts'
 import {
   BADGE_HEIGHT,
+  BADGE_WIDTH,
   CLIP_ACTION_TEST_ID,
   COMPOSER_CARD_EXCLUSION_SELECTOR,
   COMPOSER_SEAT_SELECTOR,
@@ -11,20 +13,32 @@ import {
   PLUGIN_SURFACE_LAYER,
   createClipAction,
   positionOf,
-  registerClipAction,
   type ClipActionHandle,
+  type ClipSelectionRect,
   type ClipSelectionState,
 } from '../../../../src/client/components/panels/clip-action.ts'
+import { mountClipAction, type ClipActionMount } from '../../../../src/client/components/panels/clip-action-capture.ts'
 
 const translate = (key: string): string => (zh as Record<string, string>)[key] ?? key
 
 /** 本用例创建的浮标实例，逐例退订，避免监听跨例泄漏。 */
 const live: ClipActionHandle[] = []
+const liveMounts: ClipActionMount[] = []
 
 function makeAction(shares: Partial<Parameters<typeof createClipAction>[0]> = {}): ClipActionHandle {
   const action = createClipAction({ t: translate, ...shares })
   live.push(action)
   return action
+}
+
+function makeMount(): ClipActionMount {
+  const mount = mountClipAction({
+    t: translate,
+    create: () => Promise.reject(new Error('unused')),
+    notify: () => {},
+  })
+  liveMounts.push(mount)
+  return mount
 }
 
 /** 浮标节点；未渲染时为 `null`（实现不得用 `display:none` 留节点）。 */
@@ -72,6 +86,7 @@ function selectText(node: Text, start = 0, end = node.data.length): void {
 }
 
 afterEach(() => {
+  while (liveMounts.length > 0) liveMounts.pop()?.dispose()
   while (live.length > 0) live.pop()?.dispose()
   vi.restoreAllMocks()
   document.getSelection()?.removeAllRanges()
@@ -266,54 +281,41 @@ describe('剪藏浮标 · 重算与回收', () => {
     expect(badge()).toBeNull()
   })
 
-  it('装配面把浮标挂进 ctx.effect，注销时一并摘监听', () => {
-    const bodies: Array<() => (() => void) | void> = []
-    const ctx = {
-      effect: (body: () => (() => void) | void): undefined => {
-        bodies.push(body)
-        return undefined
-      },
-    }
-    const action = makeAction()
-    registerClipAction(ctx, () => ({ dispose: () => action.dispose() }))
-    expect(bodies).toHaveLength(1)
-
-    const dispose = (bodies[0] as () => (() => void) | void)()
+  it('mountClipAction 挂载后按选区出浮标，dispose 摘监听与浮标且不再响应', () => {
+    const mount = makeMount()
     const { root, paragraph } = makeConversation()
     stubRect(paragraph, 40, 100, 120, 18)
     selectText(paragraph.firstChild as Text)
     expect(badge()).not.toBeNull()
 
-    dispose?.()
+    mount.dispose()
     expect(badge()).toBeNull()
+
+    selectText(paragraph.firstChild as Text)
     root.dispatchEvent(new Event('scroll'))
     expect(badge()).toBeNull()
+
+    expect(() => {
+      mount.dispose()
+    }).not.toThrow()
   })
 
-  it('注册面是挂载工厂的唯一调用方：注册时不建面，注销时把 dispose 转交（9.1 评审 I4）', () => {
-    const bodies: Array<() => (() => void) | void> = []
-    const labels: string[] = []
-    const ctx = {
-      effect: (body: () => (() => void) | void, label?: string): undefined => {
-        bodies.push(body)
-        labels.push(label ?? '')
-        return undefined
-      },
-    }
-    const dispose = vi.fn()
-    const mount = vi.fn(() => ({ dispose }))
+  it('mountClipAction 由组合根门控挂载：挂载即响应选区，dispose 后重挂才恢复', () => {
+    const first = makeMount()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 40, 100, 120, 18)
+    selectText(paragraph.firstChild as Text)
+    expect(badge()).not.toBeNull()
 
-    registerClipAction(ctx, mount, 'prompt-hub/test-clip')
+    first.dispose()
+    expect(badge()).toBeNull()
 
-    expect(bodies).toHaveLength(1)
-    expect(labels).toEqual(['prompt-hub/test-clip'])
-    expect(mount).not.toHaveBeenCalled()
+    const second = makeMount()
+    expect(second.action).not.toBe(first.action)
+    expect(badge()).not.toBeNull()
 
-    const teardown = (bodies[0] as () => (() => void) | void)()
-    expect(mount).toHaveBeenCalledTimes(1)
-    expect(dispose).not.toHaveBeenCalled()
-    teardown?.()
-    expect(dispose).toHaveBeenCalledTimes(1)
+    second.dispose()
+    expect(badge()).toBeNull()
   })
 
   it('dispose 把注册时那两个处理器从 document 上摘掉（同一引用、同一捕获标记）', () => {
@@ -340,11 +342,11 @@ describe('剪藏浮标 · 重算与回收', () => {
   })
 })
 
-describe('浮标落点：翻转、夹取与高度估算（8.1 评审 F-5）', () => {
-  function rectOf(left: number, top: number, width: number, height: number) {
-    return { left, top, right: left + width, bottom: top + height, width, height }
-  }
+function rectOf(left: number, top: number, width: number, height: number): ClipSelectionRect {
+  return { left, top, right: left + width, bottom: top + height, width, height }
+}
 
+describe('浮标落点：翻转、夹取与高度估算（8.1 评审 F-5）', () => {
   it('下方放得下：落在选区底边下方 8px，左缘对齐选区', () => {
     const rect = rectOf(120, 100, 200, 20)
     const { top, left } = positionOf(rect)
@@ -379,5 +381,199 @@ describe('浮标落点：翻转、夹取与高度估算（8.1 评审 F-5）', ()
 
   it('浮标层级高于词库浮层（面板开着时提示也不被盖）', () => {
     expect(PLUGIN_SURFACE_LAYER).toBeGreaterThan(990)
+  })
+})
+
+function rectBox(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+describe('浮标落点 · 四向定位与视口回退', () => {
+  const VIEWPORT = { width: 800, height: 600 }
+  const BADGE = { width: 100, height: 30 }
+
+  it('四向落点：down/up 左缘对齐选区，left/right 与选区上缘对齐（注入视口与浮标尺寸）', () => {
+    const rect = rectOf(200, 200, 120, 20)
+    expect(positionOf(rect, 'down', VIEWPORT, BADGE)).toEqual({ left: 200, top: 228 })
+    expect(positionOf(rect, 'up', VIEWPORT, BADGE)).toEqual({ left: 200, top: 162 })
+    expect(positionOf(rect, 'left', VIEWPORT, BADGE)).toEqual({ left: 92, top: 200 })
+    expect(positionOf(rect, 'right', VIEWPORT, BADGE)).toEqual({ left: 328, top: 200 })
+  })
+
+  it('默认方向为向下：不传方向与显式 down 结果一致', () => {
+    const rect = rectOf(200, 200, 120, 20)
+    expect(positionOf(rect, undefined, VIEWPORT, BADGE)).toEqual({ left: 200, top: 228 })
+    expect(positionOf(rect, undefined, VIEWPORT, BADGE)).toEqual(positionOf(rect, 'down', VIEWPORT, BADGE))
+  })
+
+  it('首选方向放不下时先尝试对侧：down↔up、left↔right', () => {
+    expect(positionOf(rectOf(200, 560, 120, 20), 'down', VIEWPORT, BADGE)).toEqual({ left: 200, top: 522 })
+    expect(positionOf(rectOf(200, 20, 120, 20), 'up', VIEWPORT, BADGE)).toEqual({ left: 200, top: 48 })
+    expect(positionOf(rectOf(50, 200, 120, 20), 'left', VIEWPORT, BADGE)).toEqual({ left: 178, top: 200 })
+    expect(positionOf(rectOf(650, 200, 120, 20), 'right', VIEWPORT, BADGE)).toEqual({ left: 542, top: 200 })
+  })
+
+  it('对侧也放不下时夹回视口并保持浮标完整可见', () => {
+    const crampedWidth = { width: 180, height: 600 }
+    const horizontal = positionOf(rectOf(30, 200, 120, 20), 'left', crampedWidth, BADGE)
+    expect(horizontal).toEqual({ left: 8, top: 200 })
+    expect(horizontal.left + BADGE.width).toBeLessThanOrEqual(crampedWidth.width)
+
+    const crampedHeight = { width: 800, height: 110 }
+    const vertical = positionOf(rectOf(200, 5, 120, 100), 'down', crampedHeight, BADGE)
+    expect(vertical.top).toBe(72)
+    expect(vertical.top + BADGE.height).toBeLessThanOrEqual(crampedHeight.height)
+    expect(vertical.top).toBeGreaterThanOrEqual(0)
+
+    const rightEdge = positionOf(rectOf(750, 100, 100, 20), 'down', VIEWPORT, BADGE)
+    expect(rightEdge).toEqual({ left: 692, top: 128 })
+  })
+
+  it('不注入视口时取 window 尺寸；未注入浮标尺寸时用本地回退宽高', () => {
+    const rect = rectOf(window.innerWidth - 20, 100, 10, 10)
+    const { left, top } = positionOf(rect)
+    expect(left).toBe(window.innerWidth - 8 - BADGE_WIDTH)
+    expect(top).toBe(118)
+  })
+
+  it('返回整数像素', () => {
+    const { left, top } = positionOf(
+      { left: 10.4, top: 20.6, right: 40.6, bottom: 30.7, width: 30.2, height: 10.1 },
+      'down',
+      VIEWPORT,
+      { width: 50.5, height: 20.5 },
+    )
+    expect(left).toBe(10)
+    expect(top).toBe(39)
+  })
+})
+
+describe('浮标渲染 · 实测尺寸与渲染调用兼容', () => {
+  function spyBadgeSize(width: number, height: number): void {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement): DOMRect {
+      if (this.getAttribute('data-testid') === CLIP_ACTION_TEST_ID) return rectBox(0, 0, width, height)
+      return rectBox(0, 0, 0, 0)
+    })
+  }
+
+  it('渲染时读取浮标实测宽高并传入定位：实测宽度参与右缘夹取', () => {
+    spyBadgeSize(200, 44)
+    makeAction()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, window.innerWidth - 60, 100, 40, 18)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe(`${window.innerWidth - 8 - 200}px`)
+    expect((element as HTMLElement).style.top).toBe('126px')
+  })
+
+  it('渲染时实测高度参与垂直回退：底部放不下时按实测高度翻到上方', () => {
+    spyBadgeSize(96, 60)
+    makeAction()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 100, 700, 120, 20)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe('100px')
+    expect((element as HTMLElement).style.top).toBe(`${700 - 8 - 60}px`)
+  })
+
+  it('实测宽高为 0 时回落本地回退宽高常量', () => {
+    makeAction()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, window.innerWidth - 20, 100, 10, 10)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe(`${window.innerWidth - 8 - BADGE_WIDTH}px`)
+    expect((element as HTMLElement).style.top).toBe('118px')
+  })
+
+  it('实测不可用（读取尺寸抛错）时不阻断渲染并回落常量', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement): DOMRect {
+      if (this.getAttribute('data-testid') === CLIP_ACTION_TEST_ID) throw new Error('measure failed')
+      return rectBox(0, 0, 0, 0)
+    })
+    makeAction()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, window.innerWidth - 20, 100, 10, 10)
+    expect(() => selectText(paragraph.firstChild as Text)).not.toThrow()
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe(`${window.innerWidth - 8 - BADGE_WIDTH}px`)
+  })
+})
+
+describe('剪藏浮标 · 方向读取', () => {
+  it('未提供 getDirection 时按默认方向 down 定位', () => {
+    makeAction()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 40, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe('40px')
+    expect((element as HTMLElement).style.top).toBe('326px')
+  })
+
+  it('getDirection 返回 up 时浮标落在选区上方', () => {
+    makeAction({ getDirection: () => 'up' })
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 40, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe('40px')
+    expect((element as HTMLElement).style.top).toBe('264px')
+  })
+
+  it('getDirection 返回 right 时浮标落在选区右侧', () => {
+    makeAction({ getDirection: () => 'right' })
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 40, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe('168px')
+    expect((element as HTMLElement).style.top).toBe('300px')
+  })
+
+  it('方向切换后 recompute 按新的 getDirection 重排已显示浮标', () => {
+    let direction: ClipAnchorDirection = 'down'
+    const action = makeAction({ getDirection: () => direction })
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 200, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+    expect(badge()?.style.left).toBe('200px')
+    expect(badge()?.style.top).toBe('326px')
+
+    direction = 'up'
+    action.recompute()
+    expect(badge()?.style.left).toBe('200px')
+    expect(badge()?.style.top).toBe('264px')
+
+    direction = 'right'
+    action.recompute()
+    expect(badge()?.style.left).toBe('328px')
+    expect(badge()?.style.top).toBe('300px')
   })
 })

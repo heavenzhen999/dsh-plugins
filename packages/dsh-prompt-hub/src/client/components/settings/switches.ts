@@ -4,40 +4,36 @@
  * @module dsh-prompt-hub/client/components/settings/switches
  */
 import type { SettingsScopeFace } from '@heavenzhen999/dsh-plugin-shared/client'
+import { isClipAnchorDirection } from '../../../shared/clip-anchor.ts'
 import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
 import type { ConfigValues } from '../../../shared/types/index.ts'
-
-/** The switch field this module projects. */
-export type PromptHubButtonKey = 'promptButtonEnabled'
-
-/** Projected switch value: `true` = the button keeps its slot registered. */
-export type PromptHubButtonSwitches = Readonly<Record<PromptHubButtonKey, boolean>>
 
 /** 只读面：从共享设置面里取「读快照」这一项。 */
 export type SettingsSnapshotRead = Pick<SettingsScopeFace<ConfigValues>, 'getSnapshot'>
 
-/** Defaults taken from the single source of truth (never re-typed here). */
-const DEFAULTS: PromptHubButtonSwitches = {
-  promptButtonEnabled: CONFIG_DEFAULTS.promptButtonEnabled,
+/** Read one boolean member out of a raw settings value. */
+function flagOf(value: Record<string, unknown>, key: 'promptButtonEnabled' | 'clipButtonEnabled'): boolean {
+  const raw = value[key]
+  return typeof raw === 'boolean' ? raw : CONFIG_DEFAULTS[key]
 }
 
-/** Read one switch out of a raw settings value. */
-function flagOf(value: unknown, key: PromptHubButtonKey): boolean {
-  if (typeof value !== 'object' || value === null) return DEFAULTS[key]
-  const raw = (value as Record<string, unknown>)[key]
-  return typeof raw === 'boolean' ? raw : DEFAULTS[key]
-}
-
-/** Read the switch. */
-export function readButtonSwitches(scope: SettingsSnapshotRead | undefined): PromptHubButtonSwitches {
-  if (scope === undefined) return DEFAULTS
+/** Read the three config values, falling back to defaults for anything unreadable or invalid. */
+export function readPromptHubConfig(scope: SettingsSnapshotRead | undefined): ConfigValues {
+  if (scope === undefined) return { ...CONFIG_DEFAULTS }
   let snapshot: { readonly status: string; readonly value?: unknown }
   try {
     snapshot = scope.getSnapshot()
   } catch {
     // A throwing snapshot read must not take the composer down with it.
-    return DEFAULTS
+    return { ...CONFIG_DEFAULTS }
   }
-  const value = snapshot.status === 'ready' ? snapshot.value : undefined
-  return { promptButtonEnabled: flagOf(value, 'promptButtonEnabled') }
+  const raw = snapshot.status === 'ready' ? snapshot.value : undefined
+  if (typeof raw !== 'object' || raw === null) return { ...CONFIG_DEFAULTS }
+  const value = raw as Record<string, unknown>
+  const direction = value.clipAnchorDirection
+  return {
+    promptButtonEnabled: flagOf(value, 'promptButtonEnabled'),
+    clipButtonEnabled: flagOf(value, 'clipButtonEnabled'),
+    clipAnchorDirection: isClipAnchorDirection(direction) ? direction : CONFIG_DEFAULTS.clipAnchorDirection,
+  }
 }

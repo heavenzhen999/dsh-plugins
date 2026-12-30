@@ -4,4 +4,5 @@
  * @module dsh-prompt-hub/shared/types
  */
 
+export type { ClipAnchorDirection } from './clip-anchor.ts'
 export type { Config, ConfigValues } from './config.ts'

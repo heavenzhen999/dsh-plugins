@@ -4,6 +4,8 @@
  * @module dsh-prompt-hub/client/components/panels/clip-action
  */
 
+import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
+import type { ClipAnchorDirection } from '../../../shared/types/index.ts'
 import { KEY, type PromptHubKey } from '../../i18n/index.ts'
 
 /** 会话滚动容器：选区判根的唯一依据（不拿 body 兜底）。 */
@@ -31,8 +33,11 @@ const EDGE = 8
 /** 插件浮层的层级：高于词库浮层（990），剪藏提示在面板开着时也看得见。 */
 export const PLUGIN_SURFACE_LAYER = 995
 
-/** 浮标高度的一行估算：视口底部放不下时据此翻到选区上方（不引测量）。 */
+/** 浮标高度回退值：实测尺寸为 0 或不可用（含 jsdom）时用于定位与回退判定。 */
 export const BADGE_HEIGHT = 28
+
+/** 浮标宽度回退值：实测尺寸为 0 或不可用（含 jsdom）时用于四向定位与视口夹取。 */
+export const BADGE_WIDTH = 96
 
 /** 选区矩形（视口坐标）。 */
 export interface ClipSelectionRect {
@@ -44,14 +49,30 @@ export interface ClipSelectionRect {
   readonly height: number
 }
 
+/** 视口尺寸（用于定位与回退判定，可注入）。 */
+export interface ClipViewportSize {
+  readonly width: number
+  readonly height: number
+}
+
+/** 浮标尺寸（实测或注入）。 */
+export interface ClipBadgeSize {
+  readonly width: number
+  readonly height: number
+}
+
 /** 消息角色；判不出时为 `null`（只写采集时间，不伪造）。 */
 export type ClipSourceRole = 'user' | 'assistant' | null
 
-/** 状态模型：矩形 + trim 后的文本 + 角色；无选区时整个状态为 `null`。 */
-export interface ClipSelectionState {
-  readonly rect: ClipSelectionRect
+/** 建档入参的公共形态：trim 后的文本 + 消息角色（可无矩形，桌面端与网页端共用）。 */
+export interface ClipTextSelection {
   readonly text: string
   readonly role: ClipSourceRole
+}
+
+/** 状态模型：矩形 + trim 后的文本 + 角色；无选区时整个状态为 `null`。 */
+export interface ClipSelectionState extends ClipTextSelection {
+  readonly rect: ClipSelectionRect
 }
 
 /** 装配面交来的注入点与文案面。 */
@@ -62,6 +83,8 @@ export interface ClipActionShares {
   readonly onActivate?: (state: ClipSelectionState) => void
   /** 角色判定；缺省表示判不出（不伪造）。 */
   readonly resolveRole?: (anchor: Element | null) => ClipSourceRole
+  /** 锚点方向读取；缺省按配置默认方向（下），每次 render 读取。 */
+  readonly getDirection?: () => ClipAnchorDirection
 }
 
 /** 浮标对外面：读状态、读节点、手动重算、回收。 */
@@ -76,11 +99,6 @@ export interface ClipActionHandle {
   dismiss(): void
   /** 摘两个监听、摘浮标、置死。可重复调用。 */
   dispose(): void
-}
-
-/** 生命周期宿主（真实 `ctx`）：`effect` 的返回值即宿主侧的回收点。 */
-export interface ClipActionEffectHost {
-  effect(body: () => () => void, label?: string): unknown
 }
 
 /** 空矩形：连元素矩形都拿不到时的形状，位置仍可算（贴视口左上）。 */
@@ -107,15 +125,93 @@ function measureRect(range: Range, anchor: Element | null): ClipSelectionRect {
   return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height }
 }
 
-/** 浮标落点：左缘对齐选区，下方留间隙；底部放不下就翻到上方，两端再夹回视口内。 */
-export function positionOf(rect: ClipSelectionRect): { left: number; top: number } {
-  const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth
-  const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight
-  const left = clamp(rect.left, EDGE, Math.max(EDGE, viewportWidth - EDGE))
-  const below = rect.bottom + GAP
-  const fitsBelow = viewportHeight === 0 || below + BADGE_HEIGHT <= viewportHeight
-  const top = fitsBelow ? below : clamp(rect.top - GAP - BADGE_HEIGHT, EDGE, Math.max(EDGE, viewportHeight - EDGE))
-  return { left, top }
+const OPPOSITE_DIRECTION: Record<ClipAnchorDirection, ClipAnchorDirection> = {
+  down: 'up',
+  up: 'down',
+  left: 'right',
+  right: 'left',
+}
+
+function positiveOr(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback
+}
+
+function viewportSizeOf(viewport?: ClipViewportSize): ClipViewportSize {
+  if (viewport !== undefined) return viewport
+  if (typeof window === 'undefined') return { width: 0, height: 0 }
+  return { width: window.innerWidth, height: window.innerHeight }
+}
+
+function badgeSizeOf(badge?: ClipBadgeSize): ClipBadgeSize {
+  return {
+    width: positiveOr(badge?.width, BADGE_WIDTH),
+    height: positiveOr(badge?.height, BADGE_HEIGHT),
+  }
+}
+
+function candidateFor(
+  direction: ClipAnchorDirection,
+  rect: ClipSelectionRect,
+  badge: ClipBadgeSize,
+): { left: number; top: number } {
+  switch (direction) {
+    case 'up':
+      return { left: rect.left, top: rect.top - GAP - badge.height }
+    case 'left':
+      return { left: rect.left - GAP - badge.width, top: rect.top }
+    case 'right':
+      return { left: rect.right + GAP, top: rect.top }
+    default:
+      return { left: rect.left, top: rect.bottom + GAP }
+  }
+}
+
+function fitsInViewport(left: number, top: number, viewport: ClipViewportSize, badge: ClipBadgeSize): boolean {
+  if (viewport.width > 0 && (left < 0 || left + badge.width > viewport.width)) return false
+  if (viewport.height > 0 && (top < 0 || top + badge.height > viewport.height)) return false
+  return true
+}
+
+function clampAxis(value: number, size: number, extent: number): number {
+  if (extent <= 0) return value
+  const min = Math.min(EDGE, Math.max(0, extent - size))
+  const max = Math.max(min, extent - EDGE - size)
+  return clamp(value, min, Math.max(min, max))
+}
+
+function roundWithin(value: number, size: number, extent: number): number {
+  const rounded = Math.round(value)
+  if (extent <= 0) return rounded
+  return clamp(rounded, 0, Math.max(0, Math.floor(extent - size)))
+}
+
+/** 浮标落点：四向对齐选区，放不下先试对侧，仍放不下则夹回视口内并保持完整可见。 */
+export function positionOf(
+  rect: ClipSelectionRect,
+  direction: ClipAnchorDirection = CONFIG_DEFAULTS.clipAnchorDirection,
+  viewport?: ClipViewportSize,
+  badge?: ClipBadgeSize,
+): { left: number; top: number } {
+  const viewportSize = viewportSizeOf(viewport)
+  const badgeSize = badgeSizeOf(badge)
+  const preferred = candidateFor(direction, rect, badgeSize)
+  if (fitsInViewport(preferred.left, preferred.top, viewportSize, badgeSize)) {
+    return {
+      left: roundWithin(preferred.left, badgeSize.width, viewportSize.width),
+      top: roundWithin(preferred.top, badgeSize.height, viewportSize.height),
+    }
+  }
+  const opposite = candidateFor(OPPOSITE_DIRECTION[direction], rect, badgeSize)
+  if (fitsInViewport(opposite.left, opposite.top, viewportSize, badgeSize)) {
+    return {
+      left: roundWithin(opposite.left, badgeSize.width, viewportSize.width),
+      top: roundWithin(opposite.top, badgeSize.height, viewportSize.height),
+    }
+  }
+  return {
+    left: Math.round(clampAxis(preferred.left, badgeSize.width, viewportSize.width)),
+    top: Math.round(clampAxis(preferred.top, badgeSize.height, viewportSize.height)),
+  }
 }
 
 /** 建一个浮标实例。 */
@@ -153,15 +249,28 @@ export function createClipAction(shares: ClipActionShares): ClipActionHandle {
     surface.remove()
     surface = null
   }
+  const measureBadge = (element: HTMLElement): ClipBadgeSize => {
+    try {
+      const box = element.getBoundingClientRect()
+      return { width: box.width, height: box.height }
+    } catch {
+      return { width: 0, height: 0 }
+    }
+  }
   const render = (state: ClipSelectionState): void => {
     const element = surface ?? createSurface()
     surface = element
     const label = shares.t(KEY.clipSave)
     element.setAttribute('aria-label', label)
     element.textContent = label
-    const { left, top } = positionOf(state.rect)
-    element.style.left = `${Math.round(left)}px`
-    element.style.top = `${Math.round(top)}px`
+    const { left, top } = positionOf(
+      state.rect,
+      shares.getDirection?.() ?? CONFIG_DEFAULTS.clipAnchorDirection,
+      undefined,
+      measureBadge(element),
+    )
+    element.style.left = `${left}px`
+    element.style.top = `${top}px`
   }
 
   const readSelection = (): ClipSelectionState | null => {
@@ -221,24 +330,4 @@ export function createClipAction(shares: ClipActionShares): ClipActionHandle {
   recompute()
 
   return { state: () => current, surface: () => surface, recompute, dismiss, dispose }
-}
-
-/** 剪藏挂载面：装配面交出的「建实例 + 回收」二元组（浮标与其提示面同生共死）。 */
-export interface ClipActionMount {
-  /** 摘监听、摘浮标、回收提示宿主；可重复调用。 */
-  dispose(): void
-}
-
-/** 把剪藏挂载面挂进 `ctx.effect`，宿主卸载（或槽位重跑）时调用返回的 disposer。 */
-export function registerClipAction(
-  ctx: ClipActionEffectHost,
-  mount: () => ClipActionMount,
-  label = 'prompt-hub/clip-action',
-): void {
-  ctx.effect(() => {
-    const mounted = mount()
-    return () => {
-      mounted.dispose()
-    }
-  }, label)
 }
