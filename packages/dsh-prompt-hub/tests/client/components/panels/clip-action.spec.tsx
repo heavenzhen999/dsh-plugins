@@ -13,16 +13,19 @@ import {
   CLIP_BODY_MAX_LENGTH,
   buildClipCapture,
   buildClipDraft,
+  createClipCapture,
   mountClipAction,
   type ClipActionMount,
   type ClipActionMountShares,
   type ClipNotice,
+  type ClipTextSelection,
 } from '../../../../src/client/components/panels/clip-action-capture.ts'
 import { CLIP_TOAST_TEST_ID, ClipActionToast } from '../../../../src/client/components/panels/clip-action-toast.tsx'
 import type { PromptHubApiResult } from '../../../../src/client/behaviors/api.ts'
 import { createClientShares } from '../../../../src/client/behaviors/shares.ts'
 import { PROMPT_DISPLAY_TITLE_LENGTH, type PromptEntry } from '../../../../src/shared/prompt-entry.ts'
 import type { CreatePromptRequest } from '../../../../src/shared/protocol.ts'
+import type { ClipAnchorDirection } from '../../../../src/shared/types/index.ts'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -214,6 +217,14 @@ describe('剪藏建档 · 来源标记', () => {
   it('空白选区不产出载荷（不建空条目）', () => {
     expect(buildClipCapture(selectionOf('   \n\t ', null), () => new Date(CAPTURED_AT))).toBeNull()
   })
+
+  it('buildClipCapture 接受文本与角色入参（无矩形）并保留角色与采集时间', () => {
+    const selection: ClipTextSelection = { text: '一句话', role: 'assistant' }
+    const composed = buildClipCapture(selection, () => new Date(CAPTURED_AT))
+    expect(composed?.payload.title).toBe('一句话')
+    expect(composed?.payload.body).toBe('一句话')
+    expect(composed?.payload.source).toEqual({ role: 'assistant', capturedAt: CAPTURED_AT })
+  })
 })
 
 describe('剪藏建档 · 保存与反馈', () => {
@@ -333,6 +344,42 @@ describe('剪藏建档 · 保存与反馈', () => {
   })
 })
 
+describe('剪藏建档 · ClipTextSelection 公共入参', () => {
+  it('createClipCapture.save 以文本与角色入参建档：成功提示、清选区、关浮标与刷新', async () => {
+    const created: CreatePromptRequest[] = []
+    const notices: ClipNotice[] = []
+    const onSaved = vi.fn()
+    const clearSelection = vi.fn()
+    const dismiss = vi.fn()
+    const capture = createClipCapture({
+      create: async (input: CreatePromptRequest): Promise<PromptHubApiResult<PromptEntry>> => {
+        created.push(input)
+        return { ok: true, value: ENTRY }
+      },
+      notify: (notice: ClipNotice): void => {
+        notices.push(notice)
+      },
+      t: translate,
+      now: () => new Date(CAPTURED_AT),
+      clearSelection,
+      dismiss,
+      onSaved,
+    })
+    const selection: ClipTextSelection = { text: '  一句话\n第二行  ', role: 'user' }
+    const outcome = await capture.save(selection)
+
+    expect(outcome).toEqual({ ok: true, entry: ENTRY, truncated: false })
+    expect(created).toHaveLength(1)
+    expect(created[0]?.title).toBe('一句话')
+    expect(created[0]?.body).toBe('一句话\n第二行')
+    expect(created[0]?.source).toEqual({ role: 'user', capturedAt: CAPTURED_AT })
+    expect(notices).toEqual([{ tone: 'success', message: zh[KEY.clipSaved] }])
+    expect(clearSelection).toHaveBeenCalledTimes(1)
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(onSaved).toHaveBeenCalledWith(ENTRY)
+  })
+})
+
 describe('剪藏浮标 · 手势', () => {
   it('mousedown 阶段 preventDefault（真浏览器里 mousedown 会先折叠选区）', () => {
     mountClip()
@@ -347,6 +394,35 @@ describe('剪藏浮标 · 手势', () => {
 
     expect(down.defaultPrevented).toBe(true)
     expect(badge()).not.toBeNull()
+  })
+})
+
+describe('剪藏浮标 · 网页挂载方向读取', () => {
+  it('未提供 getDirection 时网页浮标按默认方向 down 定位', () => {
+    mountClip()
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 40, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+
+    const element = badge()
+    expect(element).not.toBeNull()
+    expect((element as HTMLElement).style.left).toBe('40px')
+    expect((element as HTMLElement).style.top).toBe('326px')
+  })
+
+  it('mountClipAction 把 getDirection 贯穿到浮标，方向切换后 recompute 按新方向重排', () => {
+    let direction: ClipAnchorDirection = 'down'
+    const { mount } = mountClip({ getDirection: () => direction })
+    const { paragraph } = makeConversation()
+    stubRect(paragraph, 200, 300, 120, 18)
+    selectText(paragraph.firstChild as Text)
+    expect(badge()?.style.left).toBe('200px')
+    expect(badge()?.style.top).toBe('326px')
+
+    direction = 'up'
+    mount.action.recompute()
+    expect(badge()?.style.left).toBe('200px')
+    expect(badge()?.style.top).toBe('264px')
   })
 })
 

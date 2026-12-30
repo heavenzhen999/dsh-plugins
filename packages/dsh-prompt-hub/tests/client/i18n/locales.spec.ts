@@ -91,6 +91,38 @@ describe('locales · 非空', () => {
   }
 })
 
+describe('locales · 剪藏配置文案', () => {
+  const clipConfigKeys: PromptHubKey[] = [
+    KEY.settingsClipButtonRow,
+    KEY.settingsClipButtonHint,
+    KEY.settingsClipAnchorRow,
+    KEY.settingsClipAnchorHint,
+    KEY.settingsClipAnchorUp,
+    KEY.settingsClipAnchorDown,
+    KEY.settingsClipAnchorLeft,
+    KEY.settingsClipAnchorRight,
+  ]
+
+  it('新增配置项文案键在 zh / en 均已登记且前缀属 settings 分区', () => {
+    for (const key of clipConfigKeys) {
+      expect(key.startsWith('settings.')).toBe(true)
+      expect(zh).toHaveProperty(key)
+      expect(en).toHaveProperty(key)
+    }
+  })
+
+  it('四向选项文案在两种语言内互不相同', () => {
+    const optionKeys = [
+      KEY.settingsClipAnchorUp,
+      KEY.settingsClipAnchorDown,
+      KEY.settingsClipAnchorLeft,
+      KEY.settingsClipAnchorRight,
+    ]
+    expect(new Set(optionKeys.map((key) => zh[key])).size).toBe(4)
+    expect(new Set(optionKeys.map((key) => en[key])).size).toBe(4)
+  })
+})
+
 describe('locales · 错误码咬合', () => {
   it('错误码全集与文案映射的键集一致', () => {
     expect(Object.keys(ERROR_KEY_BY_CODE).sort()).toEqual(Object.keys(PROMPT_HUB_STATUS_BY_CODE).sort())

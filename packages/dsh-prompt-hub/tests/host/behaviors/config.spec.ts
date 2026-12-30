@@ -6,6 +6,7 @@ import type { ConfigValues } from '../../../src/shared/types/index.ts'
 import * as hostEntry from '../../../src/host/index.ts'
 import * as schemaFace from '../../../src/host/behaviors/config.ts'
 import * as valueFace from '../../../src/shared/config.ts'
+import * as anchorFace from '../../../src/shared/clip-anchor.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PKG_ROOT = resolve(HERE, '..', '..', '..')
@@ -35,13 +36,25 @@ const schemaSource = stripComments(readFileSync(SCHEMA_FACE, 'utf8'))
 const countOf = (pattern: RegExp): number => schemaSource.match(pattern)?.length ?? 0
 
 describe('配置值面：字段的默认值', () => {
-  it('CONFIG_DEFAULTS 只有「提示词」按钮开关一项', () => {
+  it('CONFIG_DEFAULTS 含三项配置', () => {
     expect(defaults).toBeTypeOf('object')
-    expect(Object.keys(defaults).sort()).toEqual(['promptButtonEnabled'])
+    expect(Object.keys(defaults).sort()).toEqual(['clipAnchorDirection', 'clipButtonEnabled', 'promptButtonEnabled'])
   })
 
-  it('「提示词」按钮开关默认开', () => {
+  it('「提示词」按钮开关与剪藏入口开关默认开，锚点方向默认 down', () => {
     expect(defaults.promptButtonEnabled).toBe(true)
+    expect(defaults.clipButtonEnabled).toBe(true)
+    expect(defaults.clipAnchorDirection).toBe('down')
+  })
+
+  it('四向枚举常量与守卫', () => {
+    expect(anchorFace.CLIP_ANCHOR_DIRECTIONS).toEqual(['up', 'down', 'left', 'right'])
+    for (const direction of anchorFace.CLIP_ANCHOR_DIRECTIONS) {
+      expect(anchorFace.isClipAnchorDirection(direction)).toBe(true)
+    }
+    for (const invalid of ['diagonal', 'UP', '', null, undefined, 1, true]) {
+      expect(anchorFace.isClipAnchorDirection(invalid)).toBe(false)
+    }
   })
 })
 
@@ -85,6 +98,31 @@ describe('配置 schema 面：volatile 字段集与值面键集一一对应', ()
     expect(fromConstant).toBe(valueFaceKeys().length)
     expect(total).toBe(fromConstant)
     expect(volatileMarked).toBe(valueFaceKeys().length)
+  })
+})
+
+describe('配置 schema 面：方向枚举与默认值解析', () => {
+  type ParsedConfig = Record<string, { get(): unknown }>
+  const parse = (raw: Record<string, unknown>): ParsedConfig =>
+    (schemaFace.Config as unknown as (value: Record<string, unknown>) => ParsedConfig)(raw)
+
+  it('不传值时三项均回落到 CONFIG_DEFAULTS', () => {
+    const parsed = parse({})
+    expect(parsed.promptButtonEnabled?.get()).toBe(defaults.promptButtonEnabled)
+    expect(parsed.clipButtonEnabled?.get()).toBe(defaults.clipButtonEnabled)
+    expect(parsed.clipAnchorDirection?.get()).toBe(defaults.clipAnchorDirection)
+  })
+
+  it('clipAnchorDirection 接受四向枚举值', () => {
+    for (const direction of anchorFace.CLIP_ANCHOR_DIRECTIONS) {
+      expect(parse({ clipAnchorDirection: direction }).clipAnchorDirection?.get()).toBe(direction)
+    }
+  })
+
+  it('clipAnchorDirection 拒绝非法值', () => {
+    for (const invalid of ['diagonal', 'UP', '', 'north']) {
+      expect(() => parse({ clipAnchorDirection: invalid })).toThrow()
+    }
   })
 })
 

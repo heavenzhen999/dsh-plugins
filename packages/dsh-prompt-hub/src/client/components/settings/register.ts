@@ -11,7 +11,7 @@ import { SettingsCard } from './settings-card.tsx'
 /** 本插件在 profile 里的包名（= `cordis.patch.yml` 插入行的 `name`）。 */
 export const PLUGIN_PACKAGE_NAME = '@heavenzhen999/dsh-prompt-hub'
 
-/** 把单字段卡注册到宿主按包配置槽 `plugins.bundle.config`。 */
+/** 把三项字段的设置卡注册到宿主按包配置槽 `plugins.bundle.config`。 */
 export function registerSettingsCard(ctx: ConfigSlotContext): () => void {
   return registerBundleConfigPage(ctx, {
     packageName: PLUGIN_PACKAGE_NAME,

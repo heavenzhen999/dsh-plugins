@@ -58,8 +58,16 @@ export const KEY = {
   settingsTitle: 'settings.title',
   settingsDescription: 'settings.description',
   settingsRowPromptButton: 'settings.rowPromptButton',
-  /** 该字段的说明位：常态说明（本包单字段，无假态分支）。 */
+  /** 该字段的说明位：常态说明。 */
   settingsHintPromptButton: 'settings.hintPromptButton',
+  settingsClipButtonRow: 'settings.clipButtonRow',
+  settingsClipButtonHint: 'settings.clipButtonHint',
+  settingsClipAnchorRow: 'settings.clipAnchorRow',
+  settingsClipAnchorHint: 'settings.clipAnchorHint',
+  settingsClipAnchorUp: 'settings.clipAnchorUp',
+  settingsClipAnchorDown: 'settings.clipAnchorDown',
+  settingsClipAnchorLeft: 'settings.clipAnchorLeft',
+  settingsClipAnchorRight: 'settings.clipAnchorRight',
   /** 字段行常驻复位文字按钮（宿主词典原文「恢复默认」）。 */
   settingsResetDefault: 'settings.resetDefault',
   /** 草稿无法解析时说明位的替换文案。 */
@@ -124,9 +132,17 @@ export const zh = {
   [KEY.clipTruncated]: '已截断为前 8000 字符',
 
   [KEY.settingsTitle]: '提示词库',
-  [KEY.settingsDescription]: '词库按钮的配置。',
+  [KEY.settingsDescription]: '提示词按钮、剪藏入口与锚点方向的配置。',
   [KEY.settingsRowPromptButton]: '「提示词」按钮',
   [KEY.settingsHintPromptButton]: '在输入框旁显示「提示词」按钮，点开后可从词库插入或覆盖草稿。',
+  [KEY.settingsClipButtonRow]: '剪藏入口',
+  [KEY.settingsClipButtonHint]: '在聊天文本选区提供「存为提示词」入口：桌面端为右键菜单项，网页端为选区旁的浮标。',
+  [KEY.settingsClipAnchorRow]: '锚点方向',
+  [KEY.settingsClipAnchorHint]: '剪藏浮标相对选区的位置；仅在网页端生效。',
+  [KEY.settingsClipAnchorUp]: '上',
+  [KEY.settingsClipAnchorDown]: '下',
+  [KEY.settingsClipAnchorLeft]: '左',
+  [KEY.settingsClipAnchorRight]: '右',
   [KEY.settingsResetDefault]: SHELL_TEXT_ZH[SHELL_KEY.resetDefault],
   [KEY.settingsInvalidValue]: SHELL_TEXT_ZH[SHELL_KEY.invalidValue],
 
@@ -183,10 +199,19 @@ export const en = {
   [KEY.clipTruncated]: 'Truncated to the first 8000 characters',
 
   [KEY.settingsTitle]: 'Prompt Library',
-  [KEY.settingsDescription]: 'Settings for the prompt library button.',
+  [KEY.settingsDescription]: 'Settings for the prompt button, clip entry and anchor direction.',
   [KEY.settingsRowPromptButton]: '“Prompt” button',
   [KEY.settingsHintPromptButton]:
     'Show the “Prompt” button beside the composer to insert or overwrite a draft from the library.',
+  [KEY.settingsClipButtonRow]: 'Clip entry',
+  [KEY.settingsClipButtonHint]:
+    'Offer “Save as prompt” for selected chat text: a context-menu item on desktop and a badge beside the selection on the web.',
+  [KEY.settingsClipAnchorRow]: 'Anchor direction',
+  [KEY.settingsClipAnchorHint]: 'Where the clip badge appears relative to the selection; applies on the web only.',
+  [KEY.settingsClipAnchorUp]: 'Up',
+  [KEY.settingsClipAnchorDown]: 'Down',
+  [KEY.settingsClipAnchorLeft]: 'Left',
+  [KEY.settingsClipAnchorRight]: 'Right',
   [KEY.settingsResetDefault]: SHELL_TEXT_EN[SHELL_KEY.resetDefault],
   [KEY.settingsInvalidValue]: SHELL_TEXT_EN[SHELL_KEY.invalidValue],
 
