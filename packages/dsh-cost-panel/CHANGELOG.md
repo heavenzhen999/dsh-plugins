@@ -1,5 +1,15 @@
 # @heavenzhen999/dsh-cost-panel
 
+## 0.4.0
+
+### Minor Changes
+
+- [#26](https://github.com/heavenzhen999/dsh-plugins/pull/26) [`f27653b`](https://github.com/heavenzhen999/dsh-plugins/commit/f27653b677ba136b83d4e796f05478e577f93db9) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 新增「快速添加」：成本面板设置卡实例区在「新增 Config Provider」旁新增入口，打开候选列表弹窗（默认全选）并按候选顺序逐个创建所选实例；`/state` 下发可选的 `quickAddSuggestions`（官方通道按身份匹配、自定义通道按规范化地址精确匹配官方端点），创建成功后候选即时剔除，部分失败保留弹窗与失败项供重试、全部失败列表不变，刷新失败时以本地成功集合防重复。
+
+### Patch Changes
+
+- [#26](https://github.com/heavenzhen999/dsh-plugins/pull/26) [`f27653b`](https://github.com/heavenzhen999/dsh-plugins/commit/f27653b677ba136b83d4e796f05478e577f93db9) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 配置页配置节统一收敛为共享卡片容器与卡内「配置」标题，标签在卡内首项之前、保存按钮落卡内底部；成本面板刷新区与动作行之间只保留一条顶层分隔线，Open Design 两个配置段之间补一条顶层分隔线，Figma 验证段顶边补同值分隔线。
+
 ## 0.3.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-cost-panel",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Read-only LLM provider balance and session cost panel for DeepSeek Harness Web GUI: sidebar quota bars for each configured instance, a settings page, and the session_usage and cost_route_pick tools.",
   "keywords": [
     "balance",

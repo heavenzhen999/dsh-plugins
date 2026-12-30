@@ -1,5 +1,15 @@
 # @heavenzhen999/dsh-session-notification
 
+## 0.4.0
+
+### Minor Changes
+
+- [#28](https://github.com/heavenzhen999/dsh-plugins/pull/28) [`c3f4ca2`](https://github.com/heavenzhen999/dsh-plugins/commit/c3f4ca2d30a66c8c80b3c704db258fbfac016309) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 提醒判定与调度迁至宿主并新增系统通知：宿主侧统一完成候选判定、完成等待策略、未处理重复提醒、静音时段与多页面单播，客户端改为按宿主下发的提醒播放声音；桌面端发系统通知、网页端发浏览器通知，点击通知回到对应会话；设置卡新增等待策略、重复提醒、系统提醒与静音时段等配置项。
+
+### Patch Changes
+
+- [#26](https://github.com/heavenzhen999/dsh-plugins/pull/26) [`f27653b`](https://github.com/heavenzhen999/dsh-plugins/commit/f27653b677ba136b83d4e796f05478e577f93db9) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 声音提醒配置节在「音量」与完成 / 提问 / 授权三个事件分组之间各补一条顶层分隔线，首项之前与保存之前不加线、组内试听与上传保持无额外分隔线；分组留白改由组内行首内衬与组尾尾缝承担，使分隔线两侧等距。
+
 ## 0.3.0
 
 ### Minor Changes

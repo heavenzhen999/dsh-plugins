@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-prompt-hub
 
+## 0.4.0
+
+### Minor Changes
+
+- [#27](https://github.com/heavenzhen999/dsh-plugins/pull/27) [`2783885`](https://github.com/heavenzhen999/dsh-plugins/commit/27838850d61ecc2156c25add8675dcf65ff9f022) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 剪藏入口拆出独立开关 `clipButtonEnabled`；桌面端新增聊天文本右键剪藏入口，网页端剪藏浮标按 `clipAnchorDirection` 定位；三项配置在桌面端与网页端设置卡中均提供标签、说明与「恢复默认」。
+
 ## 0.3.0
 
 ### Minor Changes
