@@ -1,6 +1,7 @@
 /**
  * locale 字典与 fmt 工具（node 环境）：zh/en key 集完全一致（双向）；en 镜像值非空；既有表全量键；
- * 键集终态 == 既有表 + 设置卡键 + 新增 4 类（`menu.toggle` / `open.title` / `open.error` + 35 项 `app.<id>`）；
+ * 键集终态 == 既有表 + 设置卡键 + 复制目录开关键 + 已安装软件表格键 + 新增 4 类（`menu.toggle` / `open.title` / `open.error` + 35 项 `app.<id>`）；
+ * `KEY` 每个取值在 zh/en 两侧都有非空词条（界面不出现未命中字典的新文案）；父项文案为「在应用中打开 / Open in」；
  * fmt 插值/缺参保留；error.* 静态串；app.* 官方 34 项**逐字镜像官方** zh/en 文案（含泛化「终端」行 `app.terminal`），
  * 本包追加 `app.qoder` 单列（品牌名不翻译）；名册键锁 35 项、语言切换后 Qoder 行文案即时更新、失败/SSH 提示复用既有错误键。
  */
@@ -40,6 +41,28 @@ const MENU_KEYS = [
   'open.workspaceDefault',
   'open.workspaceIn',
   'open.workspaceError',
+] as const satisfies readonly OpenInEditorKey[]
+
+/** 第三个开关（复制目录行）的文案键。 */
+const COPY_DIRECTORY_KEYS = [
+  'settings.showCopyDirectory.label',
+  'settings.showCopyDirectory.description',
+] as const satisfies readonly OpenInEditorKey[]
+
+/** 已安装软件表格的文案键（块标题/说明、列头、行操作、加载/空/错误/只读态）。 */
+const EDITOR_PREFERENCES_KEYS = [
+  'settings.editorPreferences.label',
+  'settings.editorPreferences.description',
+  'settings.editorPreferences.columnApp',
+  'settings.editorPreferences.columnVisible',
+  'settings.editorPreferences.columnOrder',
+  'settings.editorPreferences.showApp',
+  'settings.editorPreferences.moveUp',
+  'settings.editorPreferences.moveDown',
+  'settings.editorPreferences.loading',
+  'settings.editorPreferences.empty',
+  'settings.editorPreferences.error',
+  'settings.editorPreferences.readOnly',
 ] as const satisfies readonly OpenInEditorKey[]
 
 const WORKSPACE_MENU_KEYS = [
@@ -133,10 +156,12 @@ describe('· locales 字典（L1-L4）', () => {
     }
   })
 
-  it('L1d: 键集终态 == 既有表 + 设置卡键 + 01 新增（3 键 + 35 项 app.*），无旧键残留', () => {
+  it('L1d: 键集终态 == 既有表 + 设置卡键 + 复制目录开关键 + 表格键 + 新增（3 键 + 35 项 app.*），无旧键残留', () => {
     const expected = [
       ...TABLE_KEYS,
       ...CARD_KEYS,
+      ...COPY_DIRECTORY_KEYS,
+      ...EDITOR_PREFERENCES_KEYS,
       ...MENU_KEYS,
       ...Object.keys(OFFICIAL_APP_ZH),
       ...Object.keys(LOCAL_APP_NAMES),
@@ -170,27 +195,48 @@ describe('· locales 字典（L1-L4）', () => {
     expect(Object.keys(zh).slice().sort()).toEqual(Object.keys(en).slice().sort())
   })
 
-  it('L1i: 两项配置说明与设置卡描述与新语义一致（去掉旧编辑器行口径）', () => {
+  it('L1i: 三个开关说明与卡片描述只陈述各自职责（复制目录为独立顶层行，父项名为「在应用中打开」）', () => {
     expect(zh['settings.description']).not.toContain('编辑器行')
     expect(en['settings.description']).not.toMatch(/editor rows/i)
-    expect(zh['settings.showWorkspaceMenu.description']).toContain('复制目录')
-    expect(en['settings.showWorkspaceMenu.description']).toContain('Copy directory')
+    for (const [key, value] of [
+      ['settings.description', zh['settings.description']],
+      ['settings.description', en['settings.description']],
+      ['settings.showMenuItems.description', zh['settings.showMenuItems.description']],
+      ['settings.showMenuItems.description', en['settings.showMenuItems.description']],
+      ['settings.showWorkspaceMenu.description', zh['settings.showWorkspaceMenu.description']],
+      ['settings.showWorkspaceMenu.description', en['settings.showWorkspaceMenu.description']],
+    ] as const) {
+      expect(value, `${key} 未按父项新名「在应用中打开 / Open in」表述`).toMatch(/在应用中打开|Open in/)
+    }
+    for (const [key, value] of [...Object.entries(zh), ...Object.entries(en)]) {
+      expect(value, `${key} 仍把复制目录写成子菜单内的一行`).not.toMatch(
+        /已装编辑器与「复制目录」|installed editors and Copy directory/i,
+      )
+    }
+    for (const key of ['settings.showMenuItems.description', 'settings.showWorkspaceMenu.description'] as const) {
+      expect(zh[key], `zh ${key} 未说明复制目录由自身开关控制`).toContain('复制目录')
+      expect(en[key], `en ${key} 未说明复制目录由自身开关控制`).toContain('Copy directory')
+    }
   })
 
-  it('L1j: 会话菜单开关新文案逐字对齐 design，且无旧「覆盖」/Override 口径', () => {
-    expect(zh['settings.showMenuItems.label']).toBe('会话菜单打开方式')
-    expect(en['settings.showMenuItems.label']).toBe('Session menu Open with')
+  it('L1j: 三个开关的显示名与说明逐字为新文案，且无旧「覆盖」/Override 口径', () => {
+    expect(zh['settings.showMenuItems.label']).toBe('会话菜单打开入口')
+    expect(en['settings.showMenuItems.label']).toBe('Session menu open entry')
     expect(zh['settings.showMenuItems.description']).toBe(
-      '在会话头「更多」菜单与会话行菜单提供本包的「打开方式」子菜单（已装编辑器与「复制目录」）；关闭后这两个菜单里不显示本包的入口。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
+      '在会话头「更多」菜单与会话行菜单提供本包的「在应用中打开」子菜单（只列已装编辑器）；关闭后这两个菜单不显示该入口。「复制目录」是独立顶层行，由它自己的开关控制，本开关不影响它或工作区菜单。',
     )
     expect(en['settings.showMenuItems.description']).toBe(
-      "Show this plugin's Open with submenu (installed editors and Copy directory) in the session header More menu and the session row menu; when off, these two menus do not show this plugin's entry. This switch and the workspace-row menu switch are independent: changing one never affects the other menu.",
+      "Show this plugin's Open in submenu (installed editors only) in the session header More menu and the session row menu; when off, neither menu shows this entry. Copy directory is a separate top-level row with its own switch: changing this switch never affects it or the workspace menu.",
     )
+    expect(zh['settings.showWorkspaceMenu.label']).toBe('工作区菜单打开入口')
+    expect(en['settings.showWorkspaceMenu.label']).toBe('Workspace menu open entry')
+    expect(zh['settings.showCopyDirectory.label']).toBe('复制目录行')
+    expect(en['settings.showCopyDirectory.label']).toBe('Copy directory row')
     expect(zh['settings.description']).toBe(
-      '控制会话「更多」菜单与会话行菜单是否显示本包的打开方式入口，以及工作区行菜单是否显示本包的打开菜单。',
+      '控制会话「更多」菜单、会话行菜单与工作区「…」菜单的「在应用中打开」入口与「复制目录」行，并在下方表格中调整已安装软件的显示与顺序。',
     )
     expect(en['settings.description']).toBe(
-      "Control whether the session More menu and session row menu show this plugin's Open with entry, and whether the workspace row menu shows this plugin's open menu.",
+      'Control the Open in entry and the Copy directory row in the session More menu, session row menu, and workspace "…" menu, and adjust installed-app visibility and order in the table below.',
     )
     for (const [key, value] of Object.entries(zh)) {
       expect(value, `zh ${key} 仍含旧覆盖口径`).not.toContain('覆盖')
@@ -240,13 +286,60 @@ describe('· locales 字典（L1-L4）', () => {
     expect(en['menu.item.copyPath']).toBe('Copy directory')
   })
 
-  it('menu.toggle / open.title / open.error 文案', () => {
-    expect(zh['menu.toggle']).toBe('打开方式')
-    expect(en['menu.toggle']).toBe('Open with')
+  it('menu.toggle 为父项新文案「在应用中打开 / Open in」，open.title 与 open.error 不变', () => {
+    expect(zh['menu.toggle']).toBe('在应用中打开')
+    expect(en['menu.toggle']).toBe('Open in')
+    for (const [lang, value] of [
+      ['zh', zh['menu.toggle']],
+      ['en', en['menu.toggle']],
+    ] as const) {
+      expect(value, `${lang} 父项文案仍为旧「打开方式 / Open with」`).not.toMatch(/打开方式|Open with/i)
+    }
     expect(zh['open.title']).toBe('用 {app} 打开')
     expect(en['open.title']).toBe('Open with {app}')
     expect(zh['open.error']).toBe('打开失败')
     expect(en['open.error']).toBe('Failed to open')
+  })
+
+  it('KEY 每个取值都在 zh / en 两侧有非空词条（界面不出现未命中字典的新文案）', () => {
+    const zhText = zh as Readonly<Record<string, string>>
+    const enText = en as Readonly<Record<string, string>>
+    const values = Object.values(KEY)
+    expect(new Set(values).size, 'KEY 取值重复').toBe(values.length)
+    for (const key of values) {
+      expect(Object.hasOwn(zh, key), `zh 缺 key: ${key}`).toBe(true)
+      expect(Object.hasOwn(en, key), `en 缺 key: ${key}`).toBe(true)
+      expect(zhText[key].trim().length, `zh 空值: ${key}`).toBeGreaterThan(0)
+      expect(enText[key].trim().length, `en 空值: ${key}`).toBeGreaterThan(0)
+      expect(zhText[key], `zh 回显键名: ${key}`).not.toBe(key)
+      expect(enText[key], `en 回显键名: ${key}`).not.toBe(key)
+    }
+  })
+
+  it('已安装软件表格键齐备：列头、行操作与加载/空/错误/只读四态，块级恢复默认复用共享复位文案', () => {
+    const zhText = zh as Readonly<Record<string, string>>
+    const enText = en as Readonly<Record<string, string>>
+    for (const key of [...COPY_DIRECTORY_KEYS, ...EDITOR_PREFERENCES_KEYS]) {
+      expect(zhText[key].trim().length, `zh 空值: ${key}`).toBeGreaterThan(0)
+      expect(enText[key].trim().length, `en 空值: ${key}`).toBeGreaterThan(0)
+    }
+    const statusKeys = [
+      KEY.editorPreferencesLoading,
+      KEY.editorPreferencesEmpty,
+      KEY.editorPreferencesError,
+      KEY.editorPreferencesReadOnly,
+    ]
+    expect(new Set(statusKeys).size, '四态文案键重复').toBe(4)
+    for (const key of statusKeys) {
+      expect(zhText[key], `zh ${key}`).not.toMatch(/\{\w+\}/)
+      expect(enText[key], `en ${key}`).not.toMatch(/\{\w+\}/)
+    }
+    const withPlaceholder = EDITOR_PREFERENCES_KEYS.filter((key) => /\{\w+\}/.test(zhText[key]))
+    expect(withPlaceholder).toEqual([KEY.editorPreferencesShowApp])
+    expect(fmt(zhText[KEY.editorPreferencesShowApp], { app: 'VS Code' })).toBe('显示 VS Code')
+    expect(fmt(enText[KEY.editorPreferencesShowApp], { app: 'VS Code' })).toBe('Show VS Code')
+    expect(zhText[KEY.settingsResetDefault]).toBe('恢复默认')
+    expect(enText[KEY.settingsResetDefault]).toBe('Restore default')
   })
 
   it('工作区行菜单 4 键（zh 真源引用；en 同键集非空；仅 open.workspaceIn 带 {name}，全文无 {path}）', () => {

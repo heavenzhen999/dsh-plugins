@@ -4,6 +4,7 @@
  * @module dsh-open-in-editor/shared/config
  */
 import type { ConfigValues } from './types/config.ts'
+import type { EditorPreference } from './types/editor-preference.ts'
 
 /** profile 条目 id（= `cordis.patch.yml` 的 `id` = client locale NS = 设置表单命名空间）。 */
 export const ENTRY_ID = 'heavenzhen999-dsh-open-in-editor'
@@ -16,4 +17,6 @@ export const ENTRY_ID = 'heavenzhen999-dsh-open-in-editor'
 export const CONFIG_DEFAULTS = {
   showMenuItems: true,
   showWorkspaceMenu: true,
+  showCopyDirectory: true,
+  editorPreferences: [] as EditorPreference[],
 } satisfies ConfigValues

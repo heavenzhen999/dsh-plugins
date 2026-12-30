@@ -451,7 +451,7 @@ describe('· 上下文菜单服务接线', () => {
     for (const registration of iconRegistrations) expect(registration.dispose).toHaveBeenCalledTimes(1)
   })
 
-  it('工作区菜单开关关闭先注销整块贡献且不再注册，重开后按新状态重新注册；旧第三配置键不参与门控', () => {
+  it('工作区贡献按「工作区开关 OR 复制行」挂载：只剩复制行仍注册，两者都关才注销，重开后重挂；旧第三配置键不参与门控', () => {
     const { binder, setValue } = makeBindableScope({})
     const fakeMenus = makeFakeContextMenus()
     const { ctx } = makeCtx({ configForms: binder, services: { contextMenus: fakeMenus.impl } })
@@ -461,11 +461,16 @@ describe('· 上下文菜单服务接线', () => {
     const first = fakeMenus.workspaceRegistrations[0]!
 
     setValue({ showWorkspaceMenu: false })
+    expect(first.dispose).not.toHaveBeenCalled()
+    expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
+    expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
+
+    setValue({ showWorkspaceMenu: false, showCopyDirectory: false })
     expect(first.dispose).toHaveBeenCalledTimes(1)
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
 
-    setValue({ showWorkspaceMenu: true, showWorkspaceEditorRows: false })
+    setValue({ showWorkspaceMenu: true, showCopyDirectory: true, showWorkspaceEditorRows: false })
     expect(fakeMenus.workspaceRegistrations).toHaveLength(2)
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
     expect(fakeMenus.workspaceRegistrations[1]!.contribution).toMatchObject({
@@ -519,27 +524,27 @@ describe('· 上下文菜单服务接线', () => {
     expect(provideCalls).toHaveLength(1)
   })
 
-  it('开关连续切换与无关设置变化不触发重复 id 抛错，活动贡献始终与工作区开关一致', () => {
-    const { binder, setValue } = makeBindableScope({ showWorkspaceMenu: false })
+  it('开关连续切换与无关设置变化不触发重复 id 抛错，活动贡献始终与工作区 OR 门一致', () => {
+    const { binder, setValue } = makeBindableScope({ showWorkspaceMenu: false, showCopyDirectory: false })
     const fakeMenus = makeFakeContextMenus()
     const { ctx, injectCalls } = makeCtx({ configForms: binder, services: { contextMenus: fakeMenus.impl } })
     expect(() => apply(ctx)).not.toThrow()
     expect(fakeMenus.workspaceRegistrations).toHaveLength(0)
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
 
-    expect(() => setValue({ showWorkspaceMenu: true })).not.toThrow()
+    expect(() => setValue({ showWorkspaceMenu: true, showCopyDirectory: true })).not.toThrow()
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
 
-    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: true })).not.toThrow()
+    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: true })).not.toThrow()
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
 
-    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: false })).not.toThrow()
+    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false })).not.toThrow()
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
 
-    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: true })).not.toThrow()
+    expect(() => setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: true })).not.toThrow()
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(2)
     expect(injectCalls.filter((call) => call.slot === CONTEXT_MENU_ICON_SLOT)).toHaveLength(1)
@@ -590,8 +595,12 @@ describe('· 上下文菜单服务接线', () => {
     }
   })
 
-  it('两开关均关闭：设置卡仍注册（早退前），两菜单都摘除；开关重新打开后各自恢复', () => {
-    const { binder, setValue } = makeBindableScope({ showMenuItems: false, showWorkspaceMenu: false })
+  it('三开关全关：设置卡仍注册（早退前），两菜单都摘除；任一开关重新打开后各自恢复', () => {
+    const { binder, setValue } = makeBindableScope({
+      showMenuItems: false,
+      showWorkspaceMenu: false,
+      showCopyDirectory: false,
+    })
     const fakeMenus = makeFakeContextMenus()
     const { ctx, injectCalls, registerCalls, getCalls } = makeCtx({
       configForms: binder,
@@ -600,8 +609,8 @@ describe('· 上下文菜单服务接线', () => {
     apply(ctx)
     expect(getCalls).toEqual(['configForms', 'sessions', 'contextMenus'])
     expect(injectCalls.map((call) => call.slot)).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONTEXT_MENU_ICON_SLOT])
-    expect(fakeMenus.workspaceRegistrations).toHaveLength(0)
-    expect(fakeMenus.activeWorkspaceIds()).toEqual([])
+    expect(fakeMenus.registrations).toHaveLength(0)
+    expect(fakeMenus.activeIds()).toEqual([])
 
     const cardInject = injectCalls.find((call) => call.slot === PLUGINS_BUNDLE_CONFIG_SLOT)!
     cardInject.factory()
@@ -612,9 +621,12 @@ describe('· 上下文菜单服务接线', () => {
       locale: NS,
     })
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
-    setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    expect(fakeMenus.activeIds().sort()).toEqual(
+      [`session:${SESSION_MENU_CONTRIBUTION_ID}`, `sessionHeader:${SESSION_MENU_CONTRIBUTION_ID}`].sort(),
+    )
+    setValue({ showMenuItems: true, showWorkspaceMenu: true, showCopyDirectory: true })
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
   })
 
@@ -631,7 +643,7 @@ describe('· 上下文菜单服务接线', () => {
     setValue({ showMenuItems: true, showWorkspaceMenu: true })
     expect(fakeMenus.activeWorkspaceIds()).toEqual([WORKSPACE_MENU_CONTRIBUTION_ID])
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
   })
@@ -716,7 +728,9 @@ describe('· 会话菜单贡献接线（默认注册、双开关、cwd 与生命
       source !== null &&
       typeof (source as { getSnapshot?: unknown }).getSnapshot === 'function' &&
       typeof (source as { subscribe?: unknown }).subscribe === 'function'
-    expect(observe.some((source) => source !== sessions.list && hasSnapshotApi(source))).toBe(true)
+    // locale + 会话列表 + 设置快照三个源都在：设置变化也要重新解析。
+    expect(observe).toHaveLength(3)
+    expect(observe.every((source) => source === sessions.list || hasSnapshotApi(source))).toBe(true)
 
     const resolve = (target: 'session' | 'sessionHeader') =>
       byTarget(target).resolve!(
@@ -729,12 +743,16 @@ describe('· 会话菜单贡献接线（默认注册、双开关、cwd 与生命
 
     sessions.setCwd('s1', '/ws/late')
     const actions = await resolve('session')
-    expect(actions.map((action) => action.id)).toEqual(['openWith'])
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
     const children = actions[0]!.children ?? []
-    expect(children.map((action) => action.id)).toEqual(['editor:vscode', 'copy-path'])
+    expect(children.map((action) => action.id)).toEqual(['editor:vscode'])
+    expect(actions[0]!.separatorBefore).toBeUndefined()
+    expect(actions[1]!.separatorBefore).toBe(true)
     const headerActions = await resolve('sessionHeader')
+    expect(headerActions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
     expect(headerActions[0]!.separatorBefore).toBe(true)
-    expect(headerActions[0]!.children?.map((action) => action.id)).toEqual(['editor:vscode', 'copy-path'])
+    expect(headerActions[0]!.children?.map((action) => action.id)).toEqual(['editor:vscode'])
+    expect(headerActions[1]!.separatorBefore).toBe(true)
     expect(fetchCalls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.editors))).toHaveLength(1)
 
     await children[0]!.run?.()
@@ -760,13 +778,13 @@ describe('· 会话菜单贡献接线（默认注册、双开关、cwd 与生命
     expect(headerFirst!.contribution.target).toBe('sessionHeader')
     expect(workspaceFirst!.contribution.target).toBe('workspace')
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(workspaceFirst!.dispose).toHaveBeenCalledTimes(1)
     expect(sessionFirst!.dispose).not.toHaveBeenCalled()
     expect(headerFirst!.dispose).not.toHaveBeenCalled()
     expect(fakeMenus.activeIds().sort()).toEqual(sessionKeys.sort())
 
-    setValue({ showMenuItems: false, showWorkspaceMenu: false })
+    setValue({ showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(sessionFirst!.dispose).toHaveBeenCalledTimes(1)
     expect(headerFirst!.dispose).toHaveBeenCalledTimes(1)
     expect(fakeMenus.registrations).toHaveLength(3)
@@ -781,7 +799,7 @@ describe('· 会话菜单贡献接线（默认注册、双开关、cwd 与生命
       locale: NS,
     })
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(fakeMenus.registrations).toHaveLength(5)
     expect(fakeMenus.activeIds().sort()).toEqual(sessionKeys.sort())
     const sessionSecond = fakeMenus.registrations.slice(3)
@@ -789,13 +807,70 @@ describe('· 会话菜单贡献接线（默认注册、双开关、cwd 与生命
       sessionKeys.sort(),
     )
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: false, showWorkspaceEditorRows: false })
+    setValue({
+      showMenuItems: true,
+      showWorkspaceMenu: false,
+      showCopyDirectory: false,
+      showWorkspaceEditorRows: false,
+    })
     expect(fakeMenus.registrations).toHaveLength(5)
     for (const record of sessionSecond) expect(record.dispose).not.toHaveBeenCalled()
 
-    setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    setValue({ showMenuItems: true, showWorkspaceMenu: true, showCopyDirectory: true })
     expect(fakeMenus.registrations).toHaveLength(6)
     expect(fakeMenus.activeIds().sort()).toEqual([...sessionKeys, workspaceKey].sort())
+  })
+
+  it('设置变化只重解析不重挂：resolve 读最新快照，复制行开关单独控制顶层复制行（OR 门）', async () => {
+    const { binder, setValue } = makeBindableScope({
+      showMenuItems: true,
+      showWorkspaceMenu: true,
+      showCopyDirectory: true,
+    })
+    const fakeMenus = makeFakeContextMenus()
+    const sessions = makeSessionList({ s1: '/ws/session' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        if (String(url).includes(OPEN_IN_EDITOR_API.editors)) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              editors: [{ id: 'vscode', name: 'vscode', resolved: '/usr/bin/code', default: true, icon: null }],
+            }),
+          } as unknown as Response
+        }
+        throw new Error(`unexpected fetch: ${String(url)}`)
+      }),
+    )
+    const { ctx } = makeCtx({
+      configForms: binder,
+      services: { contextMenus: fakeMenus.impl },
+      sessions: { list: sessions.list },
+    })
+    apply(ctx)
+    const sessionRecord = fakeMenus.registrations.find((record) => record.contribution.target === 'session')!
+    const resolve = (): readonly ContextMenuAction[] | Promise<readonly ContextMenuAction[]> =>
+      sessionRecord.contribution.resolve!({ sessionId: 's1', displayTitle: '会话 1' }, new AbortController().signal)
+
+    expect(((await resolve()) as readonly ContextMenuAction[]).map((action) => action.id)).toEqual([
+      'openWith',
+      'copy-path',
+    ])
+
+    setValue({ showMenuItems: true, showWorkspaceMenu: true, showCopyDirectory: false })
+    expect(fakeMenus.registrations).toHaveLength(3)
+    expect(sessionRecord.dispose).not.toHaveBeenCalled()
+    expect(((await resolve()) as readonly ContextMenuAction[]).map((action) => action.id)).toEqual(['openWith'])
+
+    setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: true })
+    expect(fakeMenus.registrations).toHaveLength(3)
+    expect(((await resolve()) as readonly ContextMenuAction[]).map((action) => action.id)).toEqual(['copy-path'])
+
+    setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: false })
+    expect(sessionRecord.dispose).toHaveBeenCalledTimes(1)
+    expect(fakeMenus.activeIds()).toEqual([`workspace:${WORKSPACE_MENU_CONTRIBUTION_ID}`])
   })
 
   it('卸载清理幂等：双会话目标回收、旧动作失效、后续设置变化不重挂', async () => {
