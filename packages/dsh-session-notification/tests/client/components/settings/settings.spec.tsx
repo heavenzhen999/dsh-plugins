@@ -27,9 +27,6 @@ const soundsMock = vi.hoisted(() => ({
   setActiveLocale: vi.fn(),
 }))
 
-/** engine 替身：装配用例只走槽注册路径（引擎语义在 engine.spec.ts）。 */
-const engineMock = vi.hoisted(() => ({ startEngine: vi.fn(() => () => {}) }))
-
 /** 可控制的上传替身观测面（测试按需把 `putCustomAudio` 挂起为 deferred，默认仍走真实实现）。 */
 const audioMock = vi.hoisted(() => ({
   pending: null as null | { promise: Promise<void>; resolve: () => void; reject: (reason?: unknown) => void },
@@ -37,7 +34,6 @@ const audioMock = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../../src/client/behaviors/sounds.ts', () => soundsMock)
-vi.mock('../../../../src/client/behaviors/engine.ts', () => engineMock)
 vi.mock('../../../../src/client/behaviors/custom-audio.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/client/behaviors/custom-audio.ts')>()
   return {
@@ -220,6 +216,113 @@ const resetOf = (kind: EventKind): HTMLButtonElement =>
 /** 复位按钮的宿主文案（逐字为「恢复默认」）。 */
 const RESET_TEXT = '恢复默认'
 
+/** 五项提醒策略字段的可见文案：字面量写死，期望值不从被测字典取值（字典自身另有契约用例）。 */
+const STRATEGY_LABELS = {
+  waitForBackground: '等待后台任务',
+  waitForSubagents: '等待子 Agent',
+  repeatIntervalMinutes: '未处理重复提醒',
+  repeatIntervalOff: '关闭',
+  repeatInterval5: '每 5 分钟',
+  repeatInterval10: '每 10 分钟',
+  repeatInterval15: '每 15 分钟',
+  repeatInterval30: '每 30 分钟',
+  systemNotification: '系统提醒',
+  quietHours: '静音时段',
+} as const
+
+type StrategyToggleKey = 'waitForBackground' | 'waitForSubagents' | 'systemNotification'
+
+/** 顶层开关不在事件 group 内，按可访问名取。 */
+const strategySwitchOf = (key: StrategyToggleKey): HTMLButtonElement =>
+  screen.getByRole('switch', { name: STRATEGY_LABELS[key] }) as HTMLButtonElement
+
+/** 重复间隔下拉（原生 select，标签由字段行提供）。 */
+const repeatSelectOf = (): HTMLSelectElement =>
+  screen.getByLabelText(STRATEGY_LABELS.repeatIntervalMinutes) as HTMLSelectElement
+
+/** 静音时段编辑器的可见文案：字面量写死，期望值不从被测字典取值。 */
+const EDITOR_LABELS = {
+  add: '添加时段',
+  remove: '删除',
+  start: '开始时间',
+  end: '结束时间',
+  format: '格式需为 HH:MM',
+  equal: '开始与结束时间不能相同',
+  tooLong: '静音时段总长度超过 1024 个字符，本次改动未保存，请减少时段',
+} as const
+
+/** 静音时段行（编辑器每行一组；数组顺序即保存顺序）。 */
+const quietRows = (): HTMLElement[] => [
+  ...(document.querySelectorAll('[data-quiet-hours-row]') as NodeListOf<HTMLElement>),
+]
+
+const quietRowOf = (index: number): HTMLElement => {
+  const row = quietRows()[index]
+  if (row === undefined) throw new Error(`没有第 ${index} 行静音时段`)
+  return row
+}
+
+/** 行控件的可访问名带行序（第 n 行 = n + 1），避免多行同名。 */
+const rowLabelOf = (label: string, index: number): string => `${label} ${index + 1}`
+
+const quietStartOf = (index: number): HTMLInputElement =>
+  within(quietRowOf(index)).getByLabelText(rowLabelOf(EDITOR_LABELS.start, index)) as HTMLInputElement
+
+const quietEndOf = (index: number): HTMLInputElement =>
+  within(quietRowOf(index)).getByLabelText(rowLabelOf(EDITOR_LABELS.end, index)) as HTMLInputElement
+
+/** 「添加时段」按钮（静音时段字段行内）。 */
+const addQuietRowOf = (): HTMLButtonElement =>
+  within(fieldRowOf(STRATEGY_LABELS.quietHours)).getByRole('button', { name: EDITOR_LABELS.add }) as HTMLButtonElement
+
+const addQuietRow = (): void => {
+  fireEvent.click(addQuietRowOf())
+}
+
+/** 填一组时段：先开始后结束，两次编辑各自提交一次。 */
+const fillQuietRow = (index: number, start: string, end: string): void => {
+  fireEvent.change(quietStartOf(index), { target: { value: start } })
+  fireEvent.change(quietEndOf(index), { target: { value: end } })
+}
+
+/** 静音时段字段行内的行内/整段提示。 */
+const quietErrorOf = (): string =>
+  within(fieldRowOf(STRATEGY_LABELS.quietHours))
+    .queryAllByRole('status')
+    .map((node) => node.textContent ?? '')
+    .join(' | ')
+
+/** 按可见标签定位字段行根（行根的 `data-settings-field-label` 与行内其它文案不重名）。 */
+const fieldRowOf = (label: string): HTMLElement => {
+  const row = fieldRows().find((element) => element.querySelector('[data-settings-field-label]')?.textContent === label)
+  if (row === undefined) throw new Error(`没有找到「${label}」字段行`)
+  return row
+}
+
+/** 某字段行的「恢复默认」按钮。 */
+const rowResetOf = (label: string): HTMLButtonElement =>
+  within(fieldRowOf(label)).getByRole('button', { name: RESET_TEXT }) as HTMLButtonElement
+
+const saveButtonOf = (): HTMLButtonElement => screen.getByRole('button', { name: '保存' }) as HTMLButtonElement
+
+/** 一次保存落地的 op 投影（路径 → 值）：用于断言「哪些字段真的被写入」。 */
+const landedOf = (ops: readonly SettingsFormPathOp[]): Record<string, unknown> =>
+  Object.fromEntries(ops.map((op) => [op.path.join('.'), (op as { readonly value?: unknown }).value]))
+
+/** Notification 替身：按给定权限与申请结果返回 `requestPermission` spy；`undefined` 表示浏览器不支持。 */
+function stubNotification(
+  permission: NotificationPermission | undefined,
+  outcome: 'granted' | 'denied' | 'reject' = 'granted',
+): ReturnType<typeof vi.fn> {
+  const requestPermission = vi.fn(() =>
+    outcome === 'reject'
+      ? Promise.reject(new Error('permission failed'))
+      : Promise.resolve<NotificationPermission>(outcome),
+  )
+  vi.stubGlobal('Notification', permission === undefined ? undefined : { permission, requestPermission })
+  return requestPermission
+}
+
 function audioFile(name = 'alarm.mp3', type = 'audio/mpeg', bytes = 64): File {
   return new File([new Uint8Array(bytes)], name, { type })
 }
@@ -347,7 +450,8 @@ describe('· 事件行与字段区操作位（任务 2.9）', () => {
     const scope = makeScope()
     renderRegistered(applyAndCapture(scope))
     expect(screen.getAllByRole('group')).toHaveLength(3)
-    expect(screen.getAllByRole('switch')).toHaveLength(3)
+    // 本用例只数事件行：每行一枚开关（页面另有三个顶层开关，不在本断言里数总数）。
+    for (const kind of EVENT_KINDS) expect(within(groupOf(kind)).getAllByRole('switch')).toHaveLength(1)
     for (const kind of EVENT_KINDS) {
       expect(switchOf(kind).getAttribute('aria-checked')).toBe('true')
       const previewButton = within(groupOf(kind)).getByRole('button', { name: zh[KEY.preview] })
@@ -478,29 +582,38 @@ describe('· 顶层分组分隔线（SC-3）', () => {
     return match[1]!
   }
 
-  /** 卡根容器：音量行与三个事件分组同属一层，分组边界就是这一层的相邻关系。 */
+  /** 卡根容器：音量行、三个事件分组与五个策略行同属一层，分隔边界就是这一层的相邻关系。 */
   const cardRoot = (): HTMLElement => fieldRows()[0]!.parentElement!
 
-  it('四组边界共三条线：音量行之后的三组各占一个顶层节点，组序为完成 / 提问 / 授权，分组不嵌套', () => {
+  it('九块顶层结构：音量行之后三组各占一个顶层节点，组序为完成 / 提问 / 授权，其后五个策略行，分组不嵌套', () => {
     renderRegistered(applyAndCapture(makeScope()))
     const root = cardRoot()
     const groups = screen.getAllByRole('group')
-    expect(root.children).toHaveLength(4)
+    expect(root.children).toHaveLength(9)
     expect(root.children[0]).toBe(fieldRows()[0])
-    expect([...root.children].slice(1)).toEqual(groups)
+    expect([...root.children].slice(1, 4)).toEqual(groups)
     expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(
       EVENT_KINDS.map((kind) => KIND_LABELS[kind]),
     )
     for (const group of groups) expect(within(group).queryAllByRole('group')).toHaveLength(0)
+    for (const row of [...root.children].slice(4)) {
+      expect(row.hasAttribute('data-settings-field-row')).toBe(true)
+    }
   })
 
-  it('分隔线只挂在顶层后续子块的顶边：首组的前一项是音量行，后两组各以前一组为前项，末组之后无节点', () => {
+  it('分隔线只挂在顶层后续子块顶边：首组前一项是音量行，后两组各以前一组为前项，末个策略行之后无节点', () => {
     renderRegistered(applyAndCapture(makeScope()))
+    const root = cardRoot()
+    const children = [...root.children]
     const groups = screen.getAllByRole('group')
     expect(groups[0]!.previousElementSibling).toBe(fieldRows()[0])
     expect(groups[1]!.previousElementSibling).toBe(groups[0])
     expect(groups[2]!.previousElementSibling).toBe(groups[1])
-    expect(groups[2]!.nextElementSibling).toBeNull()
+    for (let index = 1; index < children.length; index += 1) {
+      expect(children[index]!.previousElementSibling).toBe(children[index - 1])
+    }
+    expect(children[0]!.previousElementSibling).toBeNull()
+    expect(children.at(-1)!.nextElementSibling).toBeNull()
   })
 
   it('组内无线：试听 / 上传与字段同组，组内只有一条字段行、一个动作组与一个状态行', () => {
@@ -635,10 +748,10 @@ describe('· 上传中态（SC-3 加载中）', () => {
 })
 
 describe('· 字段行与常驻复位（需求 4.1–4.4，任务 2.9）', () => {
-  it('每个配置项都成为字段行：字段行数与复位按钮数相等（4 = 4），三行事件各一枚「恢复默认」', () => {
+  it('每个配置项都成为字段行：字段行数与复位按钮数相等（9 = 9），三行事件各一枚「恢复默认」', () => {
     renderRegistered(applyAndCapture(makeScope()))
-    expect(fieldRows()).toHaveLength(4)
-    expect(resetButtons()).toHaveLength(4)
+    expect(fieldRows()).toHaveLength(9)
+    expect(resetButtons()).toHaveLength(9)
     for (const button of resetButtons()) expect(button.textContent).toBe(RESET_TEXT)
     for (const kind of EVENT_KINDS) expect(resetOf(kind)).toBeTruthy()
   })
@@ -723,17 +836,25 @@ describe('· 字段行与常驻复位（需求 4.1–4.4，任务 2.9）', () =>
       unit: '%',
     })
     expect(volumeSpec).not.toHaveProperty('hintKey')
-    const eventSpecs = CONFIG_FIELDS.filter((spec) => spec.field !== 'volume')
+    // 九项按设置卡渲染顺序登记；重复间隔按**存储形状**登记为数值（host schema 是数值封闭域），
+    // 卡面呈现为五选项下拉（见「五项提醒策略字段」用例），故登记行是 number 而不是 select。
     expect(
-      eventSpecs.map((spec) => ({
+      CONFIG_FIELDS.map((spec) => ({
         field: spec.field,
         path: (spec as { readonly path?: readonly string[] }).path,
         kind: spec.kind,
+        defaultValue: (spec as { readonly defaultValue?: unknown }).defaultValue,
       })),
     ).toEqual([
-      { field: 'completed', path: ['completed', 'enabled'], kind: 'boolean' },
-      { field: 'question', path: ['question', 'enabled'], kind: 'boolean' },
-      { field: 'approval', path: ['approval', 'enabled'], kind: 'boolean' },
+      { field: 'volume', path: undefined, kind: 'slider', defaultValue: 80 },
+      { field: 'completed', path: ['completed', 'enabled'], kind: 'boolean', defaultValue: true },
+      { field: 'question', path: ['question', 'enabled'], kind: 'boolean', defaultValue: true },
+      { field: 'approval', path: ['approval', 'enabled'], kind: 'boolean', defaultValue: true },
+      { field: 'waitForBackground', path: undefined, kind: 'boolean', defaultValue: true },
+      { field: 'waitForSubagents', path: undefined, kind: 'boolean', defaultValue: true },
+      { field: 'repeatIntervalMinutes', path: undefined, kind: 'number', defaultValue: 10 },
+      { field: 'systemNotification', path: undefined, kind: 'boolean', defaultValue: true },
+      { field: 'quietHours', path: undefined, kind: 'multiline', defaultValue: '' },
     ])
     for (const spec of CONFIG_FIELDS) {
       expect(zh).toHaveProperty(spec.labelKey)
@@ -768,34 +889,17 @@ describe('· 只读部署（writable=false）', () => {
       expect(resetOf(kind).disabled).toBe(true)
     }
     expect(resetButtons()[0]!.disabled).toBe(true)
+    for (const key of ['waitForBackground', 'waitForSubagents', 'systemNotification'] as const) {
+      expect(strategySwitchOf(key).disabled).toBe(true)
+    }
+    expect(repeatSelectOf().disabled).toBe(true)
+    expect(addQuietRowOf().disabled).toBe(true)
 
     await flushIdb()
     fireEvent.change(fileInputOf('completed'), { target: { files: [audioFile('alarm.mp3')] } })
     await waitFor(() => expect(Object.keys(fake.snapshot() as object)).toEqual(['completed']))
     const clear = within(groupOf('completed')).getByRole('button', { name: zh[KEY.clear] }) as HTMLButtonElement
     expect(clear.disabled).toBe(true)
-  })
-})
-
-describe('契约 · 默认值单一真源（需求 4.5）', () => {
-  it('行为入口的回落值与 CONFIG_DEFAULTS 逐键相同（卡 / 行为入口 / schema 同一常量）', () => {
-    const emptyScope: SettingsFormScope<ConfigValues> = {
-      getSnapshot: () => ({
-        status: 'ready',
-        revision: 1,
-        writable: false,
-        value: undefined,
-        base: undefined,
-        user: undefined,
-      }),
-      subscribe: () => () => {},
-      mutate: async () => false,
-    }
-    applyAndCapture(emptyScope)
-    const calls = engineMock.startEngine.mock.calls as unknown as Array<[{ getConfig?: () => unknown }]>
-    const deps = calls.at(-1)?.[0]
-    expect(deps?.getConfig).toBeTypeOf('function')
-    expect(deps!.getConfig!()).toEqual(CONFIG_DEFAULTS)
   })
 })
 
@@ -846,5 +950,544 @@ describe('契约 · 值域镜像与字典（契约类）', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
     expect(Object.values(zh)).not.toContain('0 – 100。')
     expect(Object.values(en)).not.toContain('0 – 100.')
+  })
+})
+
+describe('· 五项提醒策略字段（需求 7.1–7.4、7.6）', () => {
+  it('九个字段按「音量 → 完成 / 提问 / 授权 → 等待后台任务 → 等待子 Agent → 未处理重复提醒 → 系统提醒 → 静音时段」排列', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    const labels = fieldRows().map((row) => row.querySelector('[data-settings-field-label]')?.textContent ?? '')
+    expect(labels).toEqual([
+      zh[KEY.volume],
+      zh[KEY.completed],
+      zh[KEY.question],
+      zh[KEY.approval],
+      STRATEGY_LABELS.waitForBackground,
+      STRATEGY_LABELS.waitForSubagents,
+      STRATEGY_LABELS.repeatIntervalMinutes,
+      STRATEGY_LABELS.systemNotification,
+      STRATEGY_LABELS.quietHours,
+    ])
+  })
+
+  it('默认值：两个等待开关与系统提醒为开，重复间隔五个选项且选中「每 10 分钟」，静音时段为空', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    for (const key of ['waitForBackground', 'waitForSubagents', 'systemNotification'] as const) {
+      expect(strategySwitchOf(key).getAttribute('aria-checked')).toBe('true')
+    }
+    const select = repeatSelectOf()
+    expect([...select.options].map((option) => option.value)).toEqual(['0', '5', '10', '15', '30'])
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      STRATEGY_LABELS.repeatIntervalOff,
+      STRATEGY_LABELS.repeatInterval5,
+      STRATEGY_LABELS.repeatInterval10,
+      STRATEGY_LABELS.repeatInterval15,
+      STRATEGY_LABELS.repeatInterval30,
+    ])
+    expect(select.value).toBe('10')
+    expect(quietRows()).toHaveLength(0)
+  })
+
+  it('原有试听 / 上传未回归：三行事件各带试听与上传，新增字段不挂操作位', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    expect(screen.getAllByRole('button', { name: zh[KEY.preview] })).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: zh[KEY.upload] })).toHaveLength(3)
+    expect(screen.getAllByRole('group')).toHaveLength(3)
+    for (const label of [
+      STRATEGY_LABELS.waitForBackground,
+      STRATEGY_LABELS.waitForSubagents,
+      STRATEGY_LABELS.repeatIntervalMinutes,
+      STRATEGY_LABELS.systemNotification,
+      STRATEGY_LABELS.quietHours,
+    ]) {
+      expect(fieldRowOf(label).querySelector('[role="group"]')).toBeNull()
+      expect(within(fieldRowOf(label)).queryByRole('button', { name: zh[KEY.preview] })).toBeNull()
+    }
+  })
+
+  it('每个新增字段默认态复位禁用、偏离后可点，点复位只改草稿不写配置', () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+    for (const label of [
+      STRATEGY_LABELS.waitForBackground,
+      STRATEGY_LABELS.waitForSubagents,
+      STRATEGY_LABELS.repeatIntervalMinutes,
+      STRATEGY_LABELS.systemNotification,
+      STRATEGY_LABELS.quietHours,
+    ]) {
+      expect(rowResetOf(label).disabled, `${label} 默认态应禁用复位`).toBe(true)
+    }
+
+    for (const key of ['waitForBackground', 'waitForSubagents', 'systemNotification'] as const) {
+      fireEvent.click(strategySwitchOf(key))
+      expect(strategySwitchOf(key).getAttribute('aria-checked')).toBe('false')
+      expect(rowResetOf(STRATEGY_LABELS[key]).disabled).toBe(false)
+      fireEvent.click(rowResetOf(STRATEGY_LABELS[key]))
+      expect(strategySwitchOf(key).getAttribute('aria-checked')).toBe('true')
+      expect(rowResetOf(STRATEGY_LABELS[key]).disabled).toBe(true)
+    }
+
+    fireEvent.change(repeatSelectOf(), { target: { value: '0' } })
+    expect(repeatSelectOf().value).toBe('0')
+    expect(rowResetOf(STRATEGY_LABELS.repeatIntervalMinutes).disabled).toBe(false)
+    fireEvent.click(rowResetOf(STRATEGY_LABELS.repeatIntervalMinutes))
+    expect(repeatSelectOf().value).toBe('10')
+    expect(rowResetOf(STRATEGY_LABELS.repeatIntervalMinutes).disabled).toBe(true)
+
+    addQuietRow()
+    fillQuietRow(0, '23:00', '08:00')
+    expect(quietRows()).toHaveLength(1)
+    expect(rowResetOf(STRATEGY_LABELS.quietHours).disabled).toBe(false)
+    fireEvent.click(rowResetOf(STRATEGY_LABELS.quietHours))
+    expect(quietRows()).toHaveLength(0)
+    expect(rowResetOf(STRATEGY_LABELS.quietHours).disabled).toBe(true)
+
+    expect(scope.mutateCalls).toHaveLength(0)
+  })
+
+  it('保存把五项字段各写一条顶层 op — 重复间隔落地为数值而不是字符串', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+    fireEvent.click(strategySwitchOf('waitForBackground'))
+    fireEvent.click(strategySwitchOf('systemNotification'))
+    fireEvent.change(repeatSelectOf(), { target: { value: '5' } })
+    addQuietRow()
+    fillQuietRow(0, '23:00', '08:00')
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+
+    const landed = Object.fromEntries(
+      scope.mutateCalls[0]!.map((op) => [op.path.join('.'), (op as { readonly value?: unknown }).value]),
+    )
+    expect(landed).toEqual({
+      waitForBackground: false,
+      repeatIntervalMinutes: 5,
+      systemNotification: false,
+      quietHours: '23:00-08:00',
+    })
+    expect(typeof landed.repeatIntervalMinutes).toBe('number')
+    expect((scope.getSnapshot().value as ConfigValues).repeatIntervalMinutes).toBe(5)
+  })
+
+  it('已保存非默认静音时段点「恢复默认」→ 控件清空、复位禁用、保存后配置回落空', async () => {
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: '23:00-08:00' }, true, {
+      user: { quietHours: '23:00-08:00' },
+    })
+    renderRegistered(applyAndCapture(scope))
+    expect(quietRows()).toHaveLength(1)
+    expect(quietStartOf(0).value).toBe('23:00')
+    expect(quietEndOf(0).value).toBe('08:00')
+    expect(rowResetOf(STRATEGY_LABELS.quietHours).disabled).toBe(false)
+
+    fireEvent.click(rowResetOf(STRATEGY_LABELS.quietHours))
+    expect(quietRows()).toHaveLength(0)
+    expect(rowResetOf(STRATEGY_LABELS.quietHours).disabled).toBe(true)
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'unset', path: ['quietHours'] }])
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBeUndefined()
+    expect(quietRows()).toHaveLength(0)
+  })
+
+  it('删除全部静音时段行 → 列表保持空，保存写 clear 而不是把旧值写回', async () => {
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: '23:00-08:00' }, true, {
+      user: { quietHours: '23:00-08:00' },
+    })
+    renderRegistered(applyAndCapture(scope))
+
+    fireEvent.click(within(quietRowOf(0)).getByRole('button', { name: EDITOR_LABELS.remove }))
+    expect(quietRows()).toHaveLength(0)
+    expect(rowResetOf(STRATEGY_LABELS.quietHours).disabled).toBe(true)
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'unset', path: ['quietHours'] }])
+  })
+})
+
+describe('· 静音时段行编辑器（需求 6.5 / 6.6 / 7.5）', () => {
+  it('默认空列表：没有时段行，只有「添加时段」；加出一组空行后输入提示为 HH:MM 且行内不报错', () => {
+    renderRegistered(applyAndCapture(makeScope()))
+    expect(quietRows()).toHaveLength(0)
+
+    addQuietRow()
+    expect(quietRows()).toHaveLength(1)
+    expect(quietStartOf(0).value).toBe('')
+    expect(quietEndOf(0).value).toBe('')
+    expect(quietStartOf(0).placeholder).toBe('HH:MM')
+    expect(quietEndOf(0).placeholder).toBe('HH:MM')
+    expect(quietErrorOf()).toBe('')
+  })
+
+  it('空列表加一行空行即保存 → 保存值没有该键（空行不会被写成 `-`）', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+    addQuietRow()
+
+    fireEvent.click(strategySwitchOf('waitForBackground'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(landedOf(scope.mutateCalls[0]!)).toEqual({ waitForBackground: false })
+    // 空行没被写成 `-`：配置里该字段仍是默认空值，保存没有写它。
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe(CONFIG_DEFAULTS.quietHours)
+  })
+
+  it('已有合法时段再加一行空行 → 保存值仍是原文本', async () => {
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: '23:00-08:00' }, true, {
+      user: { quietHours: '23:00-08:00' },
+    })
+    renderRegistered(applyAndCapture(scope))
+    addQuietRow()
+    expect(quietRows()).toHaveLength(2)
+
+    fireEvent.click(strategySwitchOf('waitForBackground'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(landedOf(scope.mutateCalls[0]!)).toEqual({ waitForBackground: false })
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe('23:00-08:00')
+  })
+
+  it('连加两行空行也不写脏草稿 → 保存值没有 `-` 之类的残缺行', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+    addQuietRow()
+    addQuietRow()
+    expect(quietRows()).toHaveLength(2)
+
+    fireEvent.click(strategySwitchOf('systemNotification'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(landedOf(scope.mutateCalls[0]!)).toEqual({ systemNotification: false })
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe(CONFIG_DEFAULTS.quietHours)
+    expect(JSON.stringify(scope.getSnapshot().value)).not.toContain('"-"')
+  })
+
+  it('已持久化的非法行（相等 / 格式）读侧照实成行、可改可删，不静默丢弃', async () => {
+    const saved = '09:00-09:00\n25:00-08:00'
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: saved }, true, {
+      user: { quietHours: saved },
+    })
+    renderRegistered(applyAndCapture(scope))
+
+    expect(quietRows()).toHaveLength(2)
+    expect(quietStartOf(0).value).toBe('09:00')
+    expect(quietEndOf(0).value).toBe('09:00')
+    expect(quietStartOf(1).value).toBe('25:00')
+    expect(quietEndOf(1).value).toBe('08:00')
+    expect(within(quietRowOf(0)).getByRole('status').textContent).toContain(EDITOR_LABELS.equal)
+    expect(within(quietRowOf(1)).getByRole('status').textContent).toContain(EDITOR_LABELS.format)
+
+    // 改好第一行：它进保存值，第二行仍留在编辑器里报错（没被静默丢弃）。
+    fireEvent.change(quietEndOf(0), { target: { value: '10:00' } })
+    expect(quietRows()).toHaveLength(2)
+    expect(within(quietRowOf(1)).getByRole('status').textContent).toContain(EDITOR_LABELS.format)
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(landedOf(scope.mutateCalls[0]!)).toEqual({ quietHours: '09:00-10:00' })
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe('09:00-10:00')
+
+    // 第二行可删。
+    fireEvent.click(within(quietRowOf(1)).getByRole('button', { name: EDITOR_LABELS.remove }))
+    expect(quietRows()).toHaveLength(1)
+    expect(quietErrorOf()).toBe('')
+  })
+
+  it('行控件按行序命名，字段标签关联第一行的开始输入', () => {
+    const saved = '23:00-08:00\n12:00-13:00'
+    renderRegistered(
+      applyAndCapture(
+        makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: saved }, true, { user: { quietHours: saved } }),
+      ),
+    )
+
+    expect(quietStartOf(0).value).toBe('23:00')
+    expect(quietEndOf(0).value).toBe('08:00')
+    expect(quietStartOf(1).value).toBe('12:00')
+    expect(quietEndOf(1).value).toBe('13:00')
+    expect(screen.getByLabelText(STRATEGY_LABELS.quietHours)).toBe(quietStartOf(0))
+  })
+
+  it('跨午夜合法时段按行序序列化保存：23:00-08:00 与 12:00-13:00', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+
+    addQuietRow()
+    fillQuietRow(0, '23:00', '08:00')
+    addQuietRow()
+    fillQuietRow(1, '12:00', '13:00')
+
+    expect(quietRows()).toHaveLength(2)
+    expect(quietErrorOf()).toBe('')
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'set', path: ['quietHours'], value: '23:00-08:00\n12:00-13:00' }])
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe('23:00-08:00\n12:00-13:00')
+  })
+
+  it('删除中间一行 → 其余时段保持原顺序写入保存值', async () => {
+    const saved = '23:00-08:00\n09:00-10:00\n12:00-13:00'
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: saved }, true, {
+      user: { quietHours: saved },
+    })
+    renderRegistered(applyAndCapture(scope))
+    expect(quietRows()).toHaveLength(3)
+    expect(quietStartOf(1).value).toBe('09:00')
+
+    fireEvent.click(within(quietRowOf(1)).getByRole('button', { name: EDITOR_LABELS.remove }))
+    expect(quietRows()).toHaveLength(2)
+    expect(quietStartOf(1).value).toBe('12:00')
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'set', path: ['quietHours'], value: '23:00-08:00\n12:00-13:00' }])
+  })
+
+  it('开始与结束相等的行显示行内错误，且该行不进保存值（保存值仍是原来的合法时段）', async () => {
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: '23:00-08:00' }, true, {
+      user: { quietHours: '23:00-08:00' },
+    })
+    renderRegistered(applyAndCapture(scope))
+
+    addQuietRow()
+    fillQuietRow(1, '09:00', '09:00')
+    expect(within(quietRowOf(1)).getByRole('status').textContent).toContain(EDITOR_LABELS.equal)
+    expect(within(quietRowOf(0)).queryByRole('status')).toBeNull()
+
+    // 另改一个字段让保存真的落地，以证明非法时段没有跟着写入。
+    fireEvent.click(strategySwitchOf('waitForBackground'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+
+    const landed = Object.fromEntries(
+      scope.mutateCalls[0]!.map((op) => [op.path.join('.'), (op as { readonly value?: unknown }).value]),
+    )
+    expect(landed).toEqual({ waitForBackground: false })
+    expect(JSON.stringify(scope.getSnapshot().value)).not.toContain('09:00-09:00')
+  })
+
+  it('格式非法的行显示行内错误，且该行不进保存值', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+
+    addQuietRow()
+    fillQuietRow(0, '2500', '08:00')
+    expect(within(quietRowOf(0)).getByRole('status').textContent).toContain(EDITOR_LABELS.format)
+
+    fireEvent.click(strategySwitchOf('systemNotification'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+
+    const landed = Object.fromEntries(
+      scope.mutateCalls[0]!.map((op) => [op.path.join('.'), (op as { readonly value?: unknown }).value]),
+    )
+    expect(landed).toEqual({ systemNotification: false })
+  })
+
+  it('合法行与非法行混排 → 只序列化合法行，非法行仍留在编辑器里报错', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+
+    addQuietRow()
+    fillQuietRow(0, '23:00', '08:00')
+    addQuietRow()
+    fillQuietRow(1, '09:00', '09:00')
+    expect(within(quietRowOf(1)).getByRole('status').textContent).toContain(EDITOR_LABELS.equal)
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'set', path: ['quietHours'], value: '23:00-08:00' }])
+    expect((scope.getSnapshot().value as ConfigValues).quietHours).toBe('23:00-08:00')
+    expect(quietRows()).toHaveLength(2)
+  })
+
+  it('超长文本按 overLength 整段提示、不作行匹配，且不进入保存值', async () => {
+    const tooLong = Array.from({ length: 120 }, () => '23:00-08:00').join('\n')
+    expect(tooLong.length).toBeGreaterThan(1024)
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: tooLong }, true, {
+      user: { quietHours: tooLong },
+    })
+    renderRegistered(applyAndCapture(scope))
+
+    // 超长整段拒绝：不逐行匹配，只给一条整段提示。
+    expect(quietRows()).toHaveLength(0)
+    expect(quietErrorOf()).toContain(EDITOR_LABELS.tooLong)
+
+    // 任意一次编辑把整段换成合法行：超长内容不进入保存值。
+    addQuietRow()
+    fillQuietRow(0, '23:00', '08:00')
+    expect(quietErrorOf()).toBe('')
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    expect(scope.mutateCalls[0]).toEqual([{ op: 'set', path: ['quietHours'], value: '23:00-08:00' }])
+    expect(JSON.stringify(scope.getSnapshot().value)).not.toContain('23:00-08:00\n23:00-08:00')
+  })
+
+  it('行数增长到整段超长 → 保留全部行并整段提示；截断结果不进草稿/配置', async () => {
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+
+    // 每行 `HH:MM-HH:MM` 连行符 12 字符，86 行即越过 1024 上限。
+    const ACCEPTED_ROWS = 85
+    const TOTAL_ROWS = 86
+    for (let index = 0; index < TOTAL_ROWS; index += 1) {
+      addQuietRow()
+      fillQuietRow(index, '00:00', '00:01')
+    }
+    // 越限那一行用不同时间，才能断言它没被截断写进配置。
+    fireEvent.change(quietStartOf(TOTAL_ROWS - 1), { target: { value: '23:58' } })
+    fireEvent.change(quietEndOf(TOTAL_ROWS - 1), { target: { value: '23:59' } })
+
+    expect(quietRows()).toHaveLength(TOTAL_ROWS)
+    expect(quietErrorOf()).toContain(EDITOR_LABELS.tooLong)
+
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    const savedText = (scope.getSnapshot().value as ConfigValues).quietHours ?? ''
+    expect(savedText.length).toBeLessThanOrEqual(1024)
+    expect(savedText.split('\n')).toHaveLength(ACCEPTED_ROWS)
+    expect(savedText).not.toContain('23:58-23:59')
+    // 越限的行仍在编辑器里、整段提示仍在：这次改动没有保存。
+    expect(quietRows()).toHaveLength(TOTAL_ROWS)
+    expect(quietErrorOf()).toContain(EDITOR_LABELS.tooLong)
+
+    // 删掉最后一组，整段回到上限内，整段提示消失。
+    fireEvent.click(within(quietRowOf(TOTAL_ROWS - 1)).getByRole('button', { name: EDITOR_LABELS.remove }))
+    expect(quietRows()).toHaveLength(ACCEPTED_ROWS)
+    expect(quietErrorOf()).toBe('')
+  })
+
+  it('只读部署下时段行、删除与添加都禁用', () => {
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), quietHours: '23:00-08:00' }, false, {
+      user: { quietHours: '23:00-08:00' },
+    })
+    renderRegistered(applyAndCapture(scope))
+
+    expect(quietStartOf(0).disabled).toBe(true)
+    expect(quietEndOf(0).disabled).toBe(true)
+    expect(
+      (within(quietRowOf(0)).getByRole('button', { name: EDITOR_LABELS.remove }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(addQuietRowOf().disabled).toBe(true)
+  })
+})
+
+describe('· 系统提醒权限申请时机（需求 5.4 / 5.5 的页面侧入口）', () => {
+  /** 把系统提醒从未开启保存为开启；保存前不申请权限的断言依赖调用点为零。 */
+  async function enableSystemNotificationAndSave(scope: ScopeStub): Promise<void> {
+    renderRegistered(applyAndCapture(scope))
+    fireEvent.click(strategySwitchOf('systemNotification'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+  }
+
+  it('默认态打开设置页不申请权限（启动不强制弹窗）', () => {
+    const requestPermission = stubNotification('default')
+    renderRegistered(applyAndCapture(makeScope()))
+    expect(requestPermission).not.toHaveBeenCalled()
+  })
+
+  it('保存把系统提醒从未开启改为开启且权限为 default → 申请一次', async () => {
+    const requestPermission = stubNotification('default')
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), systemNotification: false })
+    await enableSystemNotificationAndSave(scope)
+
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1))
+    expect((scope.getSnapshot().value as ConfigValues).systemNotification).toBe(true)
+  })
+
+  it('权限已授予或已拒绝时保存不再申请（只在 default 态申请）', async () => {
+    for (const permission of ['granted', 'denied'] as const) {
+      const requestPermission = stubNotification(permission)
+      const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), systemNotification: false })
+      await enableSystemNotificationAndSave(scope)
+      await flushIdb()
+
+      expect(requestPermission, `permission=${permission}`).not.toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('浏览器不支持 Notification → 保存照常落地、不报错', async () => {
+    const requestPermission = stubNotification(undefined)
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), systemNotification: false })
+    await enableSystemNotificationAndSave(scope)
+    await flushIdb()
+
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect((scope.getSnapshot().value as ConfigValues).systemNotification).toBe(true)
+  })
+
+  it('权限申请被拒绝 → 不阻断保存、不抛未捕获错误', async () => {
+    const requestPermission = stubNotification('default', 'reject')
+    const scope = makeScope({ ...structuredClone(CONFIG_DEFAULTS), systemNotification: false })
+    await enableSystemNotificationAndSave(scope)
+
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1))
+    expect(scope.mutateCalls).toHaveLength(1)
+    expect((scope.getSnapshot().value as ConfigValues).systemNotification).toBe(true)
+  })
+
+  it('把系统提醒关闭并保存不再申请权限', async () => {
+    const requestPermission = stubNotification('default')
+    const scope = makeScope()
+    renderRegistered(applyAndCapture(scope))
+    fireEvent.click(strategySwitchOf('systemNotification'))
+    fireEvent.click(saveButtonOf())
+    await waitFor(() => expect(scope.mutateCalls).toHaveLength(1))
+    await flushIdb()
+
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect((scope.getSnapshot().value as ConfigValues).systemNotification).toBe(false)
+  })
+})
+
+describe('契约 · 新增文案键（zh / en 双侧）', () => {
+  const ENTRIES = [
+    [KEY.waitForBackground, '等待后台任务', 'Wait for background tasks'],
+    [KEY.waitForSubagents, '等待子 Agent', 'Wait for sub-agents'],
+    [KEY.repeatIntervalMinutes, '未处理重复提醒', 'Repeat unhandled reminders'],
+    [KEY.repeatIntervalOff, '关闭', 'Off'],
+    [KEY.repeatInterval5, '每 5 分钟', 'Every 5 minutes'],
+    [KEY.repeatInterval10, '每 10 分钟', 'Every 10 minutes'],
+    [KEY.repeatInterval15, '每 15 分钟', 'Every 15 minutes'],
+    [KEY.repeatInterval30, '每 30 分钟', 'Every 30 minutes'],
+    [KEY.systemNotification, '系统提醒', 'System notifications'],
+    [KEY.quietHours, '静音时段', 'Quiet hours'],
+    [KEY.quietHoursStart, '开始时间', 'Start time'],
+    [KEY.quietHoursEnd, '结束时间', 'End time'],
+    [KEY.quietHoursTimeFormat, 'HH:MM', 'HH:MM'],
+    [KEY.quietHoursAdd, '添加时段', 'Add time range'],
+    [KEY.quietHoursRemove, '删除', 'Remove'],
+    [KEY.quietHoursFormat, '格式需为 HH:MM', 'Use the HH:MM format'],
+    [KEY.quietHoursEqual, '开始与结束时间不能相同', 'Start and end must differ'],
+    [
+      KEY.quietHoursTooLong,
+      '静音时段总长度超过 1024 个字符，本次改动未保存，请减少时段',
+      'Quiet hours text exceeds 1024 characters; this change was not saved, remove some ranges',
+    ],
+  ] as const
+
+  it('新增键在 zh / en 都有取值，且中文侧就是配置页可见文案', () => {
+    for (const [key, zhText, enText] of ENTRIES) {
+      expect(zh[key], `zh[${key}]`).toBe(zhText)
+      expect(en[key], `en[${key}]`).toBe(enText)
+    }
+  })
+
+  it('字段表与下拉选项的 labelKey 全部落在字典里（zh / en 双侧）', () => {
+    const labelKeys = new Set<string>()
+    for (const spec of CONFIG_FIELDS) {
+      labelKeys.add(spec.labelKey)
+      if (spec.kind === 'select') for (const option of spec.options) labelKeys.add(option.labelKey)
+    }
+    for (const key of labelKeys) {
+      expect(zh, `zh 缺 ${key}`).toHaveProperty(key)
+      expect(en, `en 缺 ${key}`).toHaveProperty(key)
+    }
   })
 })

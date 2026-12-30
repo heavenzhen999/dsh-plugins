@@ -5,4 +5,4 @@
  */
 
 export type { Config, ConfigValues } from './config.ts'
-export type { EventRow, EventRowConfig } from './domain.ts'
+export type { EventRow, EventRowConfig, RepeatIntervalMinutes } from './domain.ts'

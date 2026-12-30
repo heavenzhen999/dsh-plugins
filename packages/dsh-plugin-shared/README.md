@@ -91,8 +91,8 @@ import {
 | `CONVERSATION_INPUT_OVERLAY_SLOT`            | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` | `dsh-git-worktree` |
 | `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` | `dsh-git-worktree`                                                                             |
-| `createRouteErrorWriter`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
-| `guardRoute`                                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
+| `createRouteErrorWriter`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification` |
+| `guardRoute`                                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification` |
 | `isDirectoryPath`                            | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
 | `readObjectBody`                             | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`                  |
 | `SHELL_OVERLAY_SLOT`                         | `dsh-git-worktree`                                                                                                   |
@@ -118,7 +118,7 @@ import {
 | `Select`                        | `dsh-cost-panel`                                                                                                                                                |
 | `SettingRow`                    | 无                                                                                                                                                              |
 | `SettingsFieldRow`              | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus`                     |
-| `SettingsResetButton`           | `dsh-open-in-editor`                                                                                                                                            |
+| `SettingsResetButton`           | `dsh-open-in-editor`、`dsh-session-notification`                                                                                                                |
 | `TAG_TONE_OF_TIER`              | `dsh-cost-panel`                                                                                                                                                |
 | `booleanOnlyFieldRowLabels`     | `dsh-figma-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-ui-plus`                                                                                          |
 | `classes`                       | 无                                                                                                                                                              |
@@ -197,7 +197,7 @@ import {
 - **`SettingRow`**：—
 - **`SettingsFieldRow`**：`packages/dsh-cost-panel/src/client/components/settings/config-provider-card.tsx`、`packages/dsh-figma-mcp/src/client/components/settings/settings-card.tsx`、
   `packages/dsh-open-design-mcp/src/client/components/settings/settings-card.tsx`、`packages/dsh-prompt-hub/src/client/components/settings/settings-card.tsx` 等 8 处
-- **`SettingsResetButton`**：`packages/dsh-open-in-editor/src/client/components/settings/editor-preferences-table.tsx`
+- **`SettingsResetButton`**：`packages/dsh-open-in-editor/src/client/components/settings/editor-preferences-table.tsx`、`packages/dsh-session-notification/src/client/components/settings/settings-card.tsx`
 - **`TAG_TONE_OF_TIER`**：`packages/dsh-cost-panel/src/client/behaviors/status-tier.ts`、`packages/dsh-cost-panel/src/client/components/settings/config-provider-card.tsx`、
   `packages/dsh-cost-panel/tests/client/components/panels/instance-strip-card.spec.tsx` 等 6 处
 - **`booleanOnlyFieldRowLabels`**：`packages/dsh-figma-mcp/src/client/components/settings/settings-card.tsx`、

@@ -10,7 +10,7 @@
   padding: 0;
 }
 
-/* 顶层相邻块分隔线：只落在紧跟在前一块之后的顶层子块上——音量行之后的三个事件分组各在顶边一条，共三条；
+/* 顶层相邻块分隔线：只落在紧跟在前一块之后的顶层子块上——音量行、三个事件分组与五个策略行之间的顶边各一条；
    首项之前、末项之后不加，组内试听 / 上传与字段同组不加线。线宽与色取共享层既有取值。 */
 .rows > * + * {
   border-top: 0.5px solid var(--dsw-alias-border-l2);
@@ -75,4 +75,16 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
+}
+
+/* 静音时段行：行根是复位键的定位基准，72px 右内衬与共享字段行同值。 */
+.quietHoursRow {
+  position: relative;
+  padding: 12px 72px 12px 0;
+}
+
+.quietHoursReset {
+  position: absolute;
+  top: 12px;
+  right: 0;
 }

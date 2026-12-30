@@ -2,9 +2,8 @@
 
 [简体中文](README.md) | English
 
-A **session event sound notification** plugin (host + client) for the DeepSeek Harness Web GUI: when the main session and all of its subagents **settle as a whole tree** (a task has finished, whether
-it succeeded or not), **ask you a question**, or **request approval**, it plays that event's sound in the browser. Each of the three events has its own switch; you can preview the sound, upload your
-own mp3 to replace the built-in voice, and adjust the volume globally. **Sound only**: it creates no system notifications, page toasts, or title flashes.
+A **session event reminder** plugin (host + client) for the DeepSeek Harness Web GUI: reminder decisions are made in the host process, and pages only play sounds and raise system notifications — when the main session and all of its subagents **settle as a whole tree** (a task has
+finished, whether it succeeded or not), **ask you a question**, or **request approval**, the plugin reminds you, with optional waiting for background jobs and subagents, repeat reminders for unhandled requests, system notifications, and multiple quiet-hour ranges. Decisions do not depend on page state: multiple open pages do not ring twice, and decisions, repeat reminders and system notifications keep working while every page is closed. Nine configuration fields; the three events each have their own switch; you can preview the sound, upload your own mp3 to replace the built-in voice, and adjust the volume globally.
 
 This plugin is an unofficial community project, not affiliated with DeepSeek, Figma, Open Design, or the products and editors mentioned; all names and trademarks belong to their respective owners. Third-party notices and asset provenance are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); full compliance guidance is in the same-named file at the repository root.
 
@@ -30,7 +29,7 @@ dsh plugin --profile web add ./packages/dsh-session-notification
 - `http://127.0.0.1:3080` is the default `dsh web` address; if the port is taken it uses another one (for example 3081), so follow the actual output.
 - The steps above are the minimal path for installing just this package; use `pnpm install:local` from the repository root README to install all plugins at once (see
   [repository README](../../README.md)).
-- Upgrading from older versions needs no manual `settings.yaml` migration: legacy keys are normalized or ignored when read, and the settings namespace stays the same.
+- Upgrading from older versions needs no manual `settings.yaml` migration: legacy keys are normalized or ignored when read, and the settings namespace stays the same; missing new fields fall back to their default values.
 - Rollback:
 
 ```sh
@@ -56,32 +55,34 @@ dsh plugin --profile web remove @heavenzhen999/dsh-session-notification
 
 ## Features
 
-- **Three events, independent switches**: sounds play for the whole session tree settling (a task has finished, regardless of success or failure), an agent question while waiting for your answer, and
-  an agent approval request; all three are enabled by default, each with its own switch; turning a row off silences that event without affecting the others.
-- **No separate sound for subagents**: subagent activity only counts toward its main session, so a single completion sound plays when the whole tree settles; subagent questions and approvals stay
-  silent.
-- **Built-in voice**: when an event switch is on, the package's voice mp3 for that event plays in the current interface language (one set in Chinese, one in English); if the voice cannot be fetched or
-  decoded, that event stays silent with no error and no impact on other features, and there is no synthesized fallback.
-- **Preview and upload**: every row keeps "Preview" and "Upload" next to its switch (no extra hint sentence); selecting a file uploads it immediately and the uploaded mp3 replaces the event's built-in
-  voice, and "Clear" restores the built-in voice. Only mp3 files are accepted (≤ 2 MB); an invalid file shows an inline error and is not saved. During an upload, that row's "Preview" and "Upload" are
-  disabled and the button shows "Uploading…", while other rows are unaffected; on success the row shows "Uploaded" (hover for the full file name) and "Clear", and on failure the buttons become
-  clickable again with an inline error.
-- **Volume**: a shared slider from 0 to 100 (reading with `%` and a "Restore default" button); dragging only updates the reading and draft, and the value takes effect only after clicking "Save"; the
-  volume field has no hint sentence and the volume area has no separate "Preview" row.
-- **First playback needs one user gesture**: click "Preview" on any event row in the settings page to unlock browser audio; after that arriving events play directly. If the browser blocks playback, it
-  stays silent without an error.
+- **Host-side decisions, one ring for many pages**: reminder decisions happen in the host process; pages only play sounds and raise system notifications from event-stream frames. Multiple open pages do not ring twice, and decisions, repeat reminders and system notifications keep working while every page is closed.
+- **Three events, independent switches**: the whole session tree settling (a task has finished, regardless of success or failure), an agent question (waiting for your answer), and an agent approval request each have a switch; turning a row off means that event does not remind, without affecting the others.
+- **No separate sound for subagents**: only events originating from a main session take part in decisions; a subagent's own busy/idle state, questions and approvals do not remind separately, and its activity only counts toward its main session's completion decision.
+- **Completion reminders can wait**: with "Wait for background jobs" on, the completion decision waits for that session's background jobs to finish, ringing once when the 30-second limit expires; with "Wait for subagents" on, it waits until every subagent has finished. If the session starts running again while waiting, the wait is cancelled, and one idle stretch rings at most once.
+- **Repeat reminders for unhandled requests**: questions and approvals remind again at the configured interval (5 / 10 / 15 / 30 minutes) after they appear, and stop once the request is answered, rejected, or cancelled; a new request that replaces an old one resets the timer. Completion events do not repeat.
+- **System notifications**: when on, every qualifying reminder raises both a sound and a system notification — a desktop system notification on the desktop app, a browser notification on the web — and clicking the notification returns to the corresponding session (clicks are ignored if the session no longer exists). When no `role=notify` page connection exists or delivery to the page fails, the host falls back to a native notification (Electron notification first, then the macOS / Linux / Windows command bridge); if neither is available or notification permission is missing, the reminder is skipped silently without affecting the sound. Reminders raised while every page is closed take exactly this native fallback path.
+- **Quiet hours**: set multiple `HH:MM-HH:MM` ranges; any match silences every channel (sound, system notifications, and repeat reminders), and ranges may cross midnight (for example 23:00-08:00 covers 23:00 today through 08:00 the next day). Events suppressed during a range are not delivered afterwards.
+- **Built-in voice**: plays the package's voice for that event in the current interface language (one set in Chinese, one in English); if the voice cannot be fetched or decoded, that event stays silent with no error and no impact on other features.
+- **Preview and upload**: every row keeps "Preview" and "Upload" next to its switch; selecting a file uploads it immediately and the uploaded mp3 replaces the event's built-in voice, and "Clear" restores the built-in voice. Only mp3 files are accepted (≤ 2 MB); an invalid file shows an inline error and is not saved.
+- **Volume and draft**: a shared slider from 0 to 100 (reading with `%`); edits only update the draft, and values take effect after clicking "Save"; every field has a "Restore default" text button.
+- **First playback needs one user gesture**: click "Preview" on any event row in the settings page to unlock browser audio; after that arriving events play directly. If the browser blocks playback, it stays silent without an error.
 
 ## Configuration
 
 Settings page → plugin configuration area "Sound alerts" card, or edit the `heavenzhen999-dsh-session-notification` namespace in `$DSH_HOME/settings.yaml` (`$DSH_HOME` defaults to `~/.dsh`; with a
 custom `DSH_HOME` the path follows it):
 
-| Field               | Type      | Default | Description                  |
-| ------------------- | --------- | ------- | ---------------------------- |
-| `volume`            | `number`  | `80`    | Master volume from 0 to 100. |
-| `completed.enabled` | `boolean` | `true`  | Completion event switch.     |
-| `question.enabled`  | `boolean` | `true`  | Question event switch.       |
-| `approval.enabled`  | `boolean` | `true`  | Approval event switch.       |
+| Field                   | Type      | Default | Description                                                                                   |
+| ----------------------- | --------- | ------- | --------------------------------------------------------------------------------------------- |
+| `volume`                | `number`  | `80`    | Master volume from 0 to 100.                                                                  |
+| `completed.enabled`     | `boolean` | `true`  | Completion event switch.                                                                      |
+| `question.enabled`      | `boolean` | `true`  | Question event switch.                                                                        |
+| `approval.enabled`      | `boolean` | `true`  | Approval event switch.                                                                        |
+| `waitForBackground`     | `boolean` | `true`  | Completion reminders wait for background jobs, for at most 30 seconds.                        |
+| `waitForSubagents`      | `boolean` | `true`  | Completion reminders wait until every subagent has finished.                                  |
+| `repeatIntervalMinutes` | `number`  | `10`    | Repeat reminder interval in minutes: `0` disables it, otherwise `5` / `10` / `15` / `30`.    |
+| `systemNotification`    | `boolean` | `true`  | System notification switch (desktop system notification / browser notification on the web).   |
+| `quietHours`            | `string`  | `''`    | Quiet hours, one `HH:MM-HH:MM` range per line, may cross midnight; empty disables silencing.  |
 
 ```yaml
 # dsh-session-notification 配置片段（$DSH_HOME/settings.yaml）
@@ -90,14 +91,20 @@ heavenzhen999-dsh-session-notification:
   completed: { enabled: true }
   question: { enabled: true }
   approval: { enabled: true }
+  waitForBackground: true
+  waitForSubagents: true
+  repeatIntervalMinutes: 10
+  systemNotification: true
+  quietHours: ''
 ```
 
 - Each event has only one `enabled` switch: turning it on plays the event's built-in voice, with no tone selection; turning it off mutes that event.
-- Card edits stay in a draft and are written together when you click "Save"; an unsaved indicator is shown in the card header while changes are pending.
+- Card edits stay in a draft and are written together when you click "Save"; an unsaved indicator is shown in the card header while changes are pending; quiet-hour lines with a malformed format or equal start and end show an inline error and are not written into the saved value.
 
 ## Other
 
 - This package registers **no** slash commands and exposes **no** model tools.
-- Sound playback is self-contained: it does not depend on other sound plugins; see [Known limitations](../../docs/limits/session-notification.md) for coexistence advice with an identically named
+- Reminder decisions run in the host process while playback and system notifications run in the client; the two `/host` endpoints (voice and event stream) are served by the host web server, and the event-stream endpoint only accepts loopback requests.
+- Sounds and notifications are self-contained: no dependency on other reminder plugins; see [Known limitations](../../docs/limits/session-notification.md) for coexistence advice with an identically named
   legacy plugin.
 - Audio is played and stored only in the local browser (uploaded audio stays in browser storage); nothing is sent to a remote host.
