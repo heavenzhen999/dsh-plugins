@@ -20,6 +20,24 @@ export const KEY = {
   showMenuItemsDescription: 'settings.showMenuItems.description',
   showWorkspaceMenuLabel: 'settings.showWorkspaceMenu.label',
   showWorkspaceMenuDescription: 'settings.showWorkspaceMenu.description',
+  showCopyDirectoryLabel: 'settings.showCopyDirectory.label',
+  showCopyDirectoryDescription: 'settings.showCopyDirectory.description',
+  /** 已安装软件表格：块标题与说明。 */
+  editorPreferencesLabel: 'settings.editorPreferences.label',
+  editorPreferencesDescription: 'settings.editorPreferences.description',
+  /** 已安装软件表格：列头。 */
+  editorPreferencesColumnApp: 'settings.editorPreferences.columnApp',
+  editorPreferencesColumnVisible: 'settings.editorPreferences.columnVisible',
+  editorPreferencesColumnOrder: 'settings.editorPreferences.columnOrder',
+  /** 已安装软件表格：行内显示开关（只此一条带 `{app}` 占位符）与上移/下移按钮。 */
+  editorPreferencesShowApp: 'settings.editorPreferences.showApp',
+  editorPreferencesMoveUp: 'settings.editorPreferences.moveUp',
+  editorPreferencesMoveDown: 'settings.editorPreferences.moveDown',
+  /** 已安装软件表格：加载中 / 空 / 探测失败 / 只读四态。 */
+  editorPreferencesLoading: 'settings.editorPreferences.loading',
+  editorPreferencesEmpty: 'settings.editorPreferences.empty',
+  editorPreferencesError: 'settings.editorPreferences.error',
+  editorPreferencesReadOnly: 'settings.editorPreferences.readOnly',
   /** 共享字段行的复位按钮文案（每项常驻，取值等于默认值时禁用）。 */
   settingsResetDefault: 'settingsResetDefault',
   /** 共享字段行的非法值提示（草稿取值不合法时随字段行显示）。 */
@@ -123,12 +141,28 @@ const APP_PRODUCT_NAMES = {
 /** zh 字典（自定义层；键集基准）。 */
 export const zh = {
   [KEY.title]: '在编辑器中打开',
-  [KEY.showMenuItemsLabel]: '会话菜单打开方式',
+  [KEY.showMenuItemsLabel]: '会话菜单打开入口',
   [KEY.showMenuItemsDescription]:
-    '在会话头「更多」菜单与会话行菜单提供本包的「打开方式」子菜单（已装编辑器与「复制目录」）；关闭后这两个菜单里不显示本包的入口。本开关与「工作区菜单打开行」彼此独立，任一开关的改动不影响另一个菜单。',
-  [KEY.showWorkspaceMenuLabel]: '工作区菜单打开行',
+    '在会话头「更多」菜单与会话行菜单提供本包的「在应用中打开」子菜单（只列已装编辑器）；关闭后这两个菜单不显示该入口。「复制目录」是独立顶层行，由它自己的开关控制，本开关不影响它或工作区菜单。',
+  [KEY.showWorkspaceMenuLabel]: '工作区菜单打开入口',
   [KEY.showWorkspaceMenuDescription]:
-    '在工作区行的「…」菜单显示本包的打开菜单（全部已装应用行与「复制目录」行）；关闭后整块不显示。',
+    '在工作区行的「…」菜单提供本包的「在应用中打开」子菜单（只列已装编辑器）；关闭后该入口不显示。「复制目录」是独立顶层行，由它自己的开关控制，本开关不影响它或会话菜单。',
+  [KEY.showCopyDirectoryLabel]: '复制目录行',
+  [KEY.showCopyDirectoryDescription]:
+    '在会话行/标题菜单、会话头「更多」菜单与工作区「…」菜单提供顶层「复制目录」行；关闭后这三处都不显示该行，「在应用中打开」入口不受影响。',
+  [KEY.editorPreferencesLabel]: '编辑器显示与顺序',
+  [KEY.editorPreferencesDescription]:
+    '只列出本机已安装的软件；关闭某行的「显示」后该软件从菜单子项隐藏，用上移/下移调整菜单顺序。未写入本表的已安装软件按名册顺序追加并默认显示。',
+  [KEY.editorPreferencesColumnApp]: '已安装软件',
+  [KEY.editorPreferencesColumnVisible]: '显示',
+  [KEY.editorPreferencesColumnOrder]: '顺序',
+  [KEY.editorPreferencesShowApp]: '显示 {app}',
+  [KEY.editorPreferencesMoveUp]: '上移',
+  [KEY.editorPreferencesMoveDown]: '下移',
+  [KEY.editorPreferencesLoading]: '正在检测本机已安装软件…',
+  [KEY.editorPreferencesEmpty]: '本机未检测到已安装软件。',
+  [KEY.editorPreferencesError]: '已安装软件检测失败，请稍后重试。',
+  [KEY.editorPreferencesReadOnly]: '当前配置为只读，无法调整编辑器显示与顺序。',
   [KEY.settingsResetDefault]: SHELL_TEXT_ZH[SHELL_KEY.resetDefault],
   [KEY.settingsInvalidValue]: SHELL_TEXT_ZH[SHELL_KEY.invalidValue],
   [KEY.copyPathFailed]: '复制失败',
@@ -143,8 +177,8 @@ export const zh = {
   [KEY.errorLaunchFailed]: '启动失败',
   [KEY.errorUnknown]: '打开失败',
   [KEY.description]:
-    '控制会话「更多」菜单与会话行菜单是否显示本包的打开方式入口，以及工作区行菜单是否显示本包的打开菜单。',
-  [KEY.menuToggle]: '打开方式',
+    '控制会话「更多」菜单、会话行菜单与工作区「…」菜单的「在应用中打开」入口与「复制目录」行，并在下方表格中调整已安装软件的显示与顺序。',
+  [KEY.menuToggle]: '在应用中打开',
   [KEY.openTitle]: '用 {app} 打开',
   [KEY.openError]: '打开失败',
   [KEY.openWorkspaceDefault]: '默认',
@@ -160,12 +194,28 @@ export const zh = {
 /** en 镜像：键集由 {@link OpenInEditorKey} 锁定（缺键 / 多键都在 typecheck 报错）。 */
 export const en = {
   [KEY.title]: 'Open in Editor',
-  [KEY.showMenuItemsLabel]: 'Session menu Open with',
+  [KEY.showMenuItemsLabel]: 'Session menu open entry',
   [KEY.showMenuItemsDescription]:
-    "Show this plugin's Open with submenu (installed editors and Copy directory) in the session header More menu and the session row menu; when off, these two menus do not show this plugin's entry. This switch and the workspace-row menu switch are independent: changing one never affects the other menu.",
-  [KEY.showWorkspaceMenuLabel]: 'Workspace menu open row',
+    "Show this plugin's Open in submenu (installed editors only) in the session header More menu and the session row menu; when off, neither menu shows this entry. Copy directory is a separate top-level row with its own switch: changing this switch never affects it or the workspace menu.",
+  [KEY.showWorkspaceMenuLabel]: 'Workspace menu open entry',
   [KEY.showWorkspaceMenuDescription]:
-    'Show this plugin\'s open menu (all installed app rows and the Copy directory row) in the workspace row "…" menu; when off, the whole block is hidden.',
+    'Show this plugin\'s Open in submenu (installed editors only) in the workspace row "…" menu; when off, the entry is hidden. Copy directory is a separate top-level row with its own switch: changing this switch never affects it or the session menus.',
+  [KEY.showCopyDirectoryLabel]: 'Copy directory row',
+  [KEY.showCopyDirectoryDescription]:
+    'Show the top-level Copy directory row in the session row/title menu, the session header More menu, and the workspace row "…" menu; when off, none of them shows the row, and the Open in entry is unaffected.',
+  [KEY.editorPreferencesLabel]: 'Editor visibility and order',
+  [KEY.editorPreferencesDescription]:
+    "Lists only the apps installed on this machine; turning a row's Show off hides that app from the menu submenu, and Move up / Move down change the menu order. Installed apps not listed here are appended in catalog order and shown by default.",
+  [KEY.editorPreferencesColumnApp]: 'Installed app',
+  [KEY.editorPreferencesColumnVisible]: 'Show',
+  [KEY.editorPreferencesColumnOrder]: 'Order',
+  [KEY.editorPreferencesShowApp]: 'Show {app}',
+  [KEY.editorPreferencesMoveUp]: 'Move up',
+  [KEY.editorPreferencesMoveDown]: 'Move down',
+  [KEY.editorPreferencesLoading]: 'Detecting installed apps…',
+  [KEY.editorPreferencesEmpty]: 'No installed apps detected on this machine.',
+  [KEY.editorPreferencesError]: 'Failed to detect installed apps; try again later.',
+  [KEY.editorPreferencesReadOnly]: 'This configuration is read-only; editor visibility and order cannot be changed.',
   [KEY.settingsResetDefault]: SHELL_TEXT_EN[SHELL_KEY.resetDefault],
   [KEY.settingsInvalidValue]: SHELL_TEXT_EN[SHELL_KEY.invalidValue],
   [KEY.copyPathFailed]: 'Copy failed',
@@ -180,8 +230,8 @@ export const en = {
   [KEY.errorLaunchFailed]: 'Launch failed',
   [KEY.errorUnknown]: 'Failed to open',
   [KEY.description]:
-    "Control whether the session More menu and session row menu show this plugin's Open with entry, and whether the workspace row menu shows this plugin's open menu.",
-  [KEY.menuToggle]: 'Open with',
+    'Control the Open in entry and the Copy directory row in the session More menu, session row menu, and workspace "…" menu, and adjust installed-app visibility and order in the table below.',
+  [KEY.menuToggle]: 'Open in',
   [KEY.openTitle]: 'Open with {app}',
   [KEY.openError]: 'Failed to open',
   [KEY.openWorkspaceDefault]: 'Default',

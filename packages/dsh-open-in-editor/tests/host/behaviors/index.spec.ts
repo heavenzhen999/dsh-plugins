@@ -15,7 +15,7 @@ import {
 } from '../../../src/host/behaviors/last-opened-store.ts'
 import { apply, Config, inject } from '../../../src/host/index.ts'
 import { OPEN_IN_EDITOR_API, type OpenEditorsPayload } from '../../../src/shared/protocol.ts'
-import type { Config as EditorConfig } from '../../../src/shared/types/index.ts'
+import type { Config as EditorConfig, EditorPreference } from '../../../src/shared/types/index.ts'
 
 const runtimeState = vi.hoisted(() => ({
   detected: [{ id: 'qoder', name: 'qoder', resolved: '/usr/local/bin/qoder' }] as readonly {
@@ -195,6 +195,8 @@ function makeConfig(
   raw: {
     showMenuItems?: boolean
     showWorkspaceMenu?: boolean
+    showCopyDirectory?: boolean
+    editorPreferences?: readonly EditorPreference[]
   } = {},
 ): {
   config: EditorConfig
@@ -205,6 +207,8 @@ function makeConfig(
   const showWorkspaceMenu = box(raw.showWorkspaceMenu ?? true)
   return {
     config: {
+      showCopyDirectory: box(raw.showCopyDirectory ?? true).ref,
+      editorPreferences: box<readonly EditorPreference[]>(raw.editorPreferences ?? []).ref,
       showMenuItems: showMenuItems.ref,
       showWorkspaceMenu: showWorkspaceMenu.ref,
     },
@@ -221,7 +225,6 @@ function makeFakeContext(options: { storageDomain?: StorageDomainFacility } = {}
   effectLabels: string[]
   events: string[]
   routes: ReadonlyMap<string, WebRoute>
-  emit: (event: string) => void
   unload: () => Promise<void>
   reachable: (routePath: string) => boolean
 } {
@@ -238,7 +241,6 @@ function makeFakeContext(options: { storageDomain?: StorageDomainFacility } = {}
   const commands: Array<Record<string, unknown>> = []
   const effectLabels: string[] = []
   const effectCleanups: Array<() => unknown> = []
-  const handlers = new Map<string, () => void>()
   const events: string[] = []
   const ctx = {
     webServer: { register },
@@ -261,17 +263,11 @@ function makeFakeContext(options: { storageDomain?: StorageDomainFacility } = {}
       effectCleanups.push(dispose)
       return dispose
     },
-    on: (event: string, handler: () => void) => {
+    on: (event: string) => {
       events.push(event)
-      handlers.set(event, handler)
       return () => {}
     },
   } as unknown as Context
-  const emit = (event: string): void => {
-    const handler = handlers.get(event)
-    if (handler === undefined) throw new Error(`no handler registered for ${event}`)
-    handler()
-  }
   const unload = async (): Promise<void> => {
     for (const dispose of [...effectCleanups].reverse()) {
       await dispose()
@@ -285,7 +281,6 @@ function makeFakeContext(options: { storageDomain?: StorageDomainFacility } = {}
     effectLabels,
     events,
     routes,
-    emit,
     unload,
     reachable: (routePath) => routes.has(routePath),
   }
@@ -297,88 +292,68 @@ describe('· 依赖面与常量', () => {
     expect(inject).toContain('subprocess')
   })
 
-  it('只订阅 loader/volatile-update 一个事件（旧 onChange 的替代通道）', () => {
+  it('不再订阅 loader/volatile-update：路由挂载与菜单开关取值无关', () => {
     const { ctx, events } = makeFakeContext()
     apply(ctx, makeConfig().config)
-    expect(events).toEqual(['loader/volatile-update'])
+    expect(events).toEqual([])
   })
 })
 
-describe('· 路由门控与 volatile 变更钩子（C3-C7）', () => {
-  it('两个开关都关 → 零注册；只关 showMenuItems → 路由仍注册（OR 门）', () => {
-    const both = makeFakeContext()
-    apply(both.ctx, makeConfig({ showMenuItems: false, showWorkspaceMenu: false }).config)
-    expect(both.register).not.toHaveBeenCalled()
-
-    const onlyHead = makeFakeContext()
-    apply(onlyHead.ctx, makeConfig({ showMenuItems: false, showWorkspaceMenu: true }).config)
-    expect(onlyHead.register).toHaveBeenCalled()
-    for (const [route] of onlyHead.register.mock.calls) {
+describe('· 路由常驻注册与释放', () => {
+  it('三个开关全关 → 两条路由仍全部注册且可达', () => {
+    const all = makeFakeContext()
+    apply(all.ctx, makeConfig({ showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false }).config)
+    expect(all.register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT)
+    for (const [route] of all.register.mock.calls) {
       const { path } = route as { path: string }
-      expect(route).toMatchObject({ kind: KIND_BY_PATH[path] })
       expect(FACE_PATHS).toContain(path)
+      expect(route).toMatchObject({ kind: KIND_BY_PATH[path] })
     }
-
-    const onlyWorkspace = makeFakeContext()
-    apply(onlyWorkspace.ctx, makeConfig({ showMenuItems: true, showWorkspaceMenu: false }).config)
-    expect(onlyWorkspace.register).toHaveBeenCalled()
+    expect([...all.routes.keys()].sort()).toEqual([...FACE_PATHS].sort())
+    for (const routePath of FACE_PATHS) expect(all.reachable(routePath), `${routePath} 应可达`).toBe(true)
   })
 
-  it('两个开关都关 → 两条路由一起不可达；单开一个 → 全部恢复可达', () => {
-    const { ctx, emit, reachable } = makeFakeContext()
-    const { config, showMenuItems, showWorkspaceMenu } = makeConfig({ showMenuItems: true })
-    apply(ctx, config)
-    for (const routePath of FACE_PATHS) expect(reachable(routePath), `${routePath} 应可达`).toBe(true)
-
-    showMenuItems.set(false)
-    showWorkspaceMenu.set(false)
-    emit('loader/volatile-update')
-    for (const routePath of FACE_PATHS) expect(reachable(routePath), `${routePath} 应已摘除`).toBe(false)
-
-    showMenuItems.set(true)
-    emit('loader/volatile-update')
-    for (const routePath of FACE_PATHS) expect(reachable(routePath), `${routePath} 应恢复可达`).toBe(true)
-  })
-
-  it('volatile-update → 重判门控：true→false 摘除、false→true 补挂', () => {
-    const { ctx, register, disposers, emit } = makeFakeContext()
-    const { config, showMenuItems, showWorkspaceMenu } = makeConfig({ showMenuItems: true })
-    apply(ctx, config)
-    expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT)
-
-    emit('loader/volatile-update')
-    expect(disposers[0]).toHaveBeenCalled()
-    expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT * 2)
-
-    showMenuItems.set(false)
-    showWorkspaceMenu.set(false)
-    emit('loader/volatile-update')
-    expect(disposers[1]).toHaveBeenCalled()
-    expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT * 2)
-
-    showMenuItems.set(true)
-    showWorkspaceMenu.set(true)
-    emit('loader/volatile-update')
-    expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT * 3)
-  })
-
-  it('值变更后立即生效（无需重建 runtime）', () => {
-    const { ctx, register, emit } = makeFakeContext()
+  it('开关值变化不再重挂路由：注册次数与可达性都不变', () => {
+    const { ctx, register, reachable } = makeFakeContext()
     const { config, showMenuItems, showWorkspaceMenu } = makeConfig({ showMenuItems: true })
     apply(ctx, config)
     expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT)
 
     showMenuItems.set(false)
     showWorkspaceMenu.set(false)
-    emit('loader/volatile-update')
     expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT)
+    expect(disposersOf(register)).toBe(0)
+    for (const routePath of FACE_PATHS) expect(reachable(routePath), `${routePath} 应仍可达`).toBe(true)
+  })
+
+  it('插件卸载 → 两条路由被释放；重复卸载幂等', async () => {
+    const { ctx, register, reachable, unload } = makeFakeContext()
+    apply(ctx, makeConfig().config)
+    expect(disposersOf(register)).toBe(0)
+
+    await unload()
+    expect(disposersOf(register)).toBe(FACE_ROUTE_COUNT)
+    for (const routePath of FACE_PATHS) expect(reachable(routePath), `${routePath} 应已释放`).toBe(false)
+
+    await unload()
     expect(disposersOf(register)).toBe(FACE_ROUTE_COUNT)
   })
 
-  it('与真实 schema 咬合 —— apply(ctx, Config({})) 走默认门控（true）→ 注册', () => {
+  it('模块根导出不变：Config 仍解析四键，全关取值不阻止路由注册', () => {
+    const allOff = Config({
+      showMenuItems: false,
+      showWorkspaceMenu: false,
+      showCopyDirectory: false,
+      editorPreferences: [],
+    })
+    expect(allOff.showMenuItems.get()).toBe(false)
+    expect(allOff.showWorkspaceMenu.get()).toBe(false)
+    expect(allOff.showCopyDirectory.get()).toBe(false)
+    expect(allOff.editorPreferences.get()).toEqual([])
+
     const { ctx, register } = makeFakeContext()
-    expect(() => apply(ctx, Config({}))).not.toThrow()
-    expect(register).toHaveBeenCalled()
+    expect(() => apply(ctx, allOff)).not.toThrow()
+    expect(register).toHaveBeenCalledTimes(FACE_ROUTE_COUNT)
   })
 })
 
@@ -414,10 +389,10 @@ describe('· 最近打开项存储的装配、注入与生命周期（需求 2.4
     expect(fixture.closeCalls()).toBe(1)
   })
 
-  it('volatile 重挂路由不重建存储、不触发打开冲突：句柄保持、记录仍可读', async () => {
+  it('开关变化不重挂路由、不重建存储：句柄保持、记录仍可读', async () => {
     runtimeState.detected = QODER_DETECTED
     const fixture = createStorageFixture()
-    const { ctx, emit, routes, register, unload } = makeFakeContext({ storageDomain: fixture.facility })
+    const { ctx, register, routes, unload } = makeFakeContext({ storageDomain: fixture.facility })
     const { config, showMenuItems, showWorkspaceMenu } = makeConfig()
     apply(ctx, config)
 
@@ -432,20 +407,13 @@ describe('· 最近打开项存储的装配、注入与生命周期（需求 2.4
     expect(fixture.openCalls()).toBe(1)
 
     const callsBefore = register.mock.calls.length
-    emit('loader/volatile-update')
-    expect(register.mock.calls.length).toBe(callsBefore + FACE_ROUTE_COUNT)
+    showMenuItems.set(false)
+    showWorkspaceMenu.set(false)
+    expect(register.mock.calls.length).toBe(callsBefore)
     expect(fixture.openCalls()).toBe(1)
     expect(fixture.closeCalls()).toBe(0)
     expect(fixture.activeHandles()).toBe(1)
 
-    showMenuItems.set(false)
-    showWorkspaceMenu.set(false)
-    emit('loader/volatile-update')
-    expect(fixture.closeCalls()).toBe(0)
-    expect(fixture.activeHandles()).toBe(1)
-
-    showMenuItems.set(true)
-    emit('loader/volatile-update')
     const listed = await callRoute(routes, OPEN_IN_EDITOR_API.editors, 'GET')
     expect(listed.status).toBe(200)
     expect((listed.payload as OpenEditorsPayload).editors[0]?.default).toBe(true)

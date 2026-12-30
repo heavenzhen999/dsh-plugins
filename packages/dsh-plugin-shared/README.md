@@ -82,7 +82,7 @@ import {
 | `ActionRow`                                  | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-open-design-mcp`                                                             |
 | `AtomicWriteError`                           | `dsh-prompt-hub`                                                                                                     |
 | `CONFIG_PAGE_KEY`                            | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-session-notification`             |
-| `CONFIG_PAGE_TEXT_ZH`                        | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-session-notification`                              |
+| `CONFIG_PAGE_TEXT_ZH`                        | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-session-notification`           |
 | `CONTEXT_MENU_ICON_SLOT`                     | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
 | `CONVERSATION_CHAT_NODE_SLOT`                | 无                                                                                                                   |
 | `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`    | 无                                                                                                                   |
@@ -118,7 +118,7 @@ import {
 | `Select`                        | `dsh-cost-panel`                                                                                                                                                |
 | `SettingRow`                    | 无                                                                                                                                                              |
 | `SettingsFieldRow`              | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-session-notification`、`dsh-ui-plus`                                       |
-| `SettingsResetButton`           | `dsh-session-notification`                                                                                                                                      |
+| `SettingsResetButton`           | `dsh-open-in-editor`、`dsh-session-notification`                                                                                                                |
 | `TAG_TONE_OF_TIER`              | `dsh-cost-panel`                                                                                                                                                |
 | `booleanOnlyFieldRowLabels`     | `dsh-figma-mcp`、`dsh-open-in-editor`、`dsh-ui-plus`                                                                                                            |
 | `classes`                       | 无                                                                                                                                                              |
@@ -152,7 +152,8 @@ import {
 - **`CONFIG_PAGE_KEY`**：`packages/dsh-cost-panel/tests/client/components/settings/settings.spec.tsx`、`packages/dsh-cost-panel/tests/client/i18n/config-page-keys.spec.ts`、
   `packages/dsh-figma-mcp/tests/client/components/settings/register.spec.ts` 等 7 处
 - **`CONFIG_PAGE_TEXT_ZH`**：`packages/dsh-cost-panel/tests/client/i18n/config-page-keys.spec.ts`、`packages/dsh-cost-panel/tests/client/components/settings/settings.spec.tsx`、
-  `packages/dsh-git-worktree/tests/client/components/settings/settings-register.spec.tsx` 等 5 处
+  `packages/dsh-git-worktree/tests/client/components/settings/settings-register.spec.tsx`、
+  `packages/dsh-open-in-editor/tests/client/components/settings/settings-card.spec.tsx` 等 6 处
 - **`CONTEXT_MENU_ICON_SLOT`**：`packages/dsh-git-worktree/src/client/components/menu/context-menu-register.ts`、`packages/dsh-git-worktree/tests/client/components/menu/context-menu-register.spec.ts`、
   `packages/dsh-git-worktree/tests/client-index.spec.ts`、`packages/dsh-open-in-editor/src/client/components/menu/context-menu-register.ts`、
   `packages/dsh-open-in-editor/tests/client/components/menu/context-menu-register.spec.ts`、`packages/dsh-open-in-editor/tests/client-index.spec.ts`、
@@ -195,7 +196,7 @@ import {
 - **`SettingRow`**：—
 - **`SettingsFieldRow`**：`packages/dsh-cost-panel/src/client/components/settings/config-provider-card.tsx`、`packages/dsh-figma-mcp/src/client/components/settings/settings-card.tsx`、
   `packages/dsh-open-design-mcp/src/client/components/settings/settings-card.tsx` 等 7 处
-- **`SettingsResetButton`**：—
+- **`SettingsResetButton`**：`packages/dsh-open-in-editor/src/client/components/settings/editor-preferences-table.tsx`、`packages/dsh-session-notification/src/client/components/settings/settings-card.tsx`
 - **`TAG_TONE_OF_TIER`**：`packages/dsh-cost-panel/src/client/behaviors/status-tier.ts`、`packages/dsh-cost-panel/src/client/components/settings/config-provider-card.tsx`、
   `packages/dsh-cost-panel/tests/client/components/panels/instance-strip-card.spec.tsx` 等 6 处
 - **`booleanOnlyFieldRowLabels`**：`packages/dsh-figma-mcp/src/client/components/settings/settings-card.tsx`

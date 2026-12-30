@@ -1,9 +1,10 @@
-/* 配置卡（两段：参数 → 验证）：配置项直接排在页面底上，无外层卡壳与卡级标题；只留布局样式，字段容器 / 动作行 / 按钮与状态点由宿主与共享组件承载。 */
+/* 配置卡（两段：参数 → 验证）：配置项直接排在页面底上，无外层卡壳与卡级标题；只留布局样式，字段容器 / 动作行 / 按钮与状态点由宿主与共享组件承载。
+   顶层段边界照已同步正式屏 `.cfg-div` 落一条 0.5px 分隔线：段间不再留单向间距（正式屏卡容器 gap 0），线两侧留白由两段内部行自身的内衬各出一份。 */
 
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 0;
 }
 
 .section {
@@ -12,4 +13,10 @@
   gap: 12px;
   min-width: 0;
   line-height: 1.6;
+}
+
+/* 顶层相邻段的分隔线：选择器走本模块的 `.sections` / `.section` 两个类，由 CSS Modules 作用域化，不外溢到同属性节点；
+   只落在 `.sections` 的直接子段且紧跟在前一段之后（首段之前不加，段内嵌套不命中）；线宽与色取共享层既有值。 */
+.sections > .section + .section {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }

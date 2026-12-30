@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
- * `registerContextMenuIcons`：单次 `contextMenu.icon` 注入、key 覆盖名册编辑器（含 `terminal`）、复制行与打开方式父动作、
- * 槽组件把宿主注入的 `icon.src` 传给菜单图标组件、disposer 可回收。
+ * `registerContextMenuIcons`：单次 `contextMenu.icon` 注入、key 覆盖名册编辑器（含 `terminal`）、复制行与父动作、
+ * 父动作槽改用官方同款箭头图标而其它槽不变、槽组件把宿主注入的 `icon.src` 传给菜单图标组件、disposer 可回收。
  */
 import { createElement, type ComponentType } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
+import { IconCopyOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { CONTEXT_MENU_ICON_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 import {
   OPEN_WITH_MENU_ICON_KEY,
@@ -193,15 +194,58 @@ describe('menu/context-menu-register · 图标槽注册助手', () => {
     defaultIcon.unmount()
   })
 
-  it('打开方式父动作 key 渲染通用的兜底线稿', () => {
+  it('父动作 key 渲染官方同款箭头图标（IconRightUpOutlineRegular，14px），不走内联图像分支', () => {
     const fake = makeSlots()
     registerContextMenuIcons(fake.slots)
-    const parent = render(createElement(componentOf(fake, OPEN_WITH_MENU_ICON_KEY)))
-    expect(parent.container.querySelector('img')).toBeNull()
+    const parent = render(
+      createElement(componentOf(fake, OPEN_WITH_MENU_ICON_KEY), {
+        icon: { key: OPEN_WITH_MENU_ICON_KEY, src: dataUriOf('parent') },
+      }),
+    )
+    expect(parent.container.querySelector('img'), '父项图标仍走内联图像分支').toBeNull()
     const svg = parent.container.querySelector('svg')
-    expect(svg).not.toBeNull()
+    expect(svg, '父项图标未渲染 SVG').not.toBeNull()
     expect(svg?.getAttribute('viewBox')).toBe('0 0 16 16')
-    expect(svg?.querySelectorAll('path').length).toBe(iconOf('').d.length)
+    expect(svg?.getAttribute('width')).toBe('14')
+    expect(svg?.querySelectorAll('path').length, '父项图标仍为编辑器线稿').toBe(0)
+    const reference = render(createElement(IconRightUpOutlineRegular, { size: 14 }))
+    expect(parent.container.innerHTML, '父项图标与官方箭头图标不同款').toBe(reference.container.innerHTML)
+    reference.unmount()
+  })
+
+  it('既有编辑器普通/默认与复制目录图标未回归：父项换图标只改父项槽', () => {
+    const fake = makeSlots()
+    registerContextMenuIcons(fake.slots)
+    const src = dataUriOf('vscode')
+
+    const regular = render(
+      createElement(componentOf(fake, 'dsh-open-in-editor.editor.vscode'), {
+        icon: { key: 'dsh-open-in-editor.editor.vscode', src },
+      }),
+    )
+    expect(regular.container.querySelector('img')?.getAttribute('src')).toBe(src)
+    expect(regular.container.querySelector('svg'), '编辑器普通态改为线稿渲染').toBeNull()
+    regular.unmount()
+
+    const defaultIcon = render(
+      createElement(componentOf(fake, 'dsh-open-in-editor.editor.default.vscode'), {
+        icon: { key: 'dsh-open-in-editor.editor.default.vscode', src },
+      }),
+    )
+    expect(defaultIcon.container.querySelector('img')?.getAttribute('src')).toBe(src)
+    expect(defaultIcon.container.querySelectorAll('svg'), '默认态未保留对勾标记').toHaveLength(1)
+    defaultIcon.unmount()
+
+    const copy = render(createElement(componentOf(fake, 'dsh-open-in-editor.copy-path')))
+    expect(copy.container.querySelector('img')).toBeNull()
+    const copySvg = copy.container.querySelector('svg')
+    expect(copySvg?.getAttribute('viewBox')).toBe('0 0 16 16')
+    const copyReference = render(createElement(IconCopyOutlineRegular, { size: 14 }))
+    expect(copySvg?.innerHTML, '复制目录图标不再是宿主复制图标').toBe(
+      copyReference.container.querySelector('svg')?.innerHTML,
+    )
+    expect(copySvg?.querySelectorAll('path').length, '复制目录图标被编辑器线稿顶替').toBe(0)
+    copyReference.unmount()
   })
 
   it('返回的 disposer 回收注入与全部 key 注册', () => {

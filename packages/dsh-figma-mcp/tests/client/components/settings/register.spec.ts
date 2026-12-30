@@ -165,7 +165,7 @@ describe('配置页注册（宿主按包配置槽 plugins.bundle.config）', () 
     expect(FIELDS.map((spec) => spec.labelKey)).toEqual([KEY.labelEnabled])
   })
 
-  it("view: 'page' 渲染参数段、验证段与使用前置提示块；'summary' 只一行摘要", async () => {
+  it("view: 'page' 渲染参数段与验证段（无提示块）；'summary' 只一行摘要", async () => {
     const { ctx, injected, entries } = makeCtx()
     registerSettingsCard(ctx)
     const entry = fireLastRegister(injected, entries)
@@ -179,8 +179,8 @@ describe('配置页注册（宿主按包配置槽 plugins.bundle.config）', () 
     const parts = [...container.querySelectorAll<HTMLElement>('[data-config-section],[data-guide]')].map(
       (node) => node.getAttribute('data-config-section') ?? 'guide',
     )
-    expect(parts).toEqual(['params', 'verify', 'guide'])
-    expect(container.querySelector('[data-guide]')).not.toBeNull()
+    expect(parts).toEqual(['params', 'verify'])
+    expect(container.querySelector('[data-guide],[data-guide-title],[data-guide-body]')).toBeNull()
     const params = container.querySelector<HTMLElement>('[data-config-section="params"]')
     expect(params).not.toBeNull()
     expect(params?.querySelectorAll('[data-settings-field-row]')).toHaveLength(1)

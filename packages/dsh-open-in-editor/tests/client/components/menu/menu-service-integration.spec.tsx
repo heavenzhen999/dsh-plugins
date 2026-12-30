@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 菜单、服务面与配置门控集成测试：会话头菜单、经 `openInEditorMenu` 服务复用的菜单与工作区贡献
- * 共享同一最终列表/顺序/默认项/图标；两菜单开关独立，工作区关闭时整块贡献消失且设置卡仍可访问。
+ * 共享同一编辑器子集/默认项/图标；两个菜单贡献按「开关 OR 复制行」挂载，全关时注销且设置卡仍可访问。
  */
 import { createElement, type ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,7 @@ import {
   type OpenInEditorMenuFace,
 } from '../../../../src/client/components/menu/service.ts'
 import { OPEN_IN_EDITOR_API } from '../../../../src/shared/protocol.ts'
+import { EDITOR_ORDER } from '../../../../src/shared/editor-catalog.ts'
 import { resetEditorsApiCache } from '../../../../src/client/components/menu/editors-api.ts'
 import { APP_LABEL_KEY } from '../../../../src/client/components/menu/app-labels.ts'
 import { iconOf } from '../../../../src/client/components/menu/icon-paths.ts'
@@ -562,7 +563,7 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     { id: 'iterm', icon: null },
   ]
 
-  it('会话头菜单、工作区贡献与经服务复用的菜单：同列表/顺序/默认项/内联与回落图标（多编辑器族与终端同现）', async () => {
+  it('会话头菜单、工作区贡献与经服务复用的菜单：同列表子集/默认项/内联与回落图标；贡献子项按生效顺序（名册序）', async () => {
     const calls = stubFetch({ installed: LIST })
     const mounted = await mountPlugin()
     const t = mounted.t
@@ -572,7 +573,15 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     const expectedFallbackPaths = LIST.map((entry) =>
       entry.icon === null || entry.icon === undefined ? iconOf(entry.id).d : [],
     )
-    const expectedIds = [...LIST.map((entry) => `editor:${entry.id}`), 'copy-path']
+    // 菜单贡献按「偏好优先、未列项按名册顺序追加」产出；未写偏好（空数组）即名册顺序。
+    const orderedEntries = EDITOR_ORDER.filter((id) => LIST.some((entry) => entry.id === id)).map((id) =>
+      LIST.find((entry) => entry.id === id)!,
+    )
+    const orderedIds = orderedEntries.map((entry) => `editor:${entry.id}`)
+    const orderedTexts = orderedEntries.map((entry) => tOf(t, entry.id))
+    const orderedFallbackPaths = orderedEntries.map((entry) =>
+      entry.icon === null || entry.icon === undefined ? iconOf(entry.id).d : [],
+    )
 
     render(createElement(OpenInAppMenu, { path: TARGET.path, t }))
     await openCard(t)
@@ -580,22 +589,28 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     cleanup()
 
     const actions = await resolveWorkspace(mounted)
-    expect(actions.map((action) => action.id)).toEqual(expectedIds)
-    expect(actions.slice(0, LIST.length).map((action) => action.label)).toEqual(
-      LIST.map((entry) => t('open.workspaceIn', { name: tOf(t, entry.id) })),
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    const parent = actions[0]!
+    expect(parent.label).toBe(t('menu.toggle'))
+    expect(parent.icon?.key).toBe(OPEN_WITH_MENU_ICON_KEY)
+    expect(parent.run).toBeUndefined()
+    expect(parent.separatorBefore).toBe(true)
+    const children = parent.children ?? []
+    expect(children.map((action) => action.id)).toEqual(orderedIds)
+    expect(children.map((action) => action.label)).toEqual(
+      orderedEntries.map((entry) => t('open.workspaceIn', { name: tOf(t, entry.id) })),
     )
-    expect(actions.at(-1)?.label).toBe(t('menu.item.copyPath'))
-    expect(actions.at(-1)?.icon?.key).toBe(COPY_PATH_MENU_ICON_KEY)
-    expect(actions.at(-1)?.failureLabel).toBe(t('copyPath.failed'))
-    expect(
-      actions
-        .slice(0, LIST.length)
-        .filter((action) => action.icon?.key.includes('.default.'))
-        .map((action) => action.id),
-    ).toEqual([`editor:${defaultEntry.id}`])
+    const copyAction = actions[1]!
+    expect(copyAction.label).toBe(t('menu.item.copyPath'))
+    expect(copyAction.icon?.key).toBe(COPY_PATH_MENU_ICON_KEY)
+    expect(copyAction.failureLabel).toBe(t('copyPath.failed'))
+    expect(copyAction.separatorBefore).toBe(true)
+    expect(children.filter((action) => action.icon?.key.includes('.default.')).map((action) => action.id)).toEqual([
+      `editor:${defaultEntry.id}`,
+    ])
 
-    for (const [index, entry] of LIST.entries()) {
-      const action = actions[index]!
+    for (const [index, entry] of orderedEntries.entries()) {
+      const action = children[index]!
       expect(action.icon?.key).toBe(editorMenuIconKey(entry.id, entry.default === true ? 'default' : 'regular'))
       if (entry.icon === null || entry.icon === undefined) {
         expect('src' in (action.icon ?? {})).toBe(false)
@@ -604,7 +619,7 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
       }
       const rendered = workspaceIconRender(mounted, action)
       expect(rendered.src).toBe(entry.icon ?? null)
-      expect(rendered.fallbackPaths).toEqual(expectedFallbackPaths[index])
+      expect(rendered.fallbackPaths).toEqual(orderedFallbackPaths[index])
       expect(rendered.hasDefaultMark).toBe(entry.default === true)
     }
 
@@ -641,7 +656,7 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
       expect(
         actions.map((action) => action.id),
         `${label}顶层`,
-      ).toEqual(['openWith'])
+      ).toEqual(['openWith', 'copy-path'])
       const parent = actions[0]!
       expect(parent.label, `${label}父动作标题`).toBe(t('menu.toggle'))
       expect(parent.icon?.key, `${label}父动作图标`).toBe(OPEN_WITH_MENU_ICON_KEY)
@@ -650,29 +665,27 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
       expect(
         children.map((action) => action.id),
         `${label}子项`,
-      ).toEqual(expectedIds)
+      ).toEqual(orderedIds)
       expect(
-        children.slice(0, LIST.length).map((action) => action.label),
+        children.map((action) => action.label),
         `${label}应用名`,
-      ).toEqual(editorTexts)
-      expect(children.at(-1)!.label, `${label}复制文案`).toBe(t('menu.item.copyPath'))
-      expect(children.at(-1)!.icon?.key).toBe(COPY_PATH_MENU_ICON_KEY)
-      expect(children.at(-1)!.failureLabel).toBe(t('copyPath.failed'))
-      expect(children.at(-1)!.separatorBefore).toBe(true)
+      ).toEqual(orderedTexts)
+      const copyAction = actions[1]!
+      expect(copyAction.label, `${label}复制文案`).toBe(t('menu.item.copyPath'))
+      expect(copyAction.icon?.key).toBe(COPY_PATH_MENU_ICON_KEY)
+      expect(copyAction.failureLabel).toBe(t('copyPath.failed'))
+      expect(copyAction.separatorBefore).toBe(true)
       expect(
-        children
-          .slice(0, LIST.length)
-          .filter((action) => action.icon?.key.includes('.default.'))
-          .map((action) => action.id),
+        children.filter((action) => action.icon?.key.includes('.default.')).map((action) => action.id),
         `${label}默认态`,
       ).toEqual([`editor:${defaultEntry.id}`])
-      for (const [index, entry] of LIST.entries()) {
+      for (const [index, entry] of orderedEntries.entries()) {
         const action = children[index]!
         expect(action.icon?.key).toBe(editorMenuIconKey(entry.id, entry.default === true ? 'default' : 'regular'))
         expect(action.icon?.src).toBe(entry.icon ?? undefined)
         const rendered = workspaceIconRender(mounted, action)
         expect(rendered.src).toBe(entry.icon ?? null)
-        expect(rendered.fallbackPaths).toEqual(expectedFallbackPaths[index])
+        expect(rendered.fallbackPaths).toEqual(orderedFallbackPaths[index])
         expect(rendered.hasDefaultMark).toBe(entry.default === true)
       }
     }
@@ -722,12 +735,15 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     cleanup()
 
     const afterHeader = await resolveWorkspace(mounted)
-    expect(actionById(afterHeader, 'editor:cursor').icon).toEqual({
+    const afterHeaderChildren = afterHeader[0]!.children ?? []
+    expect(actionById(afterHeaderChildren, 'editor:cursor').icon).toEqual({
       key: editorMenuIconKey('cursor', 'default'),
       src: ICON_CURSOR,
     })
-    expect(actionById(afterHeader, 'editor:vscode').icon).toEqual({ key: editorMenuIconKey('vscode', 'regular') })
-    expect(workspaceIconRender(mounted, actionById(afterHeader, 'editor:vscode')).fallbackPaths).toEqual(
+    expect(actionById(afterHeaderChildren, 'editor:vscode').icon).toEqual({
+      key: editorMenuIconKey('vscode', 'regular'),
+    })
+    expect(workspaceIconRender(mounted, actionById(afterHeaderChildren, 'editor:vscode')).fallbackPaths).toEqual(
       iconOf('vscode').d,
     )
     const sessionAfterHeader = await resolveSession(mounted, 'session')
@@ -747,12 +763,13 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     expect(serviceAfterHeader.mainIconSrc).toBe(ICON_CURSOR)
     cleanup()
 
-    await actionById(afterHeader, 'editor:ghostty').run?.()
+    await actionById(afterHeaderChildren, 'editor:ghostty').run?.()
     const afterWorkspace = await resolveWorkspace(mounted)
-    expect(actionById(afterWorkspace, 'editor:ghostty').icon).toEqual({
+    const afterWorkspaceChildren = afterWorkspace[0]!.children ?? []
+    expect(actionById(afterWorkspaceChildren, 'editor:ghostty').icon).toEqual({
       key: editorMenuIconKey('ghostty', 'default'),
     })
-    expect(actionById(afterWorkspace, 'editor:cursor').icon).toEqual({
+    expect(actionById(afterWorkspaceChildren, 'editor:cursor').icon).toEqual({
       key: editorMenuIconKey('cursor', 'regular'),
       src: ICON_CURSOR,
     })
@@ -814,14 +831,16 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
     cleanup()
 
     const actions = await resolveWorkspace(mounted)
-    expect(actionById(actions, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
-    expect(actionById(actions, 'editor:cursor').icon?.key).toBe(editorMenuIconKey('cursor', 'regular'))
-    await actionById(actions, 'editor:cursor').run?.()
+    const actionChildren = actions[0]!.children ?? []
+    expect(actionById(actionChildren, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
+    expect(actionById(actionChildren, 'editor:cursor').icon?.key).toBe(editorMenuIconKey('cursor', 'regular'))
+    await actionById(actionChildren, 'editor:cursor').run?.()
     expect(mounted.contextMenus.notify).toHaveBeenCalledTimes(1)
     expect(mounted.contextMenus.notify.mock.calls[0]![0]).toBe(t('error.launch-failed'))
     const afterWorkspaceFailure = await resolveWorkspace(mounted)
-    expect(actionById(afterWorkspaceFailure, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
-    expect(actionById(afterWorkspaceFailure, 'editor:cursor').icon?.key).toBe(editorMenuIconKey('cursor', 'regular'))
+    const afterFailureChildren = afterWorkspaceFailure[0]!.children ?? []
+    expect(actionById(afterFailureChildren, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
+    expect(actionById(afterFailureChildren, 'editor:cursor').icon?.key).toBe(editorMenuIconKey('cursor', 'regular'))
 
     const sessionActions = await resolveSession(mounted, 'session')
     expect(actionById(sessionActions[0]!.children!, 'editor:zed').icon?.key).toBe(editorMenuIconKey('zed', 'default'))
@@ -848,28 +867,32 @@ describe('三处菜单共享最终列表、顺序、默认项与图标', () => {
 })
 
 describe('配置门控集成：两菜单开关独立与设置卡可访问', () => {
-  it('工作区关闭 → 整块贡献（含复制目录）消失；双关时设置卡仍注册/渲染并可恢复', async () => {
+  it('工作区 OR 门：只关工作区开关仍保留复制行贡献，三开关全关才注销；设置卡仍注册/渲染并可恢复', async () => {
     stubFetch({ installed: ['cursor', 'terminal'] })
     const mounted = await mountPlugin({ showMenuItems: true, showWorkspaceMenu: true })
     const t = mounted.t
-    const expectedActions = ['editor:cursor', 'editor:terminal', 'copy-path']
+    const editorIds = ['editor:cursor', 'editor:terminal']
 
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
-    expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
+    const initiallyResolved = await activeWorkspaceActions(mounted)
+    expect(initiallyResolved.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    expect(initiallyResolved[0]!.children?.map((action) => action.id)).toEqual(editorIds)
 
-    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false })
-    expect(activeWorkspaceContributions(mounted)).toEqual([])
-    expect(await activeWorkspaceActions(mounted)).toEqual([])
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: true })
+    expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
+    const copyOnly = await activeWorkspaceActions(mounted)
+    expect(copyOnly.map((action) => action.id)).toEqual(['copy-path'])
+    expect(copyOnly[0]!.separatorBefore).toBe(true)
     render(createElement(OpenInAppMenu, { path: TARGET.path, t }))
     await openCard(t)
     expect(itemTexts()).toEqual([tOf(t, 'cursor'), tOf(t, 'terminal'), t('menu.item.copyPath')])
     cleanup()
 
-    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: true })
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
-    expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
+    expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(['openWith', 'copy-path'])
 
-    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false })
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(activeWorkspaceContributions(mounted)).toEqual([])
     expect(await activeWorkspaceActions(mounted)).toEqual([])
     expect(mounted.root.get(OPEN_IN_EDITOR_MENU_SERVICE)).toBeDefined()
@@ -888,7 +911,7 @@ describe('配置门控集成：两菜单开关独立与设置卡可访问', () =
     })
     expect(cardRegistrations[0]!.component).toBeTypeOf('function')
 
-    const offValue = { showMenuItems: false, showWorkspaceMenu: false }
+    const offValue = { showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false }
     const cardActions: ConfigCardActions = { edit: vi.fn(), reset: vi.fn(), save: vi.fn() }
     const cardState: ConfigCardState = {
       status: 'ready',
@@ -906,15 +929,15 @@ describe('配置门控集成：两菜单开关独立与设置卡可访问', () =
     }
     render(createElement(SettingsCard, { state: cardState, actions: cardActions, t }))
     const switches = screen.getAllByRole('switch')
-    expect(switches).toHaveLength(2)
-    expect(switches.map((el) => el.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+    expect(switches).toHaveLength(3)
+    expect(switches.map((el) => el.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
     fireEvent.click(switches[0]!)
     expect(cardActions.edit).toHaveBeenCalledWith('showMenuItems', true)
     cleanup()
 
-    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true, showCopyDirectory: true })
     expect(activeWorkspaceContributions(mounted)).toHaveLength(1)
-    expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(expectedActions)
+    expect((await activeWorkspaceActions(mounted)).map((action) => action.id)).toEqual(['openWith', 'copy-path'])
 
     await mounted.root.fiber.dispose()
   })
@@ -929,26 +952,31 @@ describe('配置门控集成：两菜单开关独立与设置卡可访问', () =
     const workspaceRecord = mounted.contextMenus.registrations.find((record) => record.target === 'workspace')!
     const sessionRecords = mounted.contextMenus.registrations.filter((record) => record.target !== 'workspace')
 
-    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: false })
     for (const record of sessionRecords) expect(record.dispose).toHaveBeenCalledTimes(1)
     expect(workspaceRecord.active).toBe(true)
     expect(workspaceRecord.dispose).not.toHaveBeenCalled()
     expect(mounted.contextMenus.activeKeys().sort()).toEqual([workspaceKey])
 
-    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false })
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(mounted.contextMenus.activeKeys()).toEqual([])
     expect(mounted.contextMenus.registrations).toHaveLength(3)
 
-    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false })
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false, showCopyDirectory: false })
     expect(mounted.contextMenus.registrations).toHaveLength(5)
     expect(mounted.contextMenus.activeKeys().sort()).toEqual(sessionKeys.sort())
     expect((await resolveSession(mounted, 'session')).map((action) => action.id)).toEqual(['openWith'])
     expect((await resolveSession(mounted, 'sessionHeader')).map((action) => action.id)).toEqual(['openWith'])
 
-    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: false, showWorkspaceEditorRows: false })
+    mounted.scope.setValue({
+      showMenuItems: true,
+      showWorkspaceMenu: false,
+      showCopyDirectory: false,
+      showWorkspaceEditorRows: false,
+    })
     expect(mounted.contextMenus.registrations).toHaveLength(5)
 
-    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true })
+    mounted.scope.setValue({ showMenuItems: true, showWorkspaceMenu: true, showCopyDirectory: true })
     expect(mounted.contextMenus.activeKeys().sort()).toEqual([...sessionKeys, workspaceKey].sort())
     await mounted.root.fiber.dispose()
   })
@@ -972,15 +1000,13 @@ describe('会话入口集成：cwd 晚到、官方风格共存与卸载生命周
 
     mounted.sessions.setCwd(SESSION_ID, '/ws/late-session')
     const actions = await resolveSession(mounted, 'session')
-    expect(actions.map((action) => action.id)).toEqual(['openWith'])
-    expect(actions[0]!.children?.map((action) => action.id)).toEqual(['editor:cursor', 'editor:terminal', 'copy-path'])
+    expect(actions.map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    expect(actions[0]!.children?.map((action) => action.id)).toEqual(['editor:cursor', 'editor:terminal'])
+    expect(actions[1]!.separatorBefore).toBe(true)
     const headerActions = await resolveSession(mounted, 'sessionHeader')
     expect(headerActions[0]!.separatorBefore).toBe(true)
-    expect(headerActions[0]!.children?.map((action) => action.id)).toEqual([
-      'editor:cursor',
-      'editor:terminal',
-      'copy-path',
-    ])
+    expect(headerActions[0]!.children?.map((action) => action.id)).toEqual(['editor:cursor', 'editor:terminal'])
+    expect(headerActions[1]!.separatorBefore).toBe(true)
 
     await actionById(actions[0]!.children!, 'editor:cursor').run?.()
     const openCalls = calls.filter((call) => call.url.includes(OPEN_IN_EDITOR_API.openEditor))
@@ -1018,8 +1044,11 @@ describe('会话入口集成：cwd 晚到、官方风格共存与卸载生命周
       )
       expect(active.map((contribution) => contribution.order)).toEqual([500, 500])
     }
-    expect((await resolveSession(mounted, 'session')).map((action) => action.id)).toEqual(['openWith'])
-    expect((await resolveSession(mounted, 'sessionHeader')).map((action) => action.id)).toEqual(['openWith'])
+    expect((await resolveSession(mounted, 'session')).map((action) => action.id)).toEqual(['openWith', 'copy-path'])
+    expect((await resolveSession(mounted, 'sessionHeader')).map((action) => action.id)).toEqual([
+      'openWith',
+      'copy-path',
+    ])
     await expect(officialSession.resolve(SESSION_TARGET, new AbortController().signal)).resolves.toEqual([
       { id: 'official-session-open', label: '打开方式（官方）' },
     ])
@@ -1027,7 +1056,7 @@ describe('会话入口集成：cwd 晚到、官方风格共存与卸载生命周
       { id: 'official-header-open', label: '打开方式（官方）' },
     ])
 
-    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true })
+    mounted.scope.setValue({ showMenuItems: false, showWorkspaceMenu: true, showCopyDirectory: false })
     for (const target of ['session', 'sessionHeader'] as const) {
       expect(mounted.contextMenus.activeFor(target).map((contribution) => contribution.id)).toEqual([
         'ui-open-in-app.openWith',

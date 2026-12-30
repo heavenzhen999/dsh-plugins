@@ -14,8 +14,12 @@ host 半区 `inject = ['webServer', 'tools', 'sessionQuery']`：`webServer` 注�
 
 - **`/api/dsh-cost-panel/state`**
   - 方法：`GET`
-  - 语义：实例读数 + provider 候选表 + 不可选条目 + 兼容面 provider 快照
+  - 语义：实例读数 + provider 候选表 + 不可选条目 + 快速添加建议 + 兼容面 provider 快照
   - 拒绝：Host 非本部署权威（非回环、非本端监听地址）→ `403 loopback-denied`；非 GET → `405`
+- **`/state` 的 `quickAddSuggestions`（快速添加建议）**
+  - 类型：`{ providerId, label, kind }[]`；协议上是可选键（`StateResponse.quickAddSuggestions?`），host 恒下发（空差集 = `[]`，键恒在）
+  - 语义：候选表里「没有同 `sourceProviderId` 的实例」且「能确定匹配一套读数方案」的通道，顺序 = 候选表顺序（候选表本身按发现快照的通道顺序产出）；只含这三个白名单字段，不含凭据与地址
+  - 兼容：旧 host 不下发该键时 client 归一为 `[]`（`normalizeStateView` 的逐行谓词丢弃脏项），弹窗据此显示空态
 - **`/api/dsh-cost-panel/refresh`**
   - 方法：`POST`
   - 语义：触发一次余额刷新，返回 `{ ok: true, balances }`
@@ -110,6 +114,7 @@ host 半区 `inject = ['webServer', 'tools', 'sessionQuery']`：`webServer` 注�
   不会崩**，被 schema 原样透传后忽略，且已无任何读点（`packages/dsh-cost-panel/tests/host/behaviors/config.spec.ts` 已固化该行为）。
 - 配置页注册：经 shared 的按包配置槽注册器挂到宿主 `plugins.bundle.config`（槽 key 逐字取包名 `@heavenzhen999/dsh-cost-panel`，卡序由宿主决定，包内不写 order；配置按本包 profile 条目 id 取数）。
 - 新增实例弹窗的两级候选：第一级选当前已配置的 DSH provider，候选来自 `/state` 的 `providerCandidates`；第二级选额度类型。
+- 快速添加建议是 `/state` 的派生投影，只在 host 一处计算（`packages/dsh-cost-panel/src/host/behaviors/quick-add.ts` 的 `buildQuickAddSuggestions`，复用同一份发现快照、候选表与当前实例列表，不触发第二次发现）：官方通道只按官方 id 映射读数方案、不读也不校验通道地址；自定义通道只在地址规范化后精确命中已登记的官方端点时匹配；空地址、未知地址、同时命中多套方案与中转 / 自建网关一律省略。client 只搬运与归一，不复制规则表。
 - 凭据一律经宿主服务自动发现：发现探针从 settings 脱敏投影取该通道 `apiKeyEnv` 引用名，再经 `ctx.credentials.resolve(ref)` 取数；`apiKey` 仍以 `role('secret')` 声明走 dsh-settings 的 secret 侧车，故明文永不随设置快照进浏览器。唯一例外是 open-design：不走宿主凭据服务，只认本机
   AMR 档案 `profiles.prod.controlKey`（`source: 'amr-profile'`）；`configured` / `source` / `masked` / `writable` 除该合成项外均来自 `credentials.describe(ref)`。
 - 删除链路：`api.removeInstance` → `store.dropInstance` → `store.reload`，其他实例的取值不变，删到零回到空态。
@@ -124,6 +129,8 @@ host 半区 `inject = ['webServer', 'tools', 'sessionQuery']`：`webServer` 注�
   - 侧边栏实例详情弹层：`packages/dsh-cost-panel/src/client/components/panels/instance-dialog.tsx`
   - 设置卡实例卡：`packages/dsh-cost-panel/src/client/components/settings/config-provider-card.tsx`
   - 新增实例两级弹窗：`packages/dsh-cost-panel/src/client/components/settings/add-provider-dialog.tsx`
+  - 快速添加匹配（host 纯函数）：`packages/dsh-cost-panel/src/host/behaviors/quick-add.ts`；用例 `packages/dsh-cost-panel/tests/host/behaviors/quick-add.spec.ts`、`packages/dsh-cost-panel/tests/host/routes/state-provider-candidates.spec.ts`
+  - 快速添加入口与弹窗：`packages/dsh-cost-panel/src/client/components/settings/settings-card.tsx`、`packages/dsh-cost-panel/src/client/components/settings/quick-add-dialog.tsx`；用例 `packages/dsh-cost-panel/tests/client/components/settings/quick-add-dialog.spec.tsx`、`settings.spec.tsx`（Q1–Q7）、`packages/dsh-cost-panel/tests/client/behaviors/api.spec.ts`、`store.spec.ts`、`packages/dsh-cost-panel/tests/client/i18n/quick-add-locales.spec.ts`
   - 配置默认值：`packages/dsh-cost-panel/src/shared/config.ts`、`packages/dsh-cost-panel/src/host/behaviors/config.ts`
   - 持久化领域与迁移：`packages/dsh-cost-panel/src/host/behaviors/storage-domain.ts`、`storage-migration.ts`；用例 `packages/dsh-cost-panel/tests/host/behaviors/storage-domain.spec.ts`、`storage-migration.spec.ts`
   - 已删键透传固化用例：`packages/dsh-cost-panel/tests/host/behaviors/config.spec.ts`

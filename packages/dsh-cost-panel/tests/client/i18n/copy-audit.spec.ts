@@ -437,13 +437,13 @@ const VERDICT = judgeLiterals(SCAN.textSites, DICTIONARY.zhText, DECLARED_SENTEN
 const ASSEMBLY = judgeAssemblies(SCAN.assemblySites, KNOWN_ASSEMBLIES)
 
 describe('文案字典命中率（需求 11.1）', () => {
-  it('分母口径：取词键（去重）+ 中文字面量（去重），读数为 95 条', () => {
+  it('分母口径：取词键（去重）+ 中文字面量（去重），读数为 107 条', () => {
     expect(READING.keyCount).toBeGreaterThan(0)
     expect(READING.textCount).toBe(0)
-    expect(READING.denominator).toBe(95)
+    expect(READING.denominator).toBe(107)
   })
 
-  it('分子 = 分母：95 / 95 条能在包字典 zh 逐条查到，en 侧同样齐备', () => {
+  it('分子 = 分母：107 / 107 条能在包字典 zh 逐条查到，en 侧同样齐备', () => {
     expect(READING.missingZh).toEqual([])
     expect(READING.missingEn).toEqual([])
     expect(READING.cjkEn).toEqual([])

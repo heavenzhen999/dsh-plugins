@@ -55,7 +55,7 @@ describe('取句优先级：测试进行中 > 最近测试结果 > 状态读数�
     })
   })
 
-  it('测试结果覆盖状态读数与在飞读数，成功绿档 / 失败红档，按钮恢复动作词', () => {
+  it('测试结果覆盖状态读数与在飞读数，成功绿档 / 失败红档，失败句自带下一步，按钮恢复动作词', () => {
     const ok = figmaConnectionViewOf({
       bridgeStatus: snapshot('plugin-disconnected'),
       loading: true,
@@ -88,6 +88,8 @@ describe('取句优先级：测试进行中 > 最近测试结果 > 状态读数�
       buttonLabel: DICT_ZH[KEY.testButton],
       buttonDisabled: false,
     })
+    expect(fail.description).toContain('再点一次「测试」')
+    expect(fail.description).not.toContain('使用前置')
   })
 
   it('控件不可用且已有结果时只禁用按钮，按钮文案仍取动作词', () => {

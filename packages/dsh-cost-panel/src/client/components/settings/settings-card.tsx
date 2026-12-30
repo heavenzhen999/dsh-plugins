@@ -22,12 +22,13 @@ import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
 import { DEFAULT_QUOTA_CONFIG } from '../../../shared/config-runtime.ts'
 import { CONFIG_PROVIDER_KINDS } from '../../../shared/constants.ts'
 import type { ProviderQuotaConfig, WindowDimension } from '../../../shared/types/index.ts'
-import type { InstanceStateView, UpdateInstancePayload } from '../../../shared/protocol.ts'
+import type { InstanceStateView, QuickAddSuggestion, UpdateInstancePayload } from '../../../shared/protocol.ts'
 import { DEFAULT_LIMIT_MODE, type LimitMode } from '../../../shared/route.ts'
 import { createRouteApi, type RouteApiClient } from '../../behaviors/route-api.ts'
 import { ConfigProviderCard, type CardField } from './config-provider-card.tsx'
 import { RoutePanel } from './route-panel.tsx'
 import { AddProviderDialog, type AddProviderChoice } from './add-provider-dialog.tsx'
+import { QuickAddDialog, type QuickAddFailure } from './quick-add-dialog.tsx'
 import { isInstanceBroken, isPercentKind } from '../../behaviors/instance-kind.ts'
 import { INSTANCE_DRAFT_FIELD, REFRESH_SELECT_FIELD } from './fields.ts'
 import type { ThresholdKey } from './settings-model.ts'
@@ -142,6 +143,15 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
   const [draftState, setDraftState] = useState<InstanceDraftState>(EMPTY_INSTANCE_DRAFT_STATE)
   const draftSavingRef = useRef(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [quickAddSubmitting, setQuickAddSubmitting] = useState(false)
+  const [quickAddFailure, setQuickAddFailure] = useState<QuickAddFailure | undefined>(undefined)
+  /** 本轮已成功创建的通道：立即从当前候选剔除，重读失败时继续挡住重复提交。 */
+  const [quickAddAdded, setQuickAddAdded] = useState<ReadonlySet<string>>(() => new Set())
+  /** 打开前的重读闸：状态是异步的，只有 ref 拦得住同帧连点。 */
+  const quickAddOpeningRef = useRef(false)
+  /** 提交闸：整轮创建（含其后的重读）期间忽略再次触发。 */
+  const quickAddSubmitRef = useRef(false)
   const holdTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const liveRef = useRef(true)
 
@@ -491,6 +501,77 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
     [api],
   )
 
+  /** 打开快速添加：先重读 `/state` 拿最新候选与实例（刷新期间忽略重复点击），再开窗；不开窗就不创建。 */
+  const openQuickAdd = useCallback(async (): Promise<void> => {
+    if (quickAddOpeningRef.current) return
+    quickAddOpeningRef.current = true
+    const store = getCostPanelStore()
+    try {
+      await store?.reload()
+    } finally {
+      quickAddOpeningRef.current = false
+    }
+    if (!liveRef.current) return
+    // 重读成功即回到「host 说了算」：本地成功集合只在重读失败期间兜底，不把后来删掉的通道永久藏住。
+    if (store?.getState().status !== 'error') setQuickAddAdded(new Set())
+    setQuickAddFailure(undefined)
+    setQuickAddOpen(true)
+  }, [])
+
+  /** 确认创建：按候选顺序逐条 POST，单项失败不中断；成功项先记入本地集合并剔出当前候选，全部成功关窗，有失败则留在弹窗可重试。 */
+  const createQuickAdd = useCallback(
+    async (selected: readonly QuickAddSuggestion[]): Promise<void> => {
+      if (quickAddSubmitRef.current || selected.length === 0) return
+      quickAddSubmitRef.current = true
+      setQuickAddSubmitting(true)
+      setQuickAddFailure(undefined)
+      const added: QuickAddSuggestion[] = []
+      const failed: QuickAddSuggestion[] = []
+      try {
+        for (const suggestion of selected) {
+          try {
+            await api.createInstance({ sourceProviderId: suggestion.providerId, kind: suggestion.kind })
+            added.push(suggestion)
+          } catch {
+            failed.push(suggestion)
+          }
+        }
+        if (added.length > 0 && liveRef.current) {
+          setQuickAddAdded((previous) => {
+            const next = new Set(previous)
+            for (const suggestion of added) next.add(suggestion.providerId)
+            return next
+          })
+        }
+        // 一条都没成功时实例列表未变：不重读，直接由弹窗给出「全部失败」提示。
+        if (added.length > 0) {
+          const store = getCostPanelStore()
+          await store?.reload()
+          const snapshot = store?.getState()
+          if (snapshot !== undefined && snapshot.status === 'error') {
+            setNote(
+              `${t(KEY.instanceReloadFailed).replace('{code}', errorCodeOf(snapshot.lastError ?? 'unknown-error'))}`,
+            )
+          } else if (liveRef.current) {
+            // 重读成功：候选以 host 的新快照为准，本地兜底集合退场。
+            setQuickAddAdded(new Set())
+          }
+        }
+      } finally {
+        quickAddSubmitRef.current = false
+        if (liveRef.current) setQuickAddSubmitting(false)
+      }
+      if (!liveRef.current) return
+      if (failed.length === 0) {
+        setQuickAddOpen(false)
+        setQuickAddFailure(undefined)
+        return
+      }
+      setQuickAddFailure({ added: added.length, failed })
+    },
+    [api, setNote, t],
+  )
+
   /** 删除：端点 → 本地摘除 → 重读；失败不摘卡、不重读，只留一条原因说明。 */
   const removeInstance = useCallback(
     (id: string): void => {
@@ -520,6 +601,11 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
     [api, setNote, t],
   )
 
+  /** 弹窗候选项：`/state` 的建议投影减去本轮已成功创建的通道（不依赖重读成功）。 */
+  const quickAddCandidates = storeState.quickAddSuggestions.filter(
+    (suggestion) => !quickAddAdded.has(suggestion.providerId),
+  )
+
   /** 分组标题门槛：所辖字段（各实例卡字段行合计）超过五个才出现。 */
   const instanceFieldCount = storeState.instances.reduce((sum, instance) => sum + instanceFieldCountOf(instance), 0)
 
@@ -542,7 +628,8 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
         }}
       />
 
-      {/* 刷新：运行期动作（不经配置草稿）。行形态由共享 `ActionRow` 唯一产出：行内只有一枚动作按钮，状态点与结果句落动作行下的结果行。*/}
+      {/* 刷新：运行期动作（不经配置草稿）。行形态由共享 `ActionRow` 唯一产出：行内只有一枚动作按钮，状态点与结果句落动作行下的结果行。
+          它仍是卡的顶层子节点；顶边那条分隔线由样式模块直接挂在它身上（本卡唯一一条顶层线）。*/}
       <ActionRow
         result={refreshNote ?? undefined}
         statusTier={refreshTier ?? undefined}
@@ -610,19 +697,33 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
             </Button>
           </p>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          type="button"
-          className={css.addSlot}
-          data-instance-add=""
-          disabled={!editable}
-          onClick={() => {
-            setAddOpen(true)
-          }}
-        >
-          {t(KEY.instanceAdd)}
-        </Button>
+        {/* 入口行：手动新增与快速添加同处一行、同一层级；快速添加先重读再开窗，取消/关闭不创建。 */}
+        <div className={css.addSlot} data-instance-actions="">
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            data-instance-add=""
+            disabled={!editable}
+            onClick={() => {
+              setAddOpen(true)
+            }}
+          >
+            {t(KEY.instanceAdd)}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            data-instance-quick-add=""
+            disabled={!editable}
+            onClick={() => {
+              void openQuickAdd()
+            }}
+          >
+            {t(KEY.quickAdd)}
+          </Button>
+        </div>
       </div>
 
       <RoutePanel key={routeEpoch} t={t} disabled={!editable} route={routeClient} />
@@ -636,6 +737,22 @@ export function SettingsCard(props: SettingsCardProps): JSX.Element {
           onConfirm={createInstance}
           onCancel={() => {
             setAddOpen(false)
+          }}
+        />
+      )}
+
+      {quickAddOpen && (
+        <QuickAddDialog
+          suggestions={quickAddCandidates}
+          t={t}
+          submitting={quickAddSubmitting}
+          failure={quickAddFailure}
+          onConfirm={(selected) => {
+            void createQuickAdd(selected)
+          }}
+          onCancel={() => {
+            setQuickAddOpen(false)
+            setQuickAddFailure(undefined)
           }}
         />
       )}

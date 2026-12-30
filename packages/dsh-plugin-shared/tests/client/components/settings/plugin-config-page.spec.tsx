@@ -1,4 +1,4 @@
-/** `PluginConfigPage`· 缝 = 「宿主注入面 → 卡自有 props」与「摘要 / 整页两个视图分支」。 */
+/** `PluginConfigPage`· 缝 = 「宿主注入面 → 卡自有 props」「摘要 / 整页两个视图分支」与「卡片容器 → 标题首项」。 */
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -1074,82 +1074,114 @@ describe('PluginConfigPage · 语言切换', () => {
   })
 })
 
-describe('PluginConfigPage · 配置节标题', () => {
+describe('PluginConfigPage · 配置节卡片容器与标题', () => {
   const CSS_PATH = resolve(
     dirname(fileURLToPath(import.meta.url)),
     '../../../../src/client/components/settings/plugin-config-page.module.css',
   )
+  const READ_ONLY = CONFIG_PAGE_TEXT_ZH[CONFIG_PAGE_KEY.readOnly]
 
-  function titleTagOf(html: string): string | undefined {
-    return /<h4[^>]*>[\s\S]*?<\/h4>/.exec(html)?.[0]
+  function parsed(html: string): HTMLElement {
+    const host = document.createElement('div')
+    host.innerHTML = html
+    return host
   }
 
-  it('page 视图有可显示配置项时，配置区首节点即「配置」小节标题', () => {
-    const calls: ConfigCardProps[] = []
-    const { scope } = makeScope()
+  function readyPage(options: { fields?: readonly ConfigFieldSpec[]; writable?: boolean } = {}): string {
+    const fields = options.fields ?? FIELDS
+    const { scope } = makeScope(options.writable === undefined ? {} : { snapshot: { writable: options.writable } })
     const model = makeModel(scope)
-    const html = renderPage({
-      view: 'page',
-      t,
-      fields: FIELDS,
-      card: recordingCard(calls),
-      config: configOf(model, scope),
-    })
-    const title = titleTagOf(html)
-    expect(html.startsWith('<h4')).toBe(true)
-    expect(title).toBeDefined()
-    expect(title).toContain('>配置</h4>')
-    expect(title).toMatch(/class="[^"]+"/)
-    expect(html.indexOf(title!)).toBeLessThan(html.indexOf('data-host-form'))
+    return renderPage({ view: 'page', t, fields, card: recordingCard([]), config: configOf(model, scope, fields) })
+  }
+
+  it('有可显示项时页根是唯一卡片容器，卡内依次为配置标题与宿主表单页面', () => {
+    const host = parsed(readyPage())
+    const cards = host.querySelectorAll('[data-config-card]')
+    expect(cards).toHaveLength(1)
+    const card = cards[0] as HTMLElement
+    expect(host.firstElementChild, '卡片不是配置节根节点').toBe(card)
+    const title = card.firstElementChild
+    expect(title?.hasAttribute('data-config-section-title'), '标题不是卡内首项').toBe(true)
+    expect(title?.textContent).toBe('配置')
+    expect(card.children, '卡内除标题外应恰有一个页面节点').toHaveLength(2)
+    expect(card.lastElementChild?.hasAttribute('data-host-form'), '宿主表单不在卡内').toBe(true)
   })
 
-  it('回退分支同样以「配置」小节标题为配置区首节点', () => {
-    const html = renderPage({ view: 'page', t, fields: FIELDS, card: recordingCard([]) })
-    expect(html.startsWith('<h4')).toBe(true)
-    expect(titleTagOf(html)).toContain('>配置</h4>')
+  it('回退分支同样在卡片容器内：标题为首项，页面节点随后', () => {
+    const host = parsed(renderPage({ view: 'page', t, fields: FIELDS, card: recordingCard([]) }))
+    const card = host.querySelector('[data-config-card]')
+    expect(card, '回退分支没有卡片容器').not.toBeNull()
+    expect(host.firstElementChild).toBe(card)
+    const element = card as HTMLElement
+    expect(element.firstElementChild?.textContent).toBe('配置')
+    expect(element.children).toHaveLength(2)
+    expect(element.querySelector('[data-card]'), '插件卡不在卡内').not.toBeNull()
+    expect(element.querySelector('[data-host-form]'), '回退分支不应挂宿主表单').toBeNull()
   })
 
-  it('没有可显示配置项（字段为空或只有分组标题）时不渲染该标题', () => {
-    const empty = renderPage({ view: 'page', t, fields: [], card: recordingCard([]) })
-    expect(titleTagOf(empty)).toBeUndefined()
-    const groupOnly = renderPage({
-      view: 'page',
-      t,
-      fields: [{ kind: 'group', labelKey: 'settings.advanced' }],
-      card: recordingCard([]),
-    })
-    expect(titleTagOf(groupOnly)).toBeUndefined()
+  it('没有可显示配置项（字段为空或只有分组标题）时既无卡片也无标题', () => {
+    const fieldSets: readonly (readonly ConfigFieldSpec[])[] = [[], [{ kind: 'group', labelKey: 'settings.advanced' }]]
+    for (const fields of fieldSets) {
+      const host = parsed(renderPage({ view: 'page', t, fields, card: recordingCard([]) }))
+      expect(host.querySelector('[data-config-card]')).toBeNull()
+      expect(host.querySelector('[data-config-section-title]')).toBeNull()
+      expect(host.querySelector('[data-card]'), '无卡片的早退路径应直接输出页面节点').not.toBeNull()
+    }
   })
 
-  it('只读展示项属于可显示配置项，仍渲染该标题', () => {
-    const html = renderPage({
-      view: 'page',
-      t,
-      fields: [{ kind: 'readonly', labelKey: 'settings.version' }],
-      card: recordingCard([]),
-    })
-    expect(titleTagOf(html)).toContain('>配置</h4>')
+  it('只读展示项属于可显示项：卡片与标题同样出现', () => {
+    const host = parsed(readyPage({ fields: [{ kind: 'readonly', labelKey: 'settings.version' }] }))
+    expect(host.querySelector('[data-config-card]')).not.toBeNull()
+    expect(host.querySelector('[data-config-section-title]')?.textContent).toBe('配置')
   })
 
-  it('标题取词走宿主 `t`：命中词典时不用默认文案', () => {
-    const html = renderPage({
-      view: 'page',
-      t: (key) => (key === 'settings.configSection' ? 'Configuration' : t(key)),
-      fields: FIELDS,
-      card: recordingCard([]),
-    })
-    expect(titleTagOf(html)).toContain('>Configuration</h4>')
+  it('整页恰有一个配置标题：文案走宿主 `t`，且标题在页内其它节点之前', () => {
+    const host = parsed(readyPage())
+    expect(host.querySelectorAll('[data-config-section-title]')).toHaveLength(1)
+    const translated = parsed(
+      renderPage({
+        view: 'page',
+        t: (key) => (key === 'settings.configSection' ? 'Configuration' : t(key)),
+        fields: FIELDS,
+        card: recordingCard([]),
+      }),
+    )
+    const title = translated.querySelector('[data-config-section-title]')
+    expect(title?.textContent).toBe('Configuration')
+    const page = translated.querySelector('[data-card]')
+    expect(page).not.toBeNull()
+    expect(title!.compareDocumentPosition(page!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('标题档位与同页小节标题一致（14px / 20 / 500），类名来自共享样式表', () => {
+  it('摘要视图不套卡片、不带标题', () => {
+    const host = parsed(renderPage({ view: 'summary', t, fields: FIELDS, card: recordingCard([]) }))
+    expect(host.querySelector('[data-config-card]')).toBeNull()
+    expect(host.querySelector('[data-config-section-title]')).toBeNull()
+  })
+
+  it('宿主表单的保存行与只读提示都在卡内（保存与只读分支不受容器影响）', () => {
+    const writable = parsed(readyPage())
+    expect(writable.querySelector('[data-config-card] [data-host-form-footer]'), '保存行不在卡内').not.toBeNull()
+    const readOnlyHost = parsed(readyPage({ writable: false }))
+    const notice = readOnlyHost.querySelector('[data-config-card] [role="status"]')
+    expect(notice?.textContent, '只读提示不在卡内').toBe(READ_ONLY)
+  })
+
+  it('卡片与标题各用共享模块的独立类，样式只命中配置节自身', () => {
     expect(existsSync(CSS_PATH), '缺少配置页包装的共享样式表').toBe(true)
-    const css = readFileSync(CSS_PATH, 'utf8')
-    const block = /\.sectionTitle\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(block).toMatch(/font-size:\s*14px/)
-    expect(block).toMatch(/line-height:\s*20px/)
-    expect(block).toMatch(/font-weight:\s*500/)
-
-    const html = renderPage({ view: 'page', t, fields: FIELDS, card: recordingCard([]) })
-    expect(/<h4[^>]*class="[^"]+"/.test(html)).toBe(true)
+    const css = readFileSync(CSS_PATH, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const selectors: string[] = []
+    const selectorPattern = /(?:^|\})([^{}]+)\{/g
+    for (let match = selectorPattern.exec(css); match !== null; match = selectorPattern.exec(css)) {
+      selectors.push(match[1]!.trim())
+    }
+    expect(selectors.length, '共享样式表未声明卡片与标题规则').toBeGreaterThanOrEqual(2)
+    for (const selector of selectors) {
+      expect(selector, `共享样式表出现会外溢到其它节点的选择器：${selector}`).toMatch(/^\.[A-Za-z][\w-]*$/)
+    }
+    const card = parsed(readyPage()).querySelector('[data-config-card]') as HTMLElement
+    const title = card.firstElementChild as HTMLElement
+    expect(title.className).not.toBe('')
+    expect(title.className, '标题与卡片共用同一类，无法独立定档位').not.toBe(card.className)
   })
 })
