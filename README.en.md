@@ -80,5 +80,6 @@ The other plugin packages follow the same pattern; to uninstall, replace `add` w
 
 ## Environment
 
-- Node: `24.22.2` (see [.nvmrc](.nvmrc); package-level engines requires `>=24.9.0`, matching the dsh host requirement since 0.2.2-rc.2)
+- Node: `24.22.3` (see [.nvmrc](.nvmrc); package-level engines requires `^24.22.3 || >=26.13.1`)
+- dsh CLI: `>=0.3.0-rc.5 <0.4.0` (unified `engines.dsh` range across packages)
 - pnpm: 11.x (the project-level store lives in `.pnpm-store/` at the repository root and is gitignored)

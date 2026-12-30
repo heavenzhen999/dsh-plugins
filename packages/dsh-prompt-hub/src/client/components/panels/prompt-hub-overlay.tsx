@@ -4,6 +4,7 @@
  * @module dsh-prompt-hub/client/components/panels/prompt-hub-overlay
  */
 import { useRef, useState } from 'react'
+import type { JSX } from 'react'
 import { createPanelAnchor, type PanelAnchorApi } from '../../behaviors/panel-anchor.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'
 import type { EntryDeleteResult, EntrySaveResult, PromptFormDraft } from './entry-form.tsx'

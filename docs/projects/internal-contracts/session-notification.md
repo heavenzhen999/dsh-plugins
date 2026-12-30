@@ -124,8 +124,7 @@ disposer 逐条注销路由。路由面仅一条（`src/host/routes/index.ts` �
      `setTimeout` 并返回取消函数；`play` 为 `playKindSound(kind, cfg)`。
 - **国际化** `src/client/i18n/index.ts`：`NS`、`KEY`（键字面量只写一遍，`NotificationsKey = (typeof KEY)[keyof typeof KEY]`）、`zh` / `en` 字典均 `satisfies Record<NotificationsKey, string>`，`dictionaries` 再锁
   `Record<Lang, Record<NotificationsKey, string>>`；框架壳文案键取共享 `SHELL_KEY` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN`（复位按钮用宿主词典「恢复默认」）；`fmt` 从共享包再导出（`{name}` 插值，缺参原样保留）。
-- **槽位座位与样式垫片**：`src/client/contracts/slot-contract.ts` 为官方 keyed 槽 `settings.plugin.item` 声明 `SlotMap` 座位（`kind: 'keyed'`、`scope: 'root'`、`owner: SettingsPluginItemOwnerProps`，四包逐字镜像文件）；
-  `css-modules.d.ts` 提供 `*.module.css` / `*.css` 模块声明；卡片样式在 `src/client/components/settings/settings-card.module.css`。
+- **样式垫片**：`src/client/contracts/css-modules.d.ts` 提供 `*.module.css` / `*.css` 模块声明；卡片样式在 `src/client/components/settings/settings-card.module.css`。
 
 ## 5 源码与测试布局
 
@@ -137,7 +136,7 @@ disposer 逐条注销路由。路由面仅一条（`src/host/routes/index.ts` �
   `custom-audio.ts`（`MAX_CUSTOM_AUDIO_BYTES`、`MP3_TYPES`、`isMp3Audio`、`putCustomAudio`、`getCustomAudio`、`deleteCustomAudio`、`CustomAudioError`）。
 - **client 设置与契约**：`src/client/components/settings/settings-card.tsx`（`SettingsCard`、`CONFIG_FIELDS`、`SettingsScopeLike`）与 `settings-card.module.css`
   `src/client/i18n/index.ts`；
-  `src/client/contracts/slot-contract.ts`、`css-modules.d.ts`。
+  `src/client/contracts/css-modules.d.ts`。
 
 | 目录 / 文件             | 职责                                                                                                            |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -149,7 +148,7 @@ disposer 逐条注销路由。路由面仅一条（`src/host/routes/index.ts` �
 | `src/client/behaviors/` | `status-frame.ts`、`engine.ts`、`sounds.ts`、`voice-cache.ts`、`custom-audio.ts`                                |
 | `src/client/components/settings/`  | `settings-card.tsx` 与 `settings-card.module.css`                                               |
 | `src/client/i18n/`      | `index.ts`（`NS` / `KEY` / `zh` / `en` / `dictionaries`）                                                       |
-| `src/client/contracts/` | `slot-contract.ts`（keyed 槽座位）、`css-modules.d.ts`                                                          |
+| `src/client/contracts/` | `css-modules.d.ts`（`*.module.css` 模块声明）                                                                |
 | `assets/voice/{zh,en}/` | 每语种 `completed.mp3` / `question.mp3` / `approval.mp3` 各一份（共 6 个，`tests/package-assets.spec.ts` 守护） |
 
 包根另有 `cordis.patch.yml`（web profile 插入行，`id: heavenzhen999-dsh-session-notification`、`name: '@heavenzhen999/dsh-session-notification'`）、`locale/zh.json` 与 `locale/en.json`（locale 元数据标题「声音提醒」/「Sound

@@ -6,7 +6,7 @@
 ## 依赖的非公开契约
 
 - **槽位名（宿主按包配置槽 + 上下文菜单图标槽）**
-  - 字面量：配置卡落宿主按包配置槽 `plugins.bundle.config`——**keyed** 槽，槽 key 逐字等于包名 `@heavenzhen999/dsh-open-in-editor`；取数仍走配置命名空间（profile 条目 id），两者不同名，映射只在 shared `registerBundleConfigPage` 里出现一次。官方 keyed 槽 `settings.plugin.item` 只作**类型座位**保留，无注册调用；上下文菜单图标槽见「上下文菜单图标槽（`contextMenu.icon`）」条目
+  - 字面量：配置卡落宿主按包配置槽 `plugins.bundle.config`——**keyed** 槽，槽 key 逐字等于包名 `@heavenzhen999/dsh-open-in-editor`；取数仍走配置命名空间（profile 条目 id），两者不同名，映射只在 shared `registerBundleConfigPage` 里出现一次。上下文菜单图标槽见「上下文菜单图标槽（`contextMenu.icon`）」条目
   - 失效后果：宿主槽改名 → 配置卡不注册 → 配置页**静默消失**（图标槽失效见下条）
 - **宿主按包配置页的挂载位**
   - 字面量：包详情页在描述与行列表之间渲染 `plugins.bundle.config`：整包配置成一页、一张卡，卡序与归属由宿主决定

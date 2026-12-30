@@ -3,6 +3,7 @@
  *
  * @module dsh-git-worktree/client/components/base/branch-select
  */
+import type { JSX } from 'react'
 import type { WorktreeBranch } from '../../../shared/protocol.ts'
 import { fmt } from '../../i18n/index.ts'
 import { SearchableSelect, type SearchableOption } from './searchable-select.tsx'

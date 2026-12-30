@@ -1,4 +1,5 @@
 import { createElement, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 
 /** 与真实包 IconProps 同形（size / className；颜色走 currentColor）。 */

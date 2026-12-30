@@ -3,6 +3,7 @@
  *
  * @module dsh-git-worktree/client/components/base/reuse-select
  */
+import type { JSX } from 'react'
 import type { WorktreeListItem } from '../../../shared/protocol.ts'
 import { SearchableSelect, type SearchableOption } from './searchable-select.tsx'
 

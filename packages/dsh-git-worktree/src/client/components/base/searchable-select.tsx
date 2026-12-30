@@ -4,6 +4,7 @@
  * @module dsh-git-worktree/client/components/base/searchable-select
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 import css from '../panels/worktree-panel.module.css'
 

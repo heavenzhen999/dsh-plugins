@@ -13,7 +13,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `>=24.9.0` (this repo's `.nvmrc` is 24.22.2), pnpm 11.x, dsh CLI `>=0.2.2-rc.2 <0.3.0` (`package.json` `dsh.engines.dsh`). `$DSH_HOME` defaults to `~/.dsh` (after
+Prerequisites: Node `^24.22.3 || >=26.13.1` (this repo's `.nvmrc` is 24.22.3), pnpm 11.x, dsh CLI `>=0.3.0-rc.5 <0.4.0` (`package.json` `engines.dsh`). `$DSH_HOME` defaults to `~/.dsh` (after
 customizing, the `~/.dsh/**` paths below change accordingly); `http://127.0.0.1:3080` = default dsh web listen address.
 
 ```sh
@@ -21,7 +21,7 @@ customizing, the `~/.dsh/**` paths below change accordingly); `http://127.0.0.1:
 pnpm install
 pnpm -C packages/dsh-git-worktree build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-git-worktree
 ```
 
@@ -208,4 +208,4 @@ Before customizing `dirName`, read the gitignore entry in [Known limitations](..
 ## Other
 
 > **Upgrade note**: the hero arming entry and management modal are now hosted by official slots (`conversation.hero.options` / `shell.overlay`), and "current session" / "open session" use the
-> single rc.2 path. Host requirement is `>=0.2.2-rc.2`; configuration keys, command surface and copy are unchanged, so rebuild and restart `dsh web` to take effect.
+> single formal-slot path. Host requirement is `>=0.3.0-rc.5 <0.4.0`; configuration keys, command surface and copy are unchanged, so rebuild and restart `dsh web` to take effect.

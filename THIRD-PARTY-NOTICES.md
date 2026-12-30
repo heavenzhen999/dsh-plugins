@@ -51,8 +51,8 @@ SOFTWARE.
 
 - `packages/dsh-open-in-editor/src/shared/editor-catalog.ts`：官方 `open-in-app` 的 34 项应用名册、顺序与定位配置（本包在末位追加 `qoder`）。
 - `packages/dsh-open-in-editor/src/client/i18n/index.ts` 与对应测试：`app.*` 产品名与应用显示名取自官方 `ui-open-in-app` 字典。
-- `packages/dsh-plugin-shared/src/client/components/base/setting-row.module.css`：行视觉数值镜像官方 `ui-settings-plugins/PluginCard.module.css`。
-- `packages/dsh-plugin-shared/src/client/contracts/` 与各包 `src/client/contracts/slot-contract.ts`：官方 keyed 槽 `settings.plugin.item` 的类型座位。
+- `packages/dsh-plugin-shared/src/client/components/base/setting-row.module.css`：行视觉数值取自官方 `ui-settings-plugins/PluginCard.module.css`；该上游模块不在 0.3.0-rc.5 基线内，数值由本仓自持。
+- `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts`：12 条官方槽名的字面量登记（只登记槽名，不含座位类型）。
 - `packages/dsh-cost-panel/src/client/components/settings/settings-card.module.css`、`packages/dsh-git-worktree/src/client/components/panels/worktree-panel.module.css`：官方 token 与菜单几何的镜像。
 - 其他源码注释中标明「官方 / 上游镜像、逐字取自」的接口数据与样式数值。
 

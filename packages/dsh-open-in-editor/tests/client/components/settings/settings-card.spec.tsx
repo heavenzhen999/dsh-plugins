@@ -4,6 +4,7 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import type { JSX } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigCardActions, ConfigCardState, ConfigFieldSpec } from '@heavenzhen999/dsh-plugin-shared/client'
 import { KEY, zh } from '../../../../src/client/i18n/index.ts'

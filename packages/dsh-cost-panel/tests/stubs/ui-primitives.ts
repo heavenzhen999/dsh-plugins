@@ -5,6 +5,7 @@
  * 观察面纪律：替身只渲染真机也渲染的属性（`data-tone`、`data-state`、`data-open` / `data-disclosure-row` / `data-expandable`，以及真机本就继承原生属性的 `...rest`）；加真机没有的 `data-*` 会让用例把替身专属属性当观察面。`MEASURE_STYLE` 不在官方导出面，本替身不导出它。
  */
 import { createElement, useEffect, useRef } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 import type { ButtonHTMLAttributes, ReactNode, ReactPortal, RefObject } from 'react'
 

@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type ReactPortal,
 } from 'react'
+import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 
 /** Same shape as the real package's IconProps ({ size?, className? }; color rides currentColor). */

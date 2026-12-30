@@ -11,14 +11,14 @@ DeepSeek Harness Web GUI 的只读用量与余额面板（**host + client** 插�
 
 ### 基于本地
 
-前置：Node `>=24.9.0`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.2.2-rc.2 <0.3.0`（`dsh.engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-cost-panel`）。
+前置：Node `^24.22.3 || >=26.13.1`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-cost-panel`）。
 
 ```sh
 # 仓库根
 pnpm install
 pnpm -C packages/dsh-cost-panel build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-cost-panel
 ```
 

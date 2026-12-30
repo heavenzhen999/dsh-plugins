@@ -4,12 +4,16 @@ packages:
 # SDK peers 不自动安装，运行时由 DSH profile 树解析（同 dsh-web 的 autoInstallPeers: false）。
 autoInstallPeers: false
 
-# 构建期把 schemastery 钉到单一版本：dsh-client-*@0.1.1-rc.2 的传递依赖是 ^3.18.2，
-# 与本仓直接依赖的 ^3.18.4 并存时，tsc 生成 .d.ts 会报 TS2742（schemastery 的
-# ObjectS / ObjectT 辅助类型未导出，推断类型无法用稳定说明符命名）。
+# 构建期把宿主 0.3.0-rc.5 的三件套钉到单一版本：cordis `4.2.1`、cordis-plugin-loader
+# `1.2.1`、schemastery `3.20.1` 三者需同批钉版——loader 1.2.1 的 peer 为 cordis `~4.2.1`
+# 并依赖 schemastery `~3.20.1`，与宿主 peer 脱节会解析不一致；schemastery
+# 多版本并存时 tsc 生成 .d.ts 会报 TS2742（ObjectS / ObjectT 辅助类型未导出，推断类型
+# 无法用稳定说明符命名）。
 # 另：`.volatile()` 只在 @deepseek-ai 这条 fork 线存在，裸 `schemastery` 无此方法。
 overrides:
-  '@deepseek-ai/schemastery': ^3.18.4
+  '@deepseek-ai/cordis': '4.2.1'
+  '@deepseek-ai/cordis-plugin-loader': '1.2.1'
+  '@deepseek-ai/schemastery': '3.20.1'
   # 安全修复：统一覆盖到已修补版本（部分宿主包把旧传递版本写死）。
   '@modelcontextprotocol/client': 2.3.0
   'ansi-regex@5.0.0': 5.0.1
@@ -19,27 +23,6 @@ overrides:
   undici: 8.12.2
   vite: 8.4.6
   ws: 8.23.0
-
-# pnpm 11 的 minimumReleaseAge 会拦新发布的 rc 包；显式豁免本插件用到的条目。
-minimumReleaseAgeExclude:
-  - '@deepseek-ai/dsh-client-runtime@0.1.1-rc.2'
-  - '@deepseek-ai/dsh-client-locale@0.1.1-rc.2'
-  # 同名多版本必须写成 `||` 并集：pnpm 的 evaluateVersionPolicy 命中首个同名规则后
-  # 立即返回其版本集，拆成两条时后一条永不生效（0.1.5-rc.1 仍会被 minimumReleaseAge 拦下）。
-  # 0.1.7-rc.1 起图标改名（IconXxx16/14 → IconXxxOutlineRegular/Medium），须与宿主同版编译。
-  - '@deepseek-ai/dsh-client-ui-primitives@0.1.1-rc.2 || 0.1.5-rc.1 || 0.1.7-rc.1'
-  - '@deepseek-ai/dsh-client-ui-conversation@0.1.1-rc.2'
-  - '@deepseek-ai/dsh-client-ui-slots@0.1.1-rc.2'
-  - '@deepseek-ai/dsh-client-ui-settings@0.1.1-rc.2'
-  - '@deepseek-ai/dsh-host-webserver@0.1.1-rc.2 || 0.2.2-rc.4'
-  - '@deepseek-ai/dsh-settings@0.1.1-rc.2'
-  - '@deepseek-ai/dsh-launch-environment@0.1.5-alpha.2'
-  - '@deepseek-ai/dsh-subprocess@0.1.5-alpha.2'
-  - '@deepseek-ai/dsh-http-proxy@0.1.5-alpha.2'
-  - '@deepseek-ai/dsh-mcp-client@0.2.2-rc.4'
-  - '@deepseek-ai/dsh-mcp-manager@0.2.2-rc.4'
-  - '@deepseek-ai/dsh-timeout@0.2.2-rc.4'
-  - '@deepseek-ai/dsh-util-values@0.2.2-rc.4'
 
 allowBuilds:
   bun: true

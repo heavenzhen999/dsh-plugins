@@ -28,16 +28,16 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-/** 仓库根（scripts/base/ 的上两级）。 */
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+/** 仓库根（本文件的上三级）。 */
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 /** 插件包所在目录。 */
 export const PACKAGES_DIR = join(REPO_ROOT, 'packages')
 /** 默认目标 dsh profile。 */
 export const DEFAULT_PROFILE = 'web'
 /** web profile 启动后的访问地址（收尾提示用）。 */
 export const WEB_URL = 'http://127.0.0.1:3080'
-/** 本仓插件要求的 dsh CLI 版本下界（缺 CLI 时的提示用）。 */
-export const DSH_ENGINES = '>=0.1.5-rc.1'
+/** 本仓插件要求的 dsh CLI 兼容区间（缺 CLI 时的提示用）。 */
+export const DSH_ENGINES = '>=0.3.0-rc.5 <0.4.0'
 
 /**
  * DSH_HOME 的两个候选：默认家目录，与插件开发隔离环境。

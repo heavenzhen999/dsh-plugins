@@ -3,7 +3,7 @@
  *
  * @module dsh-ui-plus/client/behaviors/styles
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
 import css from './ui-plus.module.css'
 import type { ConfigValues } from '../../shared/types/index.ts'
 
@@ -17,7 +17,7 @@ function setArmed(enabled: boolean): void {
 }
 
 /** Apply-time decision: arm from the initial `enabled` the caller resolved from the settings snapshot. */
-export function installUiPlusStyles(ctx: ClientContext, opts: ConfigValues): void {
+export function installUiPlusStyles(ctx: Context, opts: ConfigValues): void {
   // Non-browser environment (SSR, node half of the workspace, unit tests without jsdom).
   if (typeof document === 'undefined') return
 

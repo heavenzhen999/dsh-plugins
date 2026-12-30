@@ -10,16 +10,11 @@ import {
   CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
   CONVERSATION_VIEW_SLOT,
   PLUGINS_BUNDLE_CONFIG_SLOT,
-  SETTINGS_PLUGIN_ITEM_SLOT,
   SHELL_OVERLAY_SLOT,
   SIDEBAR_FOOTER_ACTION_SLOT,
 } from '../../../src/client/contracts/slot-names.ts'
 
 describe('slot-names 常量取值', () => {
-  it('SETTINGS_PLUGIN_ITEM_SLOT = settings.plugin.item', () => {
-    expect(SETTINGS_PLUGIN_ITEM_SLOT).toBe('settings.plugin.item')
-  })
-
   it('PLUGINS_BUNDLE_CONFIG_SLOT = plugins.bundle.config', () => {
     expect(PLUGINS_BUNDLE_CONFIG_SLOT).toBe('plugins.bundle.config')
   })
@@ -68,10 +63,9 @@ describe('slot-names 常量取值', () => {
     expect(SHELL_OVERLAY_SLOT).toBe('shell.overlay')
   })
 
-  it('13 个槽名两两不同', () => {
+  it('12 个槽名两两不同', () => {
     expect(
       new Set([
-        SETTINGS_PLUGIN_ITEM_SLOT,
         PLUGINS_BUNDLE_CONFIG_SLOT,
         CONVERSATION_SESSION_HEADER_UTILITIES_SLOT,
         CONVERSATION_SESSION_HEADER_ACTIONS_SLOT,
@@ -85,14 +79,13 @@ describe('slot-names 常量取值', () => {
         CONVERSATION_HERO_OPTIONS_SLOT,
         SHELL_OVERLAY_SLOT,
       ]).size,
-    ).toBe(13)
+    ).toBe(12)
   })
 
-  it('槽名模块只导出这 13 条常量', async () => {
+  it('槽名模块只导出这 12 条常量', async () => {
     const slotNames = await import('../../../src/client/contracts/slot-names.ts')
     expect(Object.keys(slotNames).sort()).toEqual(
       [
-        'SETTINGS_PLUGIN_ITEM_SLOT',
         'PLUGINS_BUNDLE_CONFIG_SLOT',
         'CONVERSATION_SESSION_HEADER_UTILITIES_SLOT',
         'CONVERSATION_SESSION_HEADER_ACTIONS_SLOT',

@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/settings/route-panel
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { JSX } from 'react'
 import { messageOf } from '@heavenzhen999/dsh-plugin-shared'
 import { Select } from '@heavenzhen999/dsh-plugin-shared/client'
 import {

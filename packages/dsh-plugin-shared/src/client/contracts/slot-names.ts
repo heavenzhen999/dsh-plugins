@@ -1,11 +1,8 @@
 /**
- * 槽名字面量的**唯一落点**：13 条常量、零 import、零运行期逻辑，只登记「槽叫什么」。
+ * 槽名字面量的**唯一落点**：12 条常量、零 import、零运行期逻辑，只登记「槽叫什么」。
  *
  * @module dsh-plugin-shared/client/contracts/slot-names
  */
-
-/** 官方 `ui-settings-plugins` 声明；本仓仅作类型座位（4 份 `slot-contract.ts` 的合并键与 re-export）。 */
-export const SETTINGS_PLUGIN_ITEM_SLOT = 'settings.plugin.item' as const
 
 /** 官方 `ui-plugin-manager` 声明（keyed）；整包配置槽，key = 包名，由按包槽注册器（`packages/dsh-plugin-shared/src/client/behaviors/plugins-config-slot.ts`）承载。 */
 export const PLUGINS_BUNDLE_CONFIG_SLOT = 'plugins.bundle.config' as const
@@ -28,7 +25,7 @@ export const CONVERSATION_INPUT_LEFT_SLOT = 'conversation.input.left' as const
 /** 官方 `ui-conversation` 声明；`dsh-prompt-hub` 的选中文本剪藏入口注册于此。 */
 export const CONVERSATION_CHAT_TEXT_INTERACTION_SLOT = 'conversation.chat.text-interaction' as const
 
-/** 官方 `ui-layout` 声明；`dsh-cost-panel` 的余额入口注册于此（该包的 `slot-contract.ts` 另持合并声明）。 */
+/** 官方 `ui-layout` 声明；`dsh-cost-panel` 的余额入口注册于此。 */
 export const SIDEBAR_FOOTER_ACTION_SLOT = 'sidebar.footer.action' as const
 
 /** 官方 `ui-context-menu` 声明（keyed）；`dsh-open-in-editor` 与 `dsh-git-worktree` 的菜单图标注册于此。 */

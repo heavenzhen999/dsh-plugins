@@ -82,7 +82,7 @@ describe('client 入口上下文菜单导出', () => {
     expect(parent.children?.[1]?.children).toEqual([leaf])
   })
 
-  it('client 入口只导出当前 13 条槽名常量', async () => {
+  it('client 入口只导出当前 12 条槽名常量', async () => {
     const entry = await import('../../../src/client/index.ts')
     expect(
       Object.keys(entry)
@@ -90,7 +90,6 @@ describe('client 入口上下文菜单导出', () => {
         .sort(),
     ).toEqual(
       [
-        'SETTINGS_PLUGIN_ITEM_SLOT',
         'PLUGINS_BUNDLE_CONFIG_SLOT',
         'CONVERSATION_SESSION_HEADER_UTILITIES_SLOT',
         'CONVERSATION_SESSION_HEADER_ACTIONS_SLOT',

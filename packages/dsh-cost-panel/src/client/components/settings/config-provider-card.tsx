@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/settings/config-provider-card
  */
 import { type ReactNode } from 'react'
+import type { JSX } from 'react'
 import { Button, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ConfigFieldSpec,

@@ -3,6 +3,7 @@
  *
  * @module dsh-open-in-editor/client/components/settings/settings-card
  */
+import type { JSX } from 'react'
 import {
   SettingsFieldRow,
   booleanOnlyFieldRowLabels,

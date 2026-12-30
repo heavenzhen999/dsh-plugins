@@ -4,6 +4,7 @@
  * @module dsh-prompt-hub/client/components/panels/register
  */
 import { createElement } from 'react'
+import type { JSX } from 'react'
 import { CONVERSATION_INPUT_LEFT_SLOT, CONVERSATION_INPUT_OVERLAY_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 import type { PanelSession, PanelTriggerRef } from '../../index.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'

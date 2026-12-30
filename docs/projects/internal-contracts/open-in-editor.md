@@ -130,7 +130,7 @@ showWorkspaceMenu.get() === true`）注册/摘除路由，并监听 `loader/vola
 - client：`src/client/i18n/index.ts`（字典与 `NS`）、`src/client/components/menu/`（`register.ts` 设置读取辅助、`service.ts` 服务面、`open-in-app-menu.tsx` /
   `open-in-app-menu.module.css`、`editors-api.ts`、`editor-icon.tsx`、`editor-menu-icon.tsx` / `editor-menu-icon.module.css`、`copy-path-menu-icon.tsx`、`context-menu-register.ts`、
   `session-menu-contribution.ts`、`workspace-menu-contribution.ts`、`editor-failure.ts`、`app-labels.ts`、`icon-paths.ts`）、`src/client/components/settings/`（`fields.ts`、`register.ts`、`settings-card.tsx`）、
-  `src/client/behaviors/session-path.ts`、`src/client/contracts/`（`slot-contract.ts`、`css-modules.d.ts`）、`src/client/index.ts`。
+  `src/client/behaviors/session-path.ts`、`src/client/contracts/`（`css-modules.d.ts`）、`src/client/index.ts`。
 - 测试基座：`packages/dsh-open-in-editor/vitest.config.ts`；默认测试环境 `node`，需要 DOM 的 spec 用文件头 `// @vitest-environment jsdom` 切换（本包 `tests/client/**` 的组件测试用 jsdom）；`tests/stubs/ui-primitives.ts` 为替身。测试命令
   `pnpm -C packages/dsh-open-in-editor test` 跑全包（`-- <name>` 过滤不生效）。
 - 测试目录：`tests/host/behaviors/`（config / desktop-entries / editor-locator / editors-core / exec / icons / index / last-opened-store / locator / windows-registry）、`tests/host/routes/`（editors /

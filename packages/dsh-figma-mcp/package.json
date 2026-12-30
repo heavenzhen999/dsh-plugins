@@ -57,41 +57,42 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "@figwright/mcp": "0.6.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-client-locale": "^0.1.1-rc.2",
-    "@deepseek-ai/dsh-client-runtime": "^0.1.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.1.7-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.1.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.1.1-rc.2",
-    "@deepseek-ai/dsh-host-webserver": "^0.1.1-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.1.1-rc.2",
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-client-locale": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-error": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.5",
     "@heavenzhen999/dsh-plugin-shared": "workspace:*",
     "@types/node": "^22.20.0",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "^18.3.5",
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
     "jsdom": "^26.0.0",
     "lightningcss": "1.32.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "0.22.2",
     "typescript": "~5.7.2",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^4.1.12"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7 <0.3.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.5 <0.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "icon": "./icon.svg",
   "engines": {
-    "dsh": ">=0.2.2-rc.2 <0.3.0",
-    "node": ">=24.9.0"
+    "dsh": ">=0.3.0-rc.5 <0.4.0",
+    "node": "^24.22.3 || >=26.13.1"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -101,7 +102,6 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-runtime",
         "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-settings"
       ],

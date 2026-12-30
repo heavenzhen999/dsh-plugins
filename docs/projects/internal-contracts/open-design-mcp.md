@@ -74,8 +74,8 @@
 
 ### 3.3 连接测试
 
-- `runProbe`（`src/host/behaviors/probe.ts`）：默认预算 `DEFAULT_PROBE_TIMEOUT_MS = 15_000`，清理宽限 1_000 ms；`probeServer` 缺省按需动态 import `@deepseek-ai/dsh-mcp-client`（单测注入桩，不把整包拖进解析图）；构造 `McpClientConfig`
-  时显式列全必填项（`transport:'stdio'`、`serverName`、`command`、`args`、`env`、`cwd`、`toolCallTimeoutMs: timeoutMs`、`closeTimeoutMs: 1_000`、`expandTemplates: true`、`failOnStartupError: false`）。
+- `runProbe`（`src/host/behaviors/probe.ts`）：默认预算 `DEFAULT_PROBE_TIMEOUT_MS = 15_000`，清理宽限 1_000 ms；默认探测取宿主服务 `ctx.get('mcpClientHost')` 并调 `host.probe(config, options)`（服务缺席即抛 `mcpClientHost service is unavailable`，由 `runProbe` 转成 `connect` 阶段的结构化失败；`deps.probeServer` 仍是单测注入点）。构造 `McpClientConfig`
+  时显式列全必填项（`transport:'stdio'`、`serverName`、`command`、`args`、`env`、`cwd`、`toolCallTimeoutMs: timeoutMs`、`closeTimeoutMs: 1_000`、`expandTemplates: true`、`failOnStartupError: false`、`toolLoading: 'eager'`、`catalogDescriptionMaxLength: 160`）。
 - 超时由包装层判定：abort 定时器落在预算端点上；硬上限 `timeoutMs + 1_000` ms 先到则回 `connect` 阶段、`timedOut: true` 的超时失败；上游返回失败时 `timedOut = durationMs >= timeoutMs`；`stage` 只有 `connect` / `list` 两值。
 - 成功支 `ProbeOutcome`：`{ ok: true, toolCount, toolNames, endpoint, durationMs }`，`toolCount = toolNames.length`，`endpoint` 取 `env.OD_SIDECAR_CLIENT_ENDPOINT`（非空时）否则 `command`；失败支
   `{ ok: false, stage, timedOut, message }`。探测不触碰已注册连接，无论成败都清理临时进程；一次探测恰一条日志，不含 `env` 取值与 `message`。

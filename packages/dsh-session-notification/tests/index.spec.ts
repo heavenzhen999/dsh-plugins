@@ -1,6 +1,6 @@
 /** 类型面命名空间键的单一来源：`LocaleNamespaceMap[typeof NS]` 与本包字典键联合严格相等，由 `tsc` 在编译期钉死；环境 node。 */
 import { describe, expect, it } from 'vitest'
-import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { LocaleNamespaceMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 // type-only：确保 `packages/dsh-session-notification/src/client/index.ts` 的 LocaleNamespaceMap 声明合并进入本编译单元。
 import type {} from '../src/client/index.ts'
 import { NS, type NotificationsKey } from '../src/client/i18n/index.ts'

@@ -4,6 +4,7 @@
  * @module dsh-prompt-hub/client/components/panels/entry-form
  */
 import { useState, type FormEvent } from 'react'
+import type { JSX } from 'react'
 import { KEY, type PromptHubKey } from '../../i18n/index.ts'
 import {
   normalizeEntry,

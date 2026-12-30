@@ -4,6 +4,7 @@
  * @module dsh-cost-panel/client/components/settings/settings-card
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { JSX } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   ActionRow,

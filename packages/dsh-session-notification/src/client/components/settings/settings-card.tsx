@@ -4,6 +4,7 @@
  * @module dsh-session-notification/client/components/settings/settings-card
  */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import type { JSX } from 'react'
 import {
   SettingsFieldRow,
   type ConfigCardProps,

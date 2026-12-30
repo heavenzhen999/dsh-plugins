@@ -1,8 +1,8 @@
 /**
  * 插件包 tsdown 配置的共享工厂。
  *
- * 九个产出包的双半区预设逐字相同（平台种子表、runtime 豁免、CSS Modules 编译参数、
- * 纯度门、闭包加载器三行），差异只有包名；把预设收在一处，包内配置就只剩包名，
+ * 九个产出包的双半区预设逐字相同（平台模块表、CSS Modules 编译参数、纯度门、
+ * 闭包加载器三行），差异只有包名；把预设收在一处，包内配置就只剩包名，
  * 预设变更只发生在这个文件里。两半区共用 `lib/` 产物目录，所以 `clean` 必须保持关闭，
  * 否则后跑的半区会清掉先跑的半区的产物。
  *
@@ -25,8 +25,11 @@ import { transform } from 'lightningcss'
 const MODE = process.env.NODE_ENV ?? 'production'
 
 /**
- * 平台种子模块表：shell 冻结表，运行时由宿主 module table 提供（禁止内联）。
- * 对齐 dsh-web shared/web-platform.ts（已按 0.1.1-rc.2 dist 核验）。
+ * 平台模块表：宿主 module table 在 shell 启动时提供这些 specifier，客户端 bundle 一律外部 require。
+ * 对齐 `@deepseek-ai/dsh-client-web@0.3.0-rc.5` 导出的 `PLATFORM_MODULES`：`@deepseek-ai/cordis`、`zod`
+ * 与 client-store 由 shell 种子提供；React、React DOM 与 TanStack Virtual 由 immediately 行
+ * `@deepseek-ai/dsh-client-ui-react` 的 bundle 提供；ui-slots、ui-primitives 与 ui-dockkit 是带
+ * `immediately: true` 的动态客户端包，经各自 Client 行注册。
  */
 const PLATFORM_MODULES = [
   'react',
@@ -34,14 +37,16 @@ const PLATFORM_MODULES = [
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
+  'zod',
+  '@tanstack/react-virtual',
+  '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-dockkit',
 ] as const
 
-/** 浏览器运行时豁免：runtime 是 immediately 行，工厂先注册，依赖 bundle 可 require。 */
-const RUNTIME_EXEMPTION = '@deepseek-ai/dsh-client-runtime/client'
-
-const CLIENT_EXTERNALS: readonly string[] = [...PLATFORM_MODULES, RUNTIME_EXEMPTION]
+/** 客户端 bundle 的冻结外部表：平台模块一律不内联，模块表答不了的包才内联。 */
+const CLIENT_EXTERNALS: readonly string[] = PLATFORM_MODULES
 
 /**
  * CSS Modules 虚 id 插件：把 `x.module.css` 编为类名映射 + 注入 style 标签。

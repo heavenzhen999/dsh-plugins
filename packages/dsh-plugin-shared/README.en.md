@@ -11,7 +11,7 @@ This package is an unofficial community project, not affiliated with DeepSeek or
 
 ### Local mode
 
-Prerequisite: Node `>=24.9.0` (`engines`), pnpm 11.x. This package has no build output (source-only); "installing" it means making a consumer
+Prerequisite: Node `^24.22.3 || >=26.13.1` (`engines`), pnpm 11.x. This package has no build output (source-only); "installing" it means making a consumer
 package reference it: add `"@heavenzhen999/dsh-plugin-shared": "workspace:*"` to `devDependencies` in the consumer package's `package.json`, then sync the workspace at
 the repository root:
 
@@ -49,9 +49,9 @@ The two entry points expose seven capability groups:
   - Exports：`SHELL_KEY` / `SHELL_TEXT` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN` / `registerPluginLocale`：`settings.*` 7 个键、标题 / 描述默认值与 zh / en 两份字典，并把本包字典注册进平台（自动垫底）；消费包只维护自定义层
 - **槽名常量表**
   - Entry：`@heavenzhen999/dsh-plugin-shared/client`
-  - Exports：`SETTINGS_PLUGIN_ITEM_SLOT`（官方 `settings.plugin.item`，只作类型座位保留）与其余十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` /
+  - Exports：十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` /
     `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
-    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十三条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
+    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十二条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
     槽的语义（`kind` / `scope` / `order`）不在此表，由声明包承担
 
 - `Switch` is **intentionally not part of the export surface**: packages use the official `@deepseek-ai/dsh-client-ui-primitives` `Switch` directly (rationale in
@@ -118,7 +118,6 @@ faces are not registered.
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLUGINS_BUNDLE_CONFIG_SLOT`    | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
 | `PluginConfigPage`              | —                                                                                                                                                               |
-| `SETTINGS_PLUGIN_ITEM_SLOT`     | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-in-editor`、`dsh-session-notification`                                                                          |
 | `SHELL_KEY`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
 | `SHELL_TEXT`                    | —                                                                                                                                                               |
 | `SHELL_TEXT_EN`                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` |
@@ -198,8 +197,6 @@ faces are not registered.
 - **`PLUGINS_BUNDLE_CONFIG_SLOT`**: `packages/dsh-cost-panel/tests/client/components/settings/settings.spec.tsx`、
   `packages/dsh-figma-mcp/tests/client/components/settings/register.spec.ts`、 `packages/dsh-git-worktree/tests/client-index.spec.ts` 等 13 处
 - **`PluginConfigPage`**: —
-- **`SETTINGS_PLUGIN_ITEM_SLOT`**: `packages/dsh-cost-panel/src/client/contracts/slot-contract.ts`、`packages/dsh-git-worktree/src/client/contracts/slot-contract.ts`、
-  `packages/dsh-open-in-editor/src/client/contracts/slot-contract.ts` 等 5 处
 - **`SHELL_KEY`**: `packages/dsh-cost-panel/src/client/i18n/index.ts`、`packages/dsh-figma-mcp/src/client/i18n/index.ts`、`packages/dsh-git-worktree/src/client/i18n/index.ts` 等 12 处
 - **`SHELL_TEXT`**: —
 - **`SHELL_TEXT_EN`**: `packages/dsh-cost-panel/src/client/i18n/index.ts`、`packages/dsh-figma-mcp/src/client/i18n/index.ts`、`packages/dsh-open-design-mcp/src/client/i18n/index.ts`
@@ -257,8 +254,8 @@ faces are not registered.
 - **One module per component**: each `.module.css` in this package is paired with the component of the same name in the same directory; the current three are carried by `SettingRow` (row visuals),
   `SettingsFieldRow` (row layout), and `ActionRow` (row layout). Consumer packages **must not** copy chrome with `:global(.dsh-plugin-shared-*)`. A CSS virtual id's `tagId` is
   `<package name>/<css file name>`, so it never collides across packages; "duplicate injection across packages on one page" does not hold.
-- **client purity gate**: `client` source **must not** import `@deepseek-ai/*` **values** outside the whitelist . A hit throws at build time; the whitelist is `react` / `react/jsx-runtime` /
-  `react-dom` / `react-dom/client` / `@deepseek-ai/cordis` / `@deepseek-ai/dsh-client-ui-slots` / `@deepseek-ai/dsh-client-ui-primitives` / `@deepseek-ai/dsh-client-runtime/client`; everything else is
-  `import type` only.
+- **client purity gate**: `client` source **must not** import `@deepseek-ai/*` **values** outside the whitelist . A hit throws at build time; the whitelist is the platform module table (`PLATFORM_MODULES` in `tsdown-base.ts`): `react` / `react/jsx-runtime` /
+  `react-dom` / `react-dom/client` / `@deepseek-ai/cordis` / `zod` / `@tanstack/react-virtual` / `@deepseek-ai/dsh-client-store` / `@deepseek-ai/dsh-client-ui-slots` / `@deepseek-ai/dsh-client-ui-primitives` /
+  `@deepseek-ai/dsh-client-ui-dockkit`; everything else is `import type` only.
 - **Entries must not carry node built-ins**: the host entry and version constant exit **must not** statically import `node:*` — the host entry is also value-imported by the client half (`fmt` /
   `messageOf`), and a static node built-in import pollutes the browser bundle; reading `package.json` only goes through `process.getBuiltinModule`, and only on the test side.

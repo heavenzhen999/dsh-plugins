@@ -4,6 +4,7 @@
  * @module dsh-plugin-shared/client/components/base/setting-row
  */
 import type { ReactNode } from 'react'
+import type { JSX } from 'react'
 import { SHELL_KEY, type ShellKey } from '../../i18n/shell-text.ts'
 import css from './setting-row.module.css'
 

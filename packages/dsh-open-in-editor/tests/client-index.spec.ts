@@ -95,6 +95,7 @@ function makeCtx(
     configForms?: unknown
     services?: Record<string, unknown>
     sessions?: unknown
+    omitSessions?: boolean
     slotsSpec?: Record<string, unknown>
     omitSlotsSpec?: boolean
     omitSlotsSubscribe?: boolean
@@ -117,10 +118,14 @@ function makeCtx(
   const effectNames: string[] = []
   const getCalls: string[] = []
   const localeSubscribers: Array<() => void> = []
+  const sessionsService = options.sessions ?? { list: makeSessionList().list }
   const ctx = Object.assign(new Context(), {
     configForms: options.configForms,
     get: (name: string): unknown => {
       getCalls.push(name)
+      // 本包经 `ctx.get` 读取可选 configForms / sessions；其余服务走 services 表。
+      if (name === 'configForms') return options.configForms
+      if (name === 'sessions') return options.omitSessions === true ? undefined : sessionsService
       return options.services?.[name]
     },
     provide: (name: string, face: unknown): (() => void) => {
@@ -176,7 +181,7 @@ function makeCtx(
               () => {},
           }),
     },
-    sessions: options.sessions ?? { list: makeSessionList().list },
+    sessions: sessionsService,
     workspaces: { list: { getSnapshot: () => ({ items: [] }) } },
     locale: {
       register: (ns: string, dicts: unknown) => {
@@ -343,15 +348,15 @@ describe('服务出口 openInEditorMenu', () => {
 })
 
 describe('· 02 解析依赖装配（S7，02_session-path.md §3.4 ①）', () => {
-  it('apply 安装 02 deps；ctx.get 惰性（安装期 0 调用）→ 命中走对端 face；卸载后恒 resolve null', async () => {
+  it('apply 安装 02 deps；worktree 服务的 ctx.get 惰性（安装期 0 次解析）→ 命中走对端 face；卸载后恒 resolve null', async () => {
     const pathOf = vi.fn(async (id: string) => (id === 's1' ? '/wt/p' : null))
     const { ctx, getCalls, effectDisposers } = makeCtx({ services: { worktreeSessionLookup: { pathOf } } })
     apply(ctx)
-    // 惰性：安装期不解析服务（服务名不进 inject；装载顺序不影响成败）
-    expect(getCalls).toHaveLength(0)
+    // 惰性：安装期不解析 worktree 服务（服务名不进 inject；装载顺序不影响成败）
+    expect(getCalls.filter((name) => name === 'worktreeSessionLookup')).toHaveLength(0)
 
     await expect(resolveWorkspacePath({ sessionId: 's1' })).resolves.toBe('/wt/p')
-    expect(getCalls).toEqual(['worktreeSessionLookup'])
+    expect(getCalls.filter((name) => name === 'worktreeSessionLookup')).toEqual(['worktreeSessionLookup'])
     expect(pathOf).toHaveBeenCalledWith('s1')
 
     for (const dispose of effectDisposers) dispose()
@@ -411,7 +416,7 @@ describe('· 上下文菜单服务接线', () => {
     })
     apply(ctx)
 
-    expect(getCalls).toEqual(['contextMenus'])
+    expect(getCalls).toEqual(['configForms', 'sessions', 'contextMenus'])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(1)
     expect(fakeMenus.workspaceRegistrations[0]!.contribution).toMatchObject({
       id: WORKSPACE_MENU_CONTRIBUTION_ID,
@@ -505,7 +510,7 @@ describe('· 上下文菜单服务接线', () => {
     const { ctx, injectCalls, effectDisposers, effectNames, getCalls } = makeCtx({ configForms: binder })
     expect(() => apply(ctx)).not.toThrow()
 
-    expect(getCalls).toEqual(['contextMenus'])
+    expect(getCalls).toEqual(['configForms', 'sessions', 'contextMenus'])
     expect(injectCalls.map((call) => call.slot)).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
     expect(effectDisposers).toHaveLength(4)
     expect(effectNames).not.toContain('dsh-open-in-editor: context menu icons')
@@ -593,7 +598,7 @@ describe('· 上下文菜单服务接线', () => {
       services: { contextMenus: fakeMenus.impl },
     })
     apply(ctx)
-    expect(getCalls).toEqual(['contextMenus'])
+    expect(getCalls).toEqual(['configForms', 'sessions', 'contextMenus'])
     expect(injectCalls.map((call) => call.slot)).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONTEXT_MENU_ICON_SLOT])
     expect(fakeMenus.workspaceRegistrations).toHaveLength(0)
     expect(fakeMenus.activeWorkspaceIds()).toEqual([])
@@ -868,7 +873,7 @@ describe('· 上下文菜单服务降级', () => {
     document.body.innerHTML = ''
     expect(() => apply(ctx)).not.toThrow()
 
-    expect(getCalls).toEqual(['contextMenus'])
+    expect(getCalls).toEqual(['configForms', 'sessions', 'contextMenus'])
     expect(effectNames).not.toContain('dsh-open-in-editor: context menu icons')
     expect(effectNames).not.toContain('dsh-open-in-editor: workspace menu')
     expect(injectCalls.map((call) => call.slot)).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT])
@@ -889,6 +894,7 @@ describe('· 上下文菜单服务降级', () => {
 })
 
 describe('· fail-open', () => {
+  // degrade: open-in-editor-config-forms
   it('无 configForms → 不抛错、服务出口仍在、设置卡仍注册，菜单接线整段不执行', () => {
     const { ctx, injectCalls, effectDisposers } = makeCtx()
     expect(() => apply(ctx)).not.toThrow()
@@ -896,5 +902,28 @@ describe('· fail-open', () => {
     expect(effectDisposers).toHaveLength(4)
     expect(provideCalls).toHaveLength(1)
     expect(provideDisposers).toHaveLength(1)
+  })
+
+  // degrade: open-in-editor-sessions
+  it('无 sessions → apply 不抛错，服务出口、设置卡与会话/工作区贡献照常，不注入会话列表观察源', () => {
+    const { binder } = makeBindableScope({})
+    const fakeMenus = makeFakeContextMenus()
+    const { ctx, injectCalls, effectDisposers } = makeCtx({
+      configForms: binder,
+      services: { contextMenus: fakeMenus.impl },
+      omitSessions: true,
+    })
+    expect(() => apply(ctx)).not.toThrow()
+
+    expect(provideCalls).toHaveLength(1)
+    expect(injectCalls.map((call) => call.slot)).toEqual([PLUGINS_BUNDLE_CONFIG_SLOT, CONTEXT_MENU_ICON_SLOT])
+    expect(fakeMenus.registrations.map(({ contribution }) => contribution.target)).toEqual([
+      'session',
+      'sessionHeader',
+      'workspace',
+    ])
+    expect(() => {
+      for (const dispose of effectDisposers) dispose()
+    }).not.toThrow()
   })
 })

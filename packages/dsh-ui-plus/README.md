@@ -13,11 +13,13 @@
 
 首次把本包装进 profile 时必须重启一次 `dsh web`（bundles 在启动期合成 cordis 图）；之后只改样式不需要重启。
 
+前置：Node `^24.22.3 || >=26.13.1`（`package.json` `engines`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`engines.dsh`）。
+
 ```sh
 # 仓库根
 pnpm install
 pnpm -C packages/dsh-ui-plus build
-# 装入 dsh web profile（需 dsh CLI `>=0.2.2-rc.2 <0.3.0`）
+# 装入 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
 dsh plugin --profile web add ./packages/dsh-ui-plus
 dsh web          # 首次新增插件必须重启一次，然后刷新 http://127.0.0.1:3080
 ```

@@ -716,6 +716,9 @@ describe('R10 刷新信号到达后重读 /route（需求 5.3）', () => {
       postLimitMode: vi.fn(async () => before),
     }
     const store = createCostPanelStore(makeStateApi())
+    // 先预热到 `ready`：未启动的 store 首次 `reload()` 会连写 `loading` 与 `ready` 两次快照，
+    // React 19 的 `act` 让 RoutePanel effect 各重读一次，`/route` 总数会比预期多 1。
+    await store.reload()
     setCostPanelStore(store)
 
     render(<RoutePanel t={t} route={client} />)

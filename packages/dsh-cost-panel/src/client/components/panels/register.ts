@@ -3,17 +3,18 @@
  *
  * @module dsh-cost-panel/client/components/panels/register
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
 import { SIDEBAR_FOOTER_ACTION_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
 // type-only：拉取 cordis Context 的 locale 服务合并（ctx.locale.bind 的类型来源）。
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// type-only：SlotMap / LocaleNamespaceMap 的声明合并基座 + ctx.slots 服务类型。
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+// type-only：SlotMap / LocaleNamespaceMap 的声明合并基座；`ctx.slots` 服务类型由 ui-renderer 增强。
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { NS } from '../../i18n/index.ts'
 import type { CostPanelStore } from '../../behaviors/store.ts'
 import { SidebarStripPanel, type StripQuotaOf } from './sidebar-strip-panel.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Settings 旁的脚部动作座（照抄 `@deepseek-ai/dsh-client-ui-sidebar` `UP packages/client/ui-sidebar/src/client/contract/slots.ts`）：list/root，owner share = 侧栏折叠态。 */
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: { wide: boolean } }
@@ -37,7 +38,7 @@ export const SIDEBAR_PANEL_ORDER = 100
 export const SIDEBAR_PANEL_ID = 'cost-panel-balance'
 
 /** 把侧栏单行额度条注册进 `sidebar.footer.action`。 */
-export function registerSidebarPanel(ctx: ClientContext, deps: SidebarPanelDeps): void {
+export function registerSidebarPanel(ctx: Context, deps: SidebarPanelDeps): void {
   ctx.slots.inject(SIDEBAR_FOOTER_ACTION_SLOT, () =>
     ctx.slots.register(
       {

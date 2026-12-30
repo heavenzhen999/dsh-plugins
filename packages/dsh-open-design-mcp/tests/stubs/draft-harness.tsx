@@ -4,6 +4,7 @@
  * @module dsh-open-design-mcp/tests/stubs/draft-harness
  */
 import { createElement, useState } from 'react'
+import type { JSX } from 'react'
 import type { ConfigCardActions, ConfigCardState } from '@heavenzhen999/dsh-plugin-shared/client'
 import { SettingsCard } from '../../src/client/components/settings/settings-card.tsx'
 import { ENABLED_FIELD, RAW_CONFIG_FIELD } from '../../src/client/components/settings/fields.ts'

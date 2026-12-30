@@ -4,6 +4,7 @@
  * @module dsh-prompt-hub/client/components/panels/prompt-hub-launcher
  */
 import { useCallback, useRef, useSyncExternalStore } from 'react'
+import type { JSX } from 'react'
 import type { PanelTriggerRef } from '../../index.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'
 import { KEY, type PromptHubKey } from '../../i18n/index.ts'
