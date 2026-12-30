@@ -7,15 +7,20 @@ import z from '@deepseek-ai/schemastery'
 import { CONFIG_DEFAULTS } from '../../shared/config.ts'
 
 // 本文件不得被 `src/client/**` 以任何形式引用（含 `import type`），否则 client bundle 会带上 host 半区代码。
-/** 设置表单 schema 片：唯一字段标 volatile，默认值取自 `CONFIG_DEFAULTS`。 */
+/** 设置表单 schema 片：字段全部标 volatile，默认值取自 `CONFIG_DEFAULTS`。 */
 const configForm = {
   promptButtonEnabled: z.boolean().default(CONFIG_DEFAULTS.promptButtonEnabled).volatile(),
+  clipButtonEnabled: z.boolean().default(CONFIG_DEFAULTS.clipButtonEnabled).volatile(),
+  clipAnchorDirection: z
+    .union([z.const('up'), z.const('down'), z.const('left'), z.const('right')])
+    .default(CONFIG_DEFAULTS.clipAnchorDirection)
+    .volatile(),
 }
 
 /** 配置 schema 片（无进程内字段）。 */
 const configPlain = {}
 
-/** 设置区 schema（一项，与 `packages/dsh-prompt-hub/src/shared/config.ts` 的 `ConfigValues` 同键）。 */
+/** 设置区 schema（三项，与 `packages/dsh-prompt-hub/src/shared/config.ts` 的 `ConfigValues` 同键）。 */
 export const Config = z.object({
   ...configForm,
   ...configPlain,

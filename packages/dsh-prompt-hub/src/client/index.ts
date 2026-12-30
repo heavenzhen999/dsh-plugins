@@ -17,11 +17,13 @@ import {
   type PromptHubSlotContext,
   type PromptHubSlotRegistry,
 } from './components/panels/register.ts'
-import { PLUGIN_SURFACE_ATTRIBUTE, registerClipAction } from './components/panels/clip-action.ts'
-import { mountClipAction, type ClipNotice } from './components/panels/clip-action-capture.ts'
+import { PLUGIN_SURFACE_ATTRIBUTE } from './components/panels/clip-action.ts'
+import { createClipCapture, mountClipAction, type ClipNotice } from './components/panels/clip-action-capture.ts'
+import { mountDesktopClipInteraction, type HostUiConversation } from './components/panels/clip-interaction.ts'
 import { ClipActionToast } from './components/panels/clip-action-toast.tsx'
 import { registerSettingsCard } from './components/settings/register.ts'
-import { readButtonSwitches } from './components/settings/switches.ts'
+import { readPromptHubConfig } from './components/settings/switches.ts'
+import { isDesktopRuntime } from './behaviors/environment.ts'
 import { createClientShares } from './behaviors/shares.ts'
 
 /** Services this client entry needs: dictionary, slots, and the config truth source. */
@@ -189,8 +191,9 @@ export function apply(ctx: Context): void {
   // Without the slot service there is nowhere to register: keep the dictionaries, skip the rest.
   if (slots === undefined) return
 
-  // Resolve the truth source once; both the card and the switch gate read this same instance.
+  // Resolve the truth source once; both the card and the switch gates read this same instance.
   const scope = resolveScope(services.configForms)
+  const readConfig = (): ConfigValues => readPromptHubConfig(scope)
   const t = translateOf(locale)
   const shares = createClientShares({ t })
 
@@ -225,38 +228,66 @@ export function apply(ctx: Context): void {
     ctx,
     `${NS}: composer slots`,
     scope,
-    () => readButtonSwitches(scope).promptButtonEnabled,
+    () => readConfig().promptButtonEnabled,
     () => registerPromptHubSlots(slotCtx, shares),
     () => {
       shares.closeAllSessions()
     },
   )
 
-  // Clip badge + notice surface: no switch (requirement 5.1), and the notice must survive the panel.
-  // Registration goes through `registerClipAction` — the single clip path (9.1 review I4): the badge
-  // and its notice host live and die with the same `ctx.effect`.
-  registerClipAction(
-    ctx,
-    () => {
-      const renderer = createClipNoticeRenderer()
-      const mount = mountClipAction({
+  // 剪藏入口按环境只挂一条路径，由剪藏开关实时挂摘；提示面与入口同生共死。
+  const desktop = isDesktopRuntime()
+  const refreshLibrary = (): void => {
+    void shares.refresh().catch(() => {})
+  }
+  const mountClipEntry = (): (() => void) => {
+    const renderer = createClipNoticeRenderer()
+    const notify = (notice: ClipNotice): void => {
+      renderer?.notify(notice)
+    }
+    if (desktop) {
+      // 桌面端不建浮标：成功收尾只由 surface 调宿主的 clearSelection/dismiss，引擎侧传 no-op 防双重清理。
+      const capture = createClipCapture({
         create: (input) => shares.api.create(input),
-        notify: (notice) => {
-          renderer?.notify(notice)
-        },
+        notify,
         t,
-        // 剪藏建档成功后刷新词库：提示之后列表里就有这一条，不必刷新页面。
-        onSaved: () => {
-          void shares.refresh().catch(() => {})
-        },
+        onSaved: refreshLibrary,
+        clearSelection: () => {},
+        dismiss: () => {},
       })
-      return {
-        dispose: (): void => {
-          mount.dispose()
-          renderer?.dispose()
+      const saveClipText = (text: string): Promise<boolean> =>
+        capture.save({ text, role: null }).then((outcome) => outcome.ok)
+      const offInteraction = mountDesktopClipInteraction(
+        {
+          slots,
+          uiConversation: optionalService<HostUiConversation>(ctx, 'uiConversation'),
         },
+        {
+          t: (key) => t(key as PromptHubKey),
+          saveClipText,
+        },
+      )
+      return (): void => {
+        offInteraction()
+        renderer?.dispose()
       }
-    },
-    `${NS}: clip action`,
-  )
+    }
+    // 网页端不注册桌面入口：挂自绘浮标，方向按配置实时重算。
+    const mount = mountClipAction({
+      create: (input) => shares.api.create(input),
+      notify,
+      t,
+      getDirection: () => readConfig().clipAnchorDirection,
+      onSaved: refreshLibrary,
+    })
+    const stop = subscribeScope(scope, () => {
+      mount.action.recompute()
+    })
+    return (): void => {
+      stop?.()
+      mount.dispose()
+      renderer?.dispose()
+    }
+  }
+  attachGatedSlot(ctx, `${NS}: clip entry`, scope, () => readConfig().clipButtonEnabled, mountClipEntry)
 }

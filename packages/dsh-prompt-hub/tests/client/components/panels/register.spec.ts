@@ -2,11 +2,16 @@
  * register.spec.ts — 槽注册助手：两槽条目元数据与顺序、按会话注入同一绑定实例、
  * 回焦公开输入面优先与触发按钮回退、缺输入面不抛错，并钉住「槽注册调用只在 .ts 注册助手里」。
  */
+import type { JSX } from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { CONVERSATION_INPUT_LEFT_SLOT, CONVERSATION_INPUT_OVERLAY_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
+import {
+  CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
+  CONVERSATION_INPUT_LEFT_SLOT,
+  CONVERSATION_INPUT_OVERLAY_SLOT,
+} from '@heavenzhen999/dsh-plugin-shared/client'
 import { createPanelState } from '../../../../src/client/behaviors/panel-state.ts'
 import { NS } from '../../../../src/client/i18n/index.ts'
 import type { PanelSession, PanelTriggerRef } from '../../../../src/client/index.ts'
@@ -25,11 +30,16 @@ import {
   registerPromptHubButton,
   registerPromptHubOverlay,
   resolveReturnFocus,
+  type PromptHubButtonComponent,
   type PromptHubButtonInjected,
   type PromptHubButtonSlotMeta,
+  type PromptHubClipActionComponent,
+  type PromptHubClipActionSlotMeta,
+  type PromptHubOverlayComponent,
   type PromptHubOverlaySlotMeta,
   type PromptHubRegistrationShares,
   type PromptHubSlotContext,
+  type PromptHubSlotRegistry,
 } from '../../../../src/client/components/panels/register.ts'
 import type { PromptEntry } from '../../../../src/shared/prompt-entry.ts'
 
@@ -156,6 +166,28 @@ describe('槽注册助手 · 条目元数据与顺序', () => {
     expect(meta.order).toBe(PROMPT_HUB_OVERLAY_ORDER)
     expect(meta.order).toBe(12)
     expect(meta.locale).toBe(NS)
+  })
+
+  it('keyed 文本交互槽接受共享槽名、key 与 locale 元数据', () => {
+    const recorded: PromptHubClipActionSlotMeta[] = []
+    const slots: PromptHubSlotRegistry = {
+      inject: (_name, body) => body(),
+      register: (
+        meta: PromptHubButtonSlotMeta | PromptHubOverlaySlotMeta | PromptHubClipActionSlotMeta,
+        component: PromptHubButtonComponent | PromptHubOverlayComponent | PromptHubClipActionComponent,
+      ): (() => void) => {
+        void component
+        if ('key' in meta) recorded.push(meta)
+        return () => undefined
+      },
+    }
+    const meta: PromptHubClipActionSlotMeta = {
+      name: CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
+      key: 'prompt-hub-clip',
+      locale: NS,
+    }
+    slots.register(meta, () => null as unknown as JSX.Element)
+    expect(recorded).toEqual([meta])
   })
 
   it('两个条目的 order 都不与上游按钮（10 / 11）重叠', () => {
@@ -301,6 +333,7 @@ describe('槽注册助手 · 源码约束', () => {
   it('槽名不写字面量、不查询输入框 DOM', () => {
     expect(SOURCE).not.toContain("'conversation.input.left'")
     expect(SOURCE).not.toContain("'conversation.input.overlay'")
+    expect(SOURCE).not.toContain("'conversation.chat.text-interaction'")
     expect(SOURCE).not.toContain('querySelector')
     expect(SOURCE).not.toContain('data-composer-card')
   })

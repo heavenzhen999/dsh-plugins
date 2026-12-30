@@ -1,14 +1,19 @@
 /**
- * dsh-prompt-hub — 按钮与浮层两个槽条目的注册助手：只拼注册元数据、按会话注入绑定，不做顶层副作用。
+ * dsh-prompt-hub — 槽条目的注册助手与元数据窄类型：只拼注册元数据、按会话注入绑定，不做顶层副作用。
  *
  * @module dsh-prompt-hub/client/components/panels/register
  */
 import { createElement } from 'react'
 import type { JSX } from 'react'
-import { CONVERSATION_INPUT_LEFT_SLOT, CONVERSATION_INPUT_OVERLAY_SLOT } from '@heavenzhen999/dsh-plugin-shared/client'
+import {
+  CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
+  CONVERSATION_INPUT_LEFT_SLOT,
+  CONVERSATION_INPUT_OVERLAY_SLOT,
+} from '@heavenzhen999/dsh-plugin-shared/client'
 import type { PanelSession, PanelTriggerRef } from '../../index.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'
 import { NS, type PromptHubKey } from '../../i18n/index.ts'
+import type { PromptHubClipSurfaceHostProps } from './prompt-hub-clip-action.tsx'
 import { PROMPT_HUB_BUTTON_ID, PROMPT_HUB_BUTTON_ORDER, PromptHubLauncher } from './prompt-hub-launcher.tsx'
 import { PromptHubOverlay, type PromptHubOverlayInjected, type PromptHubOverlayProps } from './prompt-hub-overlay.tsx'
 
@@ -82,17 +87,28 @@ export interface PromptHubOverlaySlotMeta {
   readonly inject: (sessionId: string) => PromptHubOverlayInjected
 }
 
+/** 桌面文本交互 keyed 槽条目的注册元数据：槽名取共享常量，key 与文本交互定义 id 相同。 */
+export interface PromptHubClipActionSlotMeta {
+  readonly name: typeof CONVERSATION_CHAT_TEXT_INTERACTION_SLOT
+  readonly key: string
+  readonly locale: typeof NS
+}
+
 /** 平台把一个槽条目渲染成一次组件调用的形态。 */
 export type PromptHubButtonComponent = (seat: PromptHubButtonInjected & PromptHubButtonSeat) => JSX.Element
 
 /** 同上的浮层条目：注入面之外还接收宿主标准 props。 */
 export type PromptHubOverlayComponent = (seat: PromptHubOverlayInjected & PromptHubOverlaySeat) => JSX.Element
 
-/** 槽注册面（`ctx.slots` 的最小可用子集）：两种元数据各按自己的组件签名注册。 */
+/** 桌面文本交互 surface 条目：只吃宿主 surface props（含可选宿主 `t`）。 */
+export type PromptHubClipActionComponent = (seat: PromptHubClipSurfaceHostProps) => JSX.Element
+
+/** 槽注册面（`ctx.slots` 的最小可用子集）：三种元数据各按自己的组件签名注册。 */
 export interface PromptHubSlotRegistry {
   inject(name: string, body: () => () => void): () => void
   register(meta: PromptHubButtonSlotMeta, component: PromptHubButtonComponent): () => void
   register(meta: PromptHubOverlaySlotMeta, component: PromptHubOverlayComponent): () => void
+  register(meta: PromptHubClipActionSlotMeta, component: PromptHubClipActionComponent): () => void
 }
 
 /** 本模块消费的宿主 ctx 面（服务可缺：缺面时降级而不是阻断页面）。 */

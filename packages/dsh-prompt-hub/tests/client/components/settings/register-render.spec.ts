@@ -11,6 +11,7 @@ import {
 } from '@heavenzhen999/dsh-plugin-shared/client'
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives'
 import { KEY, zh } from '../../../../src/client/i18n/index.ts'
+import { CONFIG_DEFAULTS } from '../../../../src/shared/config.ts'
 import { registerSettingsCard } from '../../../../src/client/components/settings/register.ts'
 
 const DICT: Readonly<Record<string, string>> = { ...zh }
@@ -71,7 +72,7 @@ function fakeScope(initial: Readonly<Record<string, unknown>>): SettingsFormScop
 function makeHarness(): Harness {
   const injected: string[] = []
   const registered: Registered[] = []
-  const scope = fakeScope({ promptButtonEnabled: true })
+  const scope = fakeScope({ ...CONFIG_DEFAULTS })
   const ctx = {
     configForms: { get: () => scope },
     slots: {
@@ -157,16 +158,22 @@ function saveButtons(): HTMLButtonElement[] {
 }
 
 describe("渲染层级 · view: 'page'（整页字段齐出）", () => {
-  it('单行字段齐出：词库按钮开关（开关），标签逐字取本包字典', () => {
+  it('三项字段齐出：两开关 + 一四向下拉，标签逐字取本包字典', () => {
     const harness = makeHarness()
     const dispose = registerSettingsCard(harness.ctx)
     mount(harness, 'page')
 
-    expect(rows()).toHaveLength(1)
-    expect(labels()).toEqual([zh[KEY.settingsRowPromptButton]])
-    expect(switches()).toHaveLength(1)
-    expect(host().querySelectorAll('[data-settings-select]')).toHaveLength(0)
-    expect(resetButtons()).toHaveLength(1)
+    expect(rows()).toHaveLength(3)
+    expect(labels()).toEqual([
+      zh[KEY.settingsRowPromptButton],
+      zh[KEY.settingsClipButtonRow],
+      zh[KEY.settingsClipAnchorRow],
+    ])
+    expect(switches()).toHaveLength(2)
+    const select = host().querySelector<HTMLSelectElement>('[data-settings-select]')
+    expect(select).not.toBeNull()
+    expect([...(select?.options ?? [])].map((option) => option.value)).toEqual(['up', 'down', 'left', 'right'])
+    expect(resetButtons()).toHaveLength(3)
     expect(host().querySelector('[data-prompt-hub-settings-card]')).not.toBeNull()
 
     dispose()

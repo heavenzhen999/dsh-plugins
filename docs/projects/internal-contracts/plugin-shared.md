@@ -33,7 +33,7 @@
 ## 4 新增导出与依赖例外
 
 - 新增导出（上位 R17）：必须同时补 `packages/dsh-plugin-shared/tests/` 下同名 `.spec`，并补被消费包的消费点测试——目前 8 个消费包为 `dsh-cost-panel` / `dsh-figma-mcp` / `dsh-git-worktree` / `dsh-open-design-mcp` / `dsh-open-in-editor` /
-  `dsh-prompt-hub` / `dsh-session-notification` / `dsh-ui-plus`；配置页注册一律经 `registerBundleConfigPage` 整包槽；卡体自持。
+  `dsh-prompt-hub` / `dsh-session-notification` / `dsh-ui-plus`；配置页注册一律经 `registerBundleConfigPage` 整包槽；卡体自持。使用方清单真源是包 README 的导出使用方清单：`dsh-prompt-hub` 消费 `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`、`SettingsFieldRow`、`booleanOnlyFieldRowLabels`，设置卡遍历本地字段表、逐行用共享字段行渲染。
 - 单向依赖：插件 → 共享库；本包不得依赖任何插件包的实现（上位 R16）。唯一例外为本包测试期对两个消费包 locale 字典的回归读取。
 
 ## 5 纯度门与入口约束的源码落点
