@@ -67,3 +67,15 @@
   min-width: 0;
   font-size: 12px;
 }
+
+/* 静音时段行：行根是复位键的定位基准，72px 右内衬与共享字段行同值。 */
+.quietHoursRow {
+  position: relative;
+  padding: 12px 72px 12px 0;
+}
+
+.quietHoursReset {
+  position: absolute;
+  top: 12px;
+  right: 0;
+}

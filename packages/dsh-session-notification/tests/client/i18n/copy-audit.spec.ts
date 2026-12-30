@@ -434,14 +434,14 @@ const VERDICT = judgeLiterals(SCAN.textSites, DICTIONARY.zhText, DECLARED_SENTEN
 const ASSEMBLY = judgeAssemblies(SCAN.assemblySites, KNOWN_ASSEMBLIES)
 
 describe('文案字典命中率（需求 11.1）', () => {
-  it('分母口径：取词键（去重）+ 中文字面量（去重），读数为 21 条', () => {
+  it('分母口径：取词键（去重）+ 中文字面量（去重），读数为 30 条', () => {
     // 新增文案键会让分母变大：同步改这里的期望值，并把新读数写进回执。
     expect(READING.keyCount).toBeGreaterThan(0)
     expect(READING.textCount).toBe(0)
-    expect(READING.denominator).toBe(21)
+    expect(READING.denominator).toBe(30)
   })
 
-  it('分子 = 分母：21 / 21 条能在包字典 zh 逐条查到，en 侧同样齐备', () => {
+  it('分子 = 分母：30 / 30 条能在包字典 zh 逐条查到，en 侧同样齐备', () => {
     expect(READING.missingZh).toEqual([])
     expect(READING.missingEn).toEqual([])
     expect(READING.cjkEn).toEqual([])

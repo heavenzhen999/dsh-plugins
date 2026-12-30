@@ -1,0 +1,610 @@
+/**
+ * 系统通知通道：有通知连接时走客户端单播，无连接或写入失败回退宿主原生；原生不可用静默跳过，点击经导航接口打开会话。
+ *
+ * @module dsh-session-notification/tests/host/behaviors/system-notifier
+ */
+import { describe, expect, it } from 'vitest'
+import { createPlaybackHub } from '../../../src/host/behaviors/dispatcher.ts'
+import {
+  createNativeNotifier,
+  createSessionNavigation,
+  createSystemNotifier,
+  type ElectronNotificationInstance,
+  type NativeNotifierPort,
+  type NavigationPort,
+} from '../../../src/host/behaviors/system-notifier.ts'
+import { eventKinds, type EventKind } from '../../../src/shared/sound.ts'
+import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../../src/shared/reminder-types.ts'
+
+const NOTIFY_FRAME: ReminderFrame = {
+  type: 'notify',
+  occurrenceId: 'occ-notify',
+  sessionId: 'session-1',
+  kind: 'question',
+}
+
+/** 记录型通知连接：`failWrite` 模拟长连接已断开。 */
+interface RecordingSink {
+  readonly role: 'notify'
+  readonly frames: ReminderFrame[]
+  failWrite: boolean
+  send(frame: ReminderFrame): boolean
+}
+
+function makeNotifySink(opts: { failWrite?: boolean } = {}): RecordingSink {
+  const frames: ReminderFrame[] = []
+  return {
+    role: 'notify',
+    frames,
+    failWrite: opts.failWrite ?? false,
+    send(frame: ReminderFrame): boolean {
+      if (this.failWrite) return false
+      frames.push(frame)
+      return true
+    },
+  }
+}
+
+/** 记录型原生端口：可切换能力与投递结果，记录调用与释放次数。 */
+interface FakeNative extends NativeNotifierPort {
+  available: boolean
+  fail: boolean
+  throwing: boolean
+  readonly calls: Array<{ sessionId: string; kind: EventKind }>
+  readonly disposed: number
+}
+
+function makeNative(opts: { available?: boolean; fail?: boolean; throwing?: boolean } = {}): FakeNative {
+  const calls: Array<{ sessionId: string; kind: EventKind }> = []
+  let disposed = 0
+  return {
+    available: opts.available ?? true,
+    fail: opts.fail ?? false,
+    throwing: opts.throwing ?? false,
+    calls,
+    get disposed() {
+      return disposed
+    },
+    isAvailable(): boolean {
+      return this.available
+    },
+    notify(input: { sessionId: string; kind: EventKind }): boolean {
+      calls.push(input)
+      if (this.throwing) throw new Error('native failed')
+      return !this.fail
+    },
+    dispose(): void {
+      disposed += 1
+    },
+  }
+}
+
+describe('系统通知：客户端通道优先', () => {
+  it('存在通知连接时把通知帧投给客户端，宿主原生通道不参与', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(sink.frames).toEqual([NOTIFY_FRAME])
+    expect(native.calls).toEqual([])
+  })
+
+  it('只有播放连接时不把通知帧投给播放连接，改由宿主原生通道承担', () => {
+    const hub = createPlaybackHub()
+    const playFrames: ReminderFrame[] = []
+    hub.register({
+      role: 'play',
+      send(frame: ReminderFrame): boolean {
+        playFrames.push(frame)
+        return true
+      },
+    })
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(playFrames).toEqual([])
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+
+  it('通知连接写入失败时回退宿主原生通道且只投递一次', () => {
+    const hub = createPlaybackHub()
+    const broken = makeNotifySink({ failWrite: true })
+    hub.register(broken)
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(broken.frames).toEqual([])
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+
+  it('客户端集线器写入抛错时回退宿主原生通道且不抛错', () => {
+    const hub = {
+      send(): boolean {
+        throw new Error('write failed')
+      },
+    }
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+
+  it('没有任何客户端连接时直接由宿主原生通道承担', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+})
+
+describe('系统通知：降级静默', () => {
+  it('宿主原生通道不可用时静默跳过且不抛错', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative({ available: false })
+    const notifier = createSystemNotifier({ hub, native })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(native.calls).toEqual([])
+  })
+
+  it('宿主原生通道投递失败时静默返回', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative({ fail: true })
+    const notifier = createSystemNotifier({ hub, native })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(native.calls).toHaveLength(1)
+  })
+
+  it('宿主原生通道抛错时被吞掉，不向调用方抛出', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative({ throwing: true })
+    const notifier = createSystemNotifier({ hub, native })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(native.calls).toHaveLength(1)
+  })
+
+  it('释放时释放原生通道，重复释放只释放一次', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.dispose()
+    notifier.dispose()
+
+    expect(native.disposed).toBe(1)
+  })
+})
+
+describe('原生通知：平台适配与点击导航', () => {
+  it('Electron 通知可用时优先使用它，点击回调经导航接口打开会话', () => {
+    const factory = makeElectronFactory()
+    const opened: string[] = []
+    const navigation: NavigationPort = {
+      openSession(sessionId: string): boolean {
+        opened.push(sessionId)
+        return true
+      },
+    }
+    const native = createNativeNotifier(
+      { navigation, electronNotification: factory.ctor },
+      {
+        platform: 'darwin',
+        commandExists: () => {
+          throw new Error('Electron 可用时不应探测平台命令')
+        },
+        run: () => {
+          throw new Error('Electron 可用时不应执行平台命令')
+        },
+      },
+    )
+
+    expect(native.isAvailable()).toBe(true)
+    expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(true)
+    expect(factory.instances).toHaveLength(1)
+    expect(factory.instances[0]?.options).toEqual({
+      title: NOTIFICATION_TITLE,
+      body: NOTIFICATION_BODIES.completed,
+    })
+
+    factory.instances[0]?.click()
+    expect(opened).toEqual(['session-1'])
+  })
+
+  it('点击时会话已不存在时忽略导航结果且不抛错', () => {
+    const factory = makeElectronFactory()
+    const opened: string[] = []
+    const native = createNativeNotifier(
+      {
+        navigation: {
+          openSession(sessionId: string): boolean {
+            opened.push(sessionId)
+            return false
+          },
+        },
+        electronNotification: factory.ctor,
+      },
+      { platform: 'linux' },
+    )
+
+    native.notify({ sessionId: 'gone', kind: 'question' })
+
+    expect(() => factory.instances[0]?.click()).not.toThrow()
+    expect(opened).toEqual(['gone'])
+  })
+
+  it('导航接口抛错时点击静默忽略', () => {
+    const factory = makeElectronFactory()
+    const native = createNativeNotifier(
+      {
+        navigation: {
+          openSession(): boolean {
+            throw new Error('session missing')
+          },
+        },
+        electronNotification: factory.ctor,
+      },
+      { platform: 'linux' },
+    )
+
+    native.notify({ sessionId: 'session-2', kind: 'approval' })
+
+    expect(() => factory.instances[0]?.click()).not.toThrow()
+  })
+
+  it('导航接口返回拒绝的 Promise 时点击静默忽略', async () => {
+    const factory = makeElectronFactory()
+    const native = createNativeNotifier(
+      {
+        navigation: {
+          openSession(): Promise<boolean> {
+            return Promise.reject(new Error('no route'))
+          },
+        },
+        electronNotification: factory.ctor,
+      },
+      { platform: 'linux' },
+    )
+
+    native.notify({ sessionId: 'session-3', kind: 'completed' })
+
+    expect(() => factory.instances[0]?.click()).not.toThrow()
+    await Promise.resolve()
+  })
+
+  it('Electron 通知构造失败时返回未投递且不抛错', () => {
+    const factory = makeElectronFactory({ throwOnShow: true })
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: factory.ctor },
+      { platform: 'darwin' },
+    )
+
+    expect(native.notify({ sessionId: 'session-4', kind: 'completed' })).toBe(false)
+    expect(native.notify({ sessionId: 'session-4', kind: 'completed' })).toBe(false)
+  })
+
+  it('macOS 无 Electron 时优先用 terminal-notifier 投递固定文案', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'darwin',
+        commandExists: (command: string) => command === 'terminal-notifier',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    expect(native.isAvailable()).toBe(true)
+    expect(native.notify({ sessionId: 'session-1', kind: 'approval' })).toBe(true)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.command).toBe('terminal-notifier')
+    expect(runs[0]?.args).toContain(NOTIFICATION_TITLE)
+    expect(runs[0]?.args).toContain(NOTIFICATION_BODIES.approval)
+  })
+
+  it('macOS 缺 terminal-notifier 时退回 osascript', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'darwin',
+        commandExists: (command: string) => command === 'osascript',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'completed' })
+
+    expect(runs[0]?.command).toBe('osascript')
+    expect(runs[0]?.args[0]).toBe('-e')
+    expect(runs[0]?.args[1]).toContain(NOTIFICATION_BODIES.completed)
+  })
+
+  it('Linux 用 notify-send 投递标题与正文', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'question' })
+
+    expect(runs[0]?.command).toBe('notify-send')
+    expect(runs[0]?.args[0]).toBe('-a')
+    expect(runs[0]?.args[1]).toBe(NOTIFICATION_TITLE)
+    expect(runs[0]?.args.at(-1)).toBe(NOTIFICATION_BODIES.question)
+  })
+
+  it('Windows 用 PowerShell 投递 toast 脚本', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'win32',
+        commandExists: (command: string) => command === 'powershell',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'completed' })
+
+    expect(runs[0]?.command).toBe('powershell')
+    expect(runs[0]?.args).toContain('-NoProfile')
+    expect(runs[0]?.args.at(-1)).toContain('ToastNotification')
+    expect(runs[0]?.args.at(-1)).toContain(NOTIFICATION_TITLE)
+    expect(runs[0]?.args.at(-1)).toContain(NOTIFICATION_BODIES.completed)
+  })
+
+  it('平台无通知能力时报告不可用且不执行命令', () => {
+    const commands: string[] = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'aix',
+        commandExists: (command: string) => {
+          commands.push(command)
+          return true
+        },
+        run: () => {
+          throw new Error('不可用平台不应执行命令')
+        },
+      },
+    )
+
+    expect(native.isAvailable()).toBe(false)
+    expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(false)
+    expect(commands).toEqual([])
+  })
+
+  it('平台命令缺失时报告不可用且不执行命令', () => {
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: () => false,
+        run: () => {
+          throw new Error('命令缺失时不应执行')
+        },
+      },
+    )
+
+    expect(native.isAvailable()).toBe(false)
+    expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(false)
+  })
+
+  it('平台命令投递失败后不再重复尝试', () => {
+    let runs = 0
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: () => true,
+        run: () => {
+          runs += 1
+          return false
+        },
+      },
+    )
+
+    expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(false)
+    expect(native.notify({ sessionId: 'session-2', kind: 'question' })).toBe(false)
+
+    expect(runs).toBe(1)
+  })
+
+  it('命令桥文案按事件种类取共享常量', () => {
+    const bodies: Array<string | undefined> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (_command: string, args: readonly string[]) => {
+          bodies.push(args.at(-1))
+          return true
+        },
+      },
+    )
+
+    for (const kind of eventKinds) native.notify({ sessionId: 'session-1', kind })
+
+    expect(bodies).toEqual(eventKinds.map((kind) => NOTIFICATION_BODIES[kind]))
+  })
+
+  it('只注入导航端口时按平台命令桥投递成功', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: { openSession: () => true } },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    expect(native.isAvailable()).toBe(true)
+    expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(true)
+    expect(runs.map((item) => item.command)).toEqual(['notify-send'])
+  })
+})
+
+/** 不记录点击的导航端口：平台命令桥用例只关心投递，不关心点击。 */
+const idleNavigation: NavigationPort = { openSession: () => false }
+
+/** Electron 通知替身：记录构造参数与点击回调，`throwOnShow` 模拟展示失败。 */
+interface ElectronFactory {
+  readonly ctor: new (options: { title: string; body: string }) => ElectronNotificationInstance
+  readonly instances: FakeNotification[]
+}
+
+interface FakeNotification extends ElectronNotificationInstance {
+  readonly options: { title: string; body: string }
+  click(): void
+}
+
+function makeElectronFactory(opts: { throwOnShow?: boolean } = {}): ElectronFactory {
+  const instances: FakeNotification[] = []
+  class FakeNotificationCtor implements FakeNotification {
+    readonly options: { title: string; body: string }
+    private handler: (() => void) | undefined
+    constructor(options: { title: string; body: string }) {
+      this.options = options
+      instances.push(this)
+    }
+    show(): void {
+      if (opts.throwOnShow === true) throw new Error('cannot show')
+    }
+    on(_event: 'click', listener: () => void): void {
+      this.handler = listener
+    }
+    click(): void {
+      this.handler?.()
+    }
+  }
+  return { ctor: FakeNotificationCtor, instances }
+}
+
+describe('会话导航：宿主原生通知点击打开对应会话', () => {
+  it('macOS 可解析 open 时点击打开会话深链', () => {
+    const calls: Array<{ command: string; args: readonly string[] }> = []
+    const navigation = createSessionNavigation(
+      {},
+      {
+        platform: 'darwin',
+        commandExists: (command) => command === 'open',
+        run: (command, args) => {
+          calls.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    expect(navigation.openSession('session-1')).toBe(true)
+    expect(calls).toEqual([{ command: 'open', args: ['dsh://open?session=session-1'] }])
+  })
+
+  it('会话标识进入深链前按 URL 编码', () => {
+    const args: string[] = []
+    const navigation = createSessionNavigation(
+      {},
+      {
+        platform: 'darwin',
+        commandExists: () => true,
+        run: (_command, received) => {
+          args.push(...received)
+          return true
+        },
+      },
+    )
+
+    navigation.openSession('session/with space')
+
+    expect(args).toEqual(['dsh://open?session=session%2Fwith%20space'])
+  })
+
+  it('平台没有可用的打开命令时返回未导航且不执行命令', () => {
+    let ran = 0
+    const navigation = createSessionNavigation(
+      {},
+      {
+        platform: 'linux',
+        commandExists: () => false,
+        run: () => {
+          ran += 1
+          return true
+        },
+      },
+    )
+
+    expect(navigation.openSession('session-1')).toBe(false)
+    expect(ran).toBe(0)
+  })
+
+  it('打开命令执行失败或抛错时导航返回 false 且不外抛', () => {
+    const failed = createSessionNavigation({}, { platform: 'darwin', commandExists: () => true, run: () => false })
+    const thrown = createSessionNavigation(
+      {},
+      {
+        platform: 'darwin',
+        commandExists: () => true,
+        run: () => {
+          throw new Error('opener unavailable')
+        },
+      },
+    )
+
+    expect(failed.openSession('session-1')).toBe(false)
+    expect(thrown.openSession('session-1')).toBe(false)
+  })
+
+  it('Windows 经 cmd 的 start 打开深链', () => {
+    const calls: Array<{ command: string; args: readonly string[] }> = []
+    const navigation = createSessionNavigation(
+      {},
+      {
+        platform: 'win32',
+        commandExists: (command) => command === 'cmd',
+        run: (command, args) => {
+          calls.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    navigation.openSession('session-1')
+
+    expect(calls).toEqual([{ command: 'cmd', args: ['/c', 'start', '', 'dsh://open?session=session-1'] }])
+  })
+})

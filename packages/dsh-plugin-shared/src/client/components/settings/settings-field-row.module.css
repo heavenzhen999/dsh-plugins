@@ -91,6 +91,7 @@
   appearance: none;
   width: 16px;
   height: 16px;
+  margin-top: -6px;
   border: 0;
   border-radius: 8px;
   background: var(--dsw-alias-label-primary);

@@ -91,8 +91,8 @@ import {
 | `CONVERSATION_INPUT_OVERLAY_SLOT`            | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` | `dsh-git-worktree` |
 | `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` | `dsh-git-worktree`                                                                             |
-| `createRouteErrorWriter`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
-| `guardRoute`                                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub` |
+| `createRouteErrorWriter`                     | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification` |
+| `guardRoute`                                 | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification` |
 | `isDirectoryPath`                            | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
 | `readObjectBody`                             | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`                  |
 | `SHELL_OVERLAY_SLOT`                         | `dsh-git-worktree`                                                                                                   |
@@ -118,7 +118,7 @@ import {
 | `Select`                        | `dsh-cost-panel`                                                                                                                                                |
 | `SettingRow`                    | 无                                                                                                                                                              |
 | `SettingsFieldRow`              | `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-session-notification`、`dsh-ui-plus`                                       |
-| `SettingsResetButton`           | 无                                                                                                                                                              |
+| `SettingsResetButton`           | `dsh-session-notification`                                                                                                                                      |
 | `TAG_TONE_OF_TIER`              | `dsh-cost-panel`                                                                                                                                                |
 | `booleanOnlyFieldRowLabels`     | `dsh-figma-mcp`、`dsh-open-in-editor`、`dsh-ui-plus`                                                                                                            |
 | `classes`                       | 无                                                                                                                                                              |

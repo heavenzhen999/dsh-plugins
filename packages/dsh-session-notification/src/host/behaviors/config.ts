@@ -18,12 +18,24 @@ function eventRowSchema(kind: EventKind) {
     .default(CONFIG_DEFAULTS[kind])
 }
 
-/** 设置表单 schema 片：音量与三行事件全部标 volatile，默认值取自 `CONFIG_DEFAULTS`。 */
+/** 未处理重复提醒的封闭取值域：`0` 表示关闭，其余按该间隔重复；成员与 `REPEAT_INTERVAL_MINUTES` 由测试守住同源。 */
+const repeatIntervalSchema = z
+  .union([z.const(0), z.const(5), z.const(10), z.const(15), z.const(30)])
+  .default(CONFIG_DEFAULTS.repeatIntervalMinutes)
+  .volatile()
+
+/** 设置表单 schema 片：音量、三行事件与五项提醒策略全部标 volatile，默认值取自 `CONFIG_DEFAULTS`。 */
 const configForm = {
   volume: z.number().min(0).max(100).default(CONFIG_DEFAULTS.volume).volatile(),
   completed: eventRowSchema('completed'),
   question: eventRowSchema('question'),
   approval: eventRowSchema('approval'),
+  waitForBackground: z.boolean().default(CONFIG_DEFAULTS.waitForBackground).volatile(),
+  waitForSubagents: z.boolean().default(CONFIG_DEFAULTS.waitForSubagents).volatile(),
+  repeatIntervalMinutes: repeatIntervalSchema,
+  systemNotification: z.boolean().default(CONFIG_DEFAULTS.systemNotification).volatile(),
+  // 静音时段原文存取，不加上限：R-HOST-CONFIG-FILE 禁止空默认值字段带 min/max 约束，长度上限由 shared/quiet-hours.ts 的解析器承担。
+  quietHours: z.string().default(CONFIG_DEFAULTS.quietHours).volatile(),
 }
 
 /** 配置 schema 片（无进程内字段）。 */
