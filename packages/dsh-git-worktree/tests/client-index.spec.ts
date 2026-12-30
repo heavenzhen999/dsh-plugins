@@ -221,7 +221,7 @@ function createFakeCtx(
     },
     get: vi.fn((name: string): unknown => {
       if (name === 'contextMenus') return options.contextMenus
-      if (name === 'remote.commands') return options.remoteCommands
+      if (name === 'remote:commands') return options.remoteCommands
       return undefined
     }),
     get remote(): never {
@@ -387,7 +387,7 @@ describe('client index (apply)', () => {
 })
 
 describe('armWorktreeMode（v4：name 必填 + baseCommit 透传，04 模块）', () => {
-  // degrade: git-worktree-remote.commands
+  // degrade: git-worktree-remote:commands
   it('具名 + baseCommit：命令行为 `/worktree mode-on worktree/a --base feat/x` + declare', async () => {
     const ctx = createFakeCtx()
     ctx._sessionSnapshot.byId['sess-1'] = { cwd: '/repo', blank: true }
@@ -480,7 +480,7 @@ describe('armReuseMode（v3 复用武装，03 模块）', () => {
   })
 })
 
-describe('arm / disarm via remote.commands（2.6：handler 级失败可见）', () => {
+describe('arm / disarm via remote:commands（2.6：handler 级失败可见）', () => {
   it('remote handler error → reject 失败原因，store 不 declare', async () => {
     const execute = vi.fn().mockResolvedValueOnce({
       ok: true,

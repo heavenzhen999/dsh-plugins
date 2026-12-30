@@ -21,16 +21,22 @@ function makeEntry(overrides?: Partial<WorktreeEntry>): WorktreeEntry {
   }
 }
 
+interface EnvironmentsStub {
+  mainDirectory(id: string): string
+}
+
 function makeRegistry(overrides?: {
   create?: ReturnType<typeof vi.fn>
   resolveByPath?: ReturnType<typeof vi.fn>
   delete?: ReturnType<typeof vi.fn>
   list?: ReturnType<typeof vi.fn>
   archiveSession?: ReturnType<typeof vi.fn>
+  environments?: EnvironmentsStub
 }): {
   create: ReturnType<typeof vi.fn>
   resolveByPath: ReturnType<typeof vi.fn>
   delete: ReturnType<typeof vi.fn>
+  environments: EnvironmentsStub
   list?: ReturnType<typeof vi.fn>
   archiveSession?: ReturnType<typeof vi.fn>
 } {
@@ -38,12 +44,14 @@ function makeRegistry(overrides?: {
     create: ReturnType<typeof vi.fn>
     resolveByPath: ReturnType<typeof vi.fn>
     delete: ReturnType<typeof vi.fn>
+    environments: EnvironmentsStub
     list?: ReturnType<typeof vi.fn>
     archiveSession?: ReturnType<typeof vi.fn>
   } = {
     create: overrides?.create ?? vi.fn().mockResolvedValue({ id: 'ws-1' }),
     resolveByPath: overrides?.resolveByPath ?? vi.fn().mockResolvedValue(undefined),
     delete: overrides?.delete ?? vi.fn().mockResolvedValue(true),
+    environments: overrides?.environments ?? { mainDirectory: () => '' },
   }
   if (overrides?.list !== undefined) reg.list = overrides.list
   if (overrides?.archiveSession !== undefined) reg.archiveSession = overrides.archiveSession
@@ -163,7 +171,8 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
 
   it('① list() 命中该 path → 逐条 archiveSession，返回 2；计数同源', async () => {
     const reg = makeRegistry({
-      list: vi.fn(() => [{ id: 'ws-1', path: PATH, sessionIds: ['s1', 's2'] }]),
+      list: vi.fn(() => [{ id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['s1', 's2'] }]),
+      environments: { mainDirectory: () => PATH },
       archiveSession: vi.fn().mockResolvedValue(undefined),
     })
     const hooks = registerWorkspaceHooks({ get: () => reg })
@@ -195,7 +204,8 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
     const archiveSession = vi.fn().mockRejectedValueOnce(unknown).mockResolvedValueOnce(undefined)
     const logger = { warn: vi.fn() }
     const reg = makeRegistry({
-      list: vi.fn(() => [{ id: 'ws-1', path: PATH, sessionIds: ['gone', 's2'] }]),
+      list: vi.fn(() => [{ id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['gone', 's2'] }]),
+      environments: { mainDirectory: () => PATH },
       archiveSession,
     })
     const hooks = registerWorkspaceHooks({ get: () => reg, logger })
@@ -208,7 +218,8 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
   it('④ 普通 Error → 不抛且 logger.warn 被调', async () => {
     const logger = { warn: vi.fn() }
     const reg = makeRegistry({
-      list: vi.fn(() => [{ id: 'ws-1', path: PATH, sessionIds: ['s1'] }]),
+      list: vi.fn(() => [{ id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['s1'] }]),
+      environments: { mainDirectory: () => PATH },
       archiveSession: vi.fn().mockRejectedValue(new Error('storage down')),
     })
     const hooks = registerWorkspaceHooks({ get: () => reg, logger })
@@ -224,7 +235,8 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
     await expect(missing.sessionCountUnder(PATH)).resolves.toBe(0)
 
     const noArchive = makeRegistry({
-      list: vi.fn(() => [{ id: 'ws-1', path: PATH, sessionIds: ['s1'] }]),
+      list: vi.fn(() => [{ id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['s1'] }]),
+      environments: { mainDirectory: () => PATH },
     })
     const hooksNoArchive = registerWorkspaceHooks({ get: () => noArchive })
     await expect(hooksNoArchive.archiveSessionsUnder(PATH)).resolves.toBe(0)
@@ -250,7 +262,8 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
 
   it('⑦ list() 无该 path → 0（不回退 resolveByPath）', async () => {
     const reg = makeRegistry({
-      list: vi.fn(() => [{ id: 'ws-other', path: '/repo/.dsh/worktree/other', sessionIds: ['s9'] }]),
+      list: vi.fn(() => [{ id: 'ws-other', defaultEnvironmentId: 'env-other', sessionIds: ['s9'] }]),
+      environments: { mainDirectory: () => '/repo/.dsh/worktree/other' },
       archiveSession: vi.fn(),
     })
     const hooks = registerWorkspaceHooks({ get: () => reg })
@@ -261,11 +274,35 @@ describe('archiveSessionsUnder / sessionCountUnder（v0.7.0 模块 04）', () =>
     expect(reg.archiveSession).not.toHaveBeenCalled()
   })
 
+  it('⑨ 多个工作区共享同一主目录 → 并集去重；缺 environments → 0 静默', async () => {
+    const archiveSession = vi.fn().mockResolvedValue(undefined)
+    const reg = makeRegistry({
+      list: vi.fn(() => [
+        { id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['s1', 's2'] },
+        { id: 'ws-2', defaultEnvironmentId: 'env-2', sessionIds: ['s2', 's3'] },
+        { id: 'ws-3', defaultEnvironmentId: 'env-3', sessionIds: ['s9'] },
+      ]),
+      environments: {
+        mainDirectory: (id: string) => (id === 'env-3' ? '/repo/.dsh/worktree/other' : PATH),
+      },
+      archiveSession,
+    })
+    const hooks = registerWorkspaceHooks({ get: () => reg })
+    await expect(hooks.sessionCountUnder(PATH)).resolves.toBe(3)
+    await expect(hooks.archiveSessionsUnder(PATH)).resolves.toBe(3)
+    expect(archiveSession).toHaveBeenCalledTimes(3)
+
+    const noEnvironments = { ...reg, environments: undefined }
+    const degraded = registerWorkspaceHooks({ get: () => noEnvironments })
+    await expect(degraded.sessionCountUnder(PATH)).resolves.toBe(0)
+  })
+
   it('⑧ logger 缺失时静默且不抛（无 console 出口）', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const reg = makeRegistry({
-        list: vi.fn(() => [{ id: 'ws-1', path: PATH, sessionIds: ['s1'] }]),
+        list: vi.fn(() => [{ id: 'ws-1', defaultEnvironmentId: 'env-1', sessionIds: ['s1'] }]),
+        environments: { mainDirectory: () => PATH },
         archiveSession: vi.fn().mockRejectedValue(new Error('boom')),
       })
       const hooks = registerWorkspaceHooks({ get: () => reg })

@@ -40,8 +40,8 @@ const NOOP = (): void => {}
 
 const volumeField = configFieldOf('volume')
 
-/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`。`uiSession.sessionStatus` 是 0.3.0-rc.1 的独立子服务名，须显式声明才能经 `ctx.uiSession.sessionStatus` 读取。 */
-export const inject = ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession.sessionStatus']
+/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`。`uiSession:sessionStatus` 是独立子服务键名（0.4.0-rc 起关联服务键用冒号），须显式声明才能经 `ctx.uiSession.sessionStatus` 读取。 */
+export const inject = ['slots', 'locale', 'sessions', 'configForms', 'uiSession', 'uiSession:sessionStatus']
 
 /** 本包的 npm 包名（按包配置槽的 key，逐字取 `package.json` 的 `name`）；与配置命名空间 `NS`（profile 条目 id）不是同一个字符串，映射只出现在注册调用里。 */
 const PACKAGE_NAME = '@heavenzhen999/dsh-session-notification'

@@ -11,7 +11,7 @@
 
 ### 基于本地
 
-前置：Node `^24.22.3 || >=26.13.1`（本仓 `.nvmrc` 为 24.22.3）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`package.json` 的 `engines.dsh`）。`$DSH_HOME` 默认 `~/.dsh`（自定义后下文 `~/.dsh/**` 路径随之变化）；
+前置：Node `^24.22.3 || >=26.13.1`（本仓 `.nvmrc` 为 24.22.3）、pnpm 11.x、dsh CLI `>=0.4.0-rc.1 <0.5.0`（`package.json` 的 `engines.dsh`）。`$DSH_HOME` 默认 `~/.dsh`（自定义后下文 `~/.dsh/**` 路径随之变化）；
 `http://127.0.0.1:3080` = dsh web 默认监听地址。
 
 ```sh
@@ -19,7 +19,7 @@
 pnpm install
 pnpm -C packages/dsh-git-worktree build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.4.0-rc.1 <0.5.0`）
 dsh plugin --profile web add ./packages/dsh-git-worktree
 ```
 
@@ -176,4 +176,4 @@ worktree）。收尾动作（finish / bring-back / remove）仅人类命令与 G
 
 ## 其他
 
-> **升级注意**：hero 武装入口与管理弹窗改由宿主正式槽位承载（`conversation.hero.options` / `shell.overlay`），「当前会话」与「打开会话」只走正式槽位单一路线。宿主要求 `>=0.3.0-rc.5 <0.4.0`；配置键、命令面与文案未变，重新 build 后重启 `dsh web` 即生效。
+> **升级注意**：hero 武装入口与管理弹窗改由宿主正式槽位承载（`conversation.hero.options` / `shell.overlay`），「当前会话」与「打开会话」只走正式槽位单一路线。宿主要求 `>=0.4.0-rc.1 <0.5.0`；配置键、命令面与文案未变，重新 build 后重启 `dsh web` 即生效。

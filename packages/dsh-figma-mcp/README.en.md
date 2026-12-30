@@ -12,7 +12,7 @@ This plugin is an unofficial community project, not affiliated with DeepSeek, Fi
 
 ### Local mode
 
-Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.3.0-rc.5 <0.4.0` (`engines.dsh`). `<dir>` = the package directory name under the repository
+Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.x, dsh CLI `>=0.4.0-rc.1 <0.5.0` (`engines.dsh`). `<dir>` = the package directory name under the repository
 `packages` directory (this package = `dsh-figma-mcp`).
 
 **Usage prerequisites** (if any is missing, none of the Figma tools work):
@@ -27,7 +27,7 @@ Prerequisites: Node `^24.22.3 || >=26.13.1` (`package.json` `engines`), pnpm 11.
 pnpm install
 pnpm -C packages/dsh-figma-mcp build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.4.0-rc.1 <0.5.0`）
 dsh plugin --profile web add ./packages/dsh-figma-mcp
 ```
 

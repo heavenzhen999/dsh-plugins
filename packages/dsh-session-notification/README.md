@@ -10,7 +10,7 @@ DeepSeek Harness Web GUI 的**会话事件声音提醒**插件（host + client�
 
 ### 基于本地
 
-前置：Node（`engines` 要求 `^24.22.3 || >=26.13.1`）、pnpm 11.x、dsh CLI `>=0.3.0-rc.5 <0.4.0`（`package.json` 的 `engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-session-notification`）。首次安装需**重启
+前置：Node（`engines` 要求 `^24.22.3 || >=26.13.1`）、pnpm 11.x、dsh CLI `>=0.4.0-rc.1 <0.5.0`（`package.json` 的 `engines.dsh`）。`<dir>` = 仓库 `packages` 目录下的包目录名（本包 = `dsh-session-notification`）。首次安装需**重启
 `dsh web`**，插件行经 bundle patch 在启动时注入。
 
 ```sh
@@ -18,7 +18,7 @@ DeepSeek Harness Web GUI 的**会话事件声音提醒**插件（host + client�
 pnpm install
 pnpm -C packages/dsh-session-notification build
 
-# 装进 dsh web profile（需 dsh CLI `>=0.3.0-rc.5 <0.4.0`）
+# 装进 dsh web profile（需 dsh CLI `>=0.4.0-rc.1 <0.5.0`）
 dsh plugin --profile web add ./packages/dsh-session-notification
 
 # 重启 dsh web 后打开 http://127.0.0.1:3080

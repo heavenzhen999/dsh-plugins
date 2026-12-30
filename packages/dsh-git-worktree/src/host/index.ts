@@ -4,6 +4,7 @@
  * @module dsh-git-worktree/host
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 import type { Context } from '@deepseek-ai/cordis'
 import { registerCommands, type ArmedPayload } from './commands/index.ts'
 import { registerForkInherit, type ForkInheritEventBus } from './behaviors/fork-inherit.ts'
@@ -30,7 +31,7 @@ export { Config } from './behaviors/config.ts'
 const PLUGIN_ID = 'dsh-git-worktree'
 
 /** 会话格式 v4 要求 source 自持生产者 kind（拒绝兜底 `plugin`），第三方插件口径 = `plugin:<包名>`。 */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'plugin:dsh-git-worktree': WorktreeMessageSource
   }

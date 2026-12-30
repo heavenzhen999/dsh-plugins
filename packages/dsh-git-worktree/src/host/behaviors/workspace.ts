@@ -8,14 +8,20 @@ import type { WorktreeEntry } from './manager.ts'
 
 interface WorkspaceLike {
   id: string
-  path?: string
+  defaultEnvironmentId?: string
   sessionIds?: readonly string[]
+}
+
+interface EnvironmentsLike {
+  mainDirectory(id: string): string
 }
 
 interface RegistryLike {
   create(path: string, title?: string): Promise<unknown>
   resolveByPath(path: string): Promise<WorkspaceLike | undefined>
   delete(id: string): Promise<unknown>
+  /** 可选：不参与 isRegistryLike 判定；list() 的按目录命中依赖它读取工作区主目录。 */
+  environments?: EnvironmentsLike
   /** 可选：不参与 isRegistryLike 判定（缺失时退回 resolveByPath 枚举）。 */
   list?(): WorkspaceLike[]
   /** 可选：不参与 isRegistryLike 判定（缺失时归档整体降级为 no-op）。 */
@@ -63,15 +69,19 @@ export function registerWorkspaceHooks(ctx: HookContext): WorkspaceHooks {
     return isRegistryLike(raw) ? raw : undefined
   }
 
-  /** 枚举路径下的 session id：`list()` 可用即只按 path 命中（不回退）；否则 `resolveByPath()`；都不可用 → `[]`。永不抛。 */
+  /** 枚举路径下的 session id：`list()` 可用即按默认环境主目录命中（多工作区同目录时并集去重；不回退）；否则 `resolveByPath()`；都不可用 → `[]`。永不抛。 */
   const sessionsUnder = async (service: RegistryLike, path: string): Promise<readonly string[]> => {
     if (typeof service.list === 'function') {
       try {
-        const entities = service.list()
-        for (const entity of entities) {
-          if (entity?.path === path) return entity.sessionIds ?? []
+        const environments = service.environments
+        if (environments === undefined) return []
+        const ids = new Set<string>()
+        for (const entity of service.list()) {
+          if (entity?.defaultEnvironmentId === undefined) continue
+          if (environments.mainDirectory(entity.defaultEnvironmentId) !== path) continue
+          for (const sessionId of entity.sessionIds ?? []) ids.add(sessionId)
         }
-        return []
+        return [...ids]
       } catch {
         return []
       }
