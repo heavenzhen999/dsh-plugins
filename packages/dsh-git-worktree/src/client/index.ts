@@ -208,7 +208,7 @@ export function apply(ctx: WorktreeClientContext): void {
     const session = ctx.sessions.binding(sessionId)?.session
     if (session === undefined) throw new Error(t(KEY.armNoSession))
     // 未列入 inject 的服务只能走 ctx.get；直接读 ctx.remote 或它的命名空间属性会触发宿主守卫。
-    const remoteCommands = ctx.get?.('remote.commands') as RemoteCommandsLike | undefined
+    const remoteCommands = ctx.get?.('remote:commands') as RemoteCommandsLike | undefined
     if (remoteCommands !== undefined) {
       const result = await remoteCommands.execute(sessionId, line, [])
       if (!result.ok) throw new Error(t(KEY.armCommandFailed))

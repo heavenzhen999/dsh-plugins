@@ -166,7 +166,7 @@ async function mountPlugin(
       const ui = opts.uiSession ?? {}
       ctx.provide('uiSession', ui)
       const status = (ui as { sessionStatus?: unknown }).sessionStatus
-      if (status !== undefined) ctx.provide('uiSession.sessionStatus', status)
+      if (status !== undefined) ctx.provide('uiSession:sessionStatus', status)
     },
   })
   await root.plugin({
