@@ -120,6 +120,10 @@ SOFTWARE.
 
 许可依据：《阿里云百炼服务协议》第 7.5 条约定由平台模型服务合成的内容知识产权归属于用户，维护者据此按 MIT 许可随包分发。协议地址：<https://terms.alicdn.com/legal-agreement/terms/common_platform_service/20230728213935489/20230728213935489.html>。若实际调用走的是其他单独协议（例如阿里云智能语音交互商业版），以该协议为准；新增或替换语音前重新核对。
 
+### 1.6 插件市场展示截图（Open Design 生成）
+
+`packages/*/assets/screenshots/overview.png` 为插件市场展示用示意图，由 Open Design（agent `amr`，模型 `deepseek-v4.1-flash`）按各插件真实实现生成 1280×800 自包含 HTML 截图源后，以本机 Google Chrome 无头渲染为 PNG；`2026-12-28` 首次生成，`2026-12-30` 更新 `dsh-cost-panel`、`dsh-figma-mcp`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-prompt-hub`、`dsh-session-notification`、`dsh-ui-plus` 七张。内容为本项目原创示意界面，随仓库按 MIT 许可分发，不打包第三方品牌图标。
+
 ## 2 商标与非官方声明
 
 本仓库及其插件是**非官方社区项目**，与 DeepSeek、Figma、Figwright、Open Design、Cursor、VS Code、Windsurf、Zed、JetBrains 等产品及公司没有关联、赞助或背书关系。README、截图中出现的产品名、编辑器名与品牌名仅用于说明兼容对象或界面用途，相关名称与商标归各自权利人所有。
