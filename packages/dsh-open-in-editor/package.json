@@ -1,6 +1,6 @@
 {
   "name": "@heavenzhen999/dsh-open-in-editor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Open the session workspace in editors detected on this machine: an Open with entry in the session More and session-row menus, a workspace row menu contribution, and inline icons for the 35-editor catalog.",
   "keywords": [
     "deepseek-harness",
