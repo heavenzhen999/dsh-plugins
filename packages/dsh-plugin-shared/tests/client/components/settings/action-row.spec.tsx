@@ -39,7 +39,6 @@ const ACTION: ActionRowAction = {
 type InlineActionRowProps = Extract<ActionRowProps, { variant?: 'inline' }>
 
 const PROPS: InlineActionRowProps = {
-  title: '连接测试',
   description: '固定说明',
   action: ACTION,
 }
@@ -71,12 +70,15 @@ function mountRow(props: Partial<InlineActionRowProps> = {}): Element {
   return row
 }
 
-describe('ActionRow 无标题节点', () => {
-  it('即使传入 title 也不渲染标题节点，行内不出现标题文字', () => {
-    const row = mountRow({ title: '连接测试' })
-
-    expect(row.querySelector('[data-action-row-title]'), '动作行仍在渲染标题节点').toBeNull()
-    expect(row.textContent, '标题文字进入了渲染树').not.toContain('连接测试')
+describe('ActionRow 行内形态的 props 面', () => {
+  it('类型负例：行内形态不接受已退场的 title', () => {
+    const props = {
+      description: '固定说明',
+      action: ACTION,
+      // @ts-expect-error title 已从行内分支退场（多余键必须编译失败）
+      title: '连接测试',
+    } satisfies InlineActionRowProps
+    expect(Object.keys(props)).toHaveLength(3)
   })
 })
 
@@ -91,7 +93,6 @@ describe('ActionRow 按钮在行首且为次级外观', () => {
     expect(row.firstElementChild, '按钮不是行根首个子节点').toBe(button)
     expect(button!.className, '按钮不是本组件 module 的按钮项').toBe(css.action)
     expect(button!.textContent, '按钮文案被拼进了标题或状态').toBe('测试')
-    expect(button!.textContent).not.toContain('连接测试')
     expect(button!.textContent).not.toContain('固定说明')
 
     act(() => {

@@ -61,7 +61,7 @@ function parse(spec: EditableConfigFieldSpec, text: string): ReturnType<ReturnTy
 }
 
 describe('config-field-specs · 形态与宿主转换表', () => {
-  it('八形态可构造：只有五种可编辑形态进宿主转换表，只读展示与分组标题不进', () => {
+  it('八形态可构造：只有六种（含滑块）可编辑形态进宿主转换表，只读展示与分组标题不进', () => {
     const hostSpecs = hostFieldSpecsOf(SPECS)
     expect(hostSpecs.map((spec) => spec.field)).toEqual(EDITABLE_FIELDS)
   })
@@ -247,7 +247,7 @@ describe('toHostFieldSpec · 非法与越界取值不进草稿', () => {
     expect(parse(MULTILINE, '{"a":1}')).toEqual({ kind: 'set', value: '{"a":1}' })
   })
 
-  it('空草稿按清除记（五种可编辑形态一致）', () => {
+  it('空草稿按清除记：六种（含滑块）可编辑形态一致', () => {
     for (const spec of [BOOLEAN, SELECT, TEXT, INTERVAL, MULTILINE]) {
       expect(parse(spec, '')).toEqual({ kind: 'clear' })
     }

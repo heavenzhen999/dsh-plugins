@@ -397,9 +397,8 @@ describe('· 音量字段（共享滑块 + 草稿）', () => {
     expect(within(fieldRows()[0]!).getByRole('button', { name: RESET_TEXT })).toBeTruthy()
     expect(screen.queryByText('0 – 100。')).toBeNull()
     expect(screen.queryByText('0 – 100.')).toBeNull()
-    for (const hint of document.querySelectorAll('[data-settings-field-hint]')) {
-      expect(hint.textContent?.trim()).toBe('')
-    }
+    // 该页九个字段都没有提示文案：判据是不建节点，故断言节点数为 0（遍历式断言会因集合空而恒真）。
+    expect(document.querySelectorAll('[data-settings-field-hint]')).toHaveLength(0)
     const previews = screen.getAllByRole('button', { name: zh[KEY.preview] })
     expect(previews).toHaveLength(3)
     for (const button of previews) expect(button.closest('[role="group"]')).not.toBeNull()
@@ -530,9 +529,7 @@ describe('· 事件行与字段区操作位（任务 2.9）', () => {
       const previewButton = within(group).getByRole('button', { name: zh[KEY.preview] })
       const uploadButton = uploadButtonOf(kind)
       expect(previewButton.parentElement).toBe(uploadButton.parentElement)
-      for (const hint of group.querySelectorAll('[data-settings-field-hint]')) {
-        expect(hint.textContent?.trim()).toBe('')
-      }
+      expect(group.querySelectorAll('[data-settings-field-hint]')).toHaveLength(0)
       expect(within(group).queryByText(/0\s*[–-]\s*100/)).toBeNull()
     }
     expect(screen.queryByText('0 – 100。')).toBeNull()
