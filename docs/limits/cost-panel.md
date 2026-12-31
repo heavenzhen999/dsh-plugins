@@ -129,10 +129,10 @@
 - **侧栏折叠态（`wide=false`）不显示额度条（v0.8.0 起，据实登记）**：折叠侧栏宽 56px、槽位可用宽度仅 36–40px，而额度条是 250×48 的两行网格——设计台**没有**折叠形态的稿。挂载面 `src/client/components/panels/sidebar-strip-panel.tsx` 在 `wide=false` 时返回
   `null`（不渲染破版），
   代价是折叠时整条不可见，相比上一代少了那个 32×32 首字母圆标入口。不修的理由：首字母圆标属上一代表现形态，本 spec 的设计稿未覆盖折叠态，自造形态会与将来的设计稿分叉。**结论（2026-12-06 裁，A-05：不提供折叠入口）**：本形态不提供折叠入口——用户折叠侧栏后额度条整条不可见、展开即恢复；上一代的 32×32 首字母圆标入口属**能力回退**，不回补。登记见
-  `docs/todo/20261117-cost-panel-strip-collapsed.md`；宽度口径（设计 250 vs 槽位实宽 248，已加 `max-width:100%` 自家护栏）见 `docs/todo/20261117-cost-panel-strip-width.md`。
+  `docs/todo/20261117-cost-panel-strip-collapsed.md`；宽度口径（设计 250 vs 槽位实宽 248，额度条卡按 `width: 100%` 跟随槽位、无 `max-width` 护栏）见 `docs/todo/20261117-cost-panel-strip-width.md`。
 - **「前往设置」/「打开设置」只导航到侧栏「插件」主面板里本插件的详情页，不打开设置面板本身（v0.8.0 起，据实登记）**：DSH 0.2.x 的 client 侧只暴露 `pluginNavigation.openBundle(packageName)` 这一个插件设置导航口（设置面板自身的打开状态由 `ui-settings-general` 的 shell store 自持，
   没有可用的服务面），故空态「前往设置」与详情脚钮共用 `src/client/index.ts` 的 `openSettingsSurface`。**具体行为**：点击后进入**侧栏「插件」主面板 → 该包（`@heavenzhen999/dsh-cost-panel`）的详情页**。本包的实例列表卡注册在宿主按包配置槽 `plugins.bundle.config`（槽 key 逐字取包名）
-  ，由宿主渲染在该详情页的简介与行列表之间，故从该入口进来即能看到实例列表。**后果（据实登记）**：按钮文案叫「设置」，实际只是导航到详情页、不打开设置面板本身。**服务缺席时**（`ui-plugin-manager` 未装、或该 ctx 上取不到 `pluginNavigation`）：点击**无反应**——不抛错、不降级成别的面板、不改任何实例配置；`SidebarStripPanel`
+  ，由宿主渲染在包详情页 Settings 页签、Components 之前，故从该入口进来即能看到实例列表。**后果（据实登记）**：按钮文案叫「设置」，实际只是导航到详情页、不打开设置面板本身。**服务缺席时**（`ui-plugin-manager` 未装、或该 ctx 上取不到 `pluginNavigation`）：点击**无反应**——不抛错、不降级成别的面板、不改任何实例配置；`SidebarStripPanel`
   拿到 `undefined` 的 `openSettings` 时连入口都回落静态态（`data-static="true"`、`cursor: default`），不假装可点。不修的理由：打开设置面板本身并定位到某页签需要 DSH 侧的服务面，属宿主能力，本包内无法凭现有服务拼出；一旦该服务出现，只改 `openSettingsSurface` 一处。
   接线前的退化（`onOpenSettings` 未接、空态点了不动）已随任务 8.2 消除，由 `tests/client/components/panels/sidebar-strip-panel.spec.tsx` 的 D5/D6 钉住（空态点击调起一次设置导航、详情脚钮同源），服务缺席的「点击无反应」由 D7/D10 钉住（回落静态态、点击不抛错且无副作用）。
 - **`document.hidden` 的暂停判据是「另写一份等价实现」而非复用（v0.8.0 起，据实说明）**：挂载面 `src/client/components/panels/sidebar-strip-panel.tsx` 的 `useDocumentHidden` 与 store 侧 `src/client/behaviors/store.ts` 的

@@ -17,7 +17,7 @@
   - 字面量：`ctx.get('openInEditorMenu')` 返回 `{ OpenInAppMenu }`
   - 失效后果：对端插件缺席 → 管理弹窗行内「打开」下拉静默消失（fail-open，不报错）
 - **设置卡注册位置与宿主依赖**
-  - 字面量：设置卡经 shared 注册器挂到宿主按包配置槽 `plugins.bundle.config`：槽 key 逐字等于包名 `@heavenzhen999/dsh-git-worktree`，取数用配置命名空间 NS（profile 条目 id），两者不同名；整包配置成一页一张卡，渲染在包详情页描述与行列表之间，卡序与落位由宿主决定，包内不传卡片标识 / 排序字段
+  - 字面量：设置卡经 shared 注册器挂到宿主按包配置槽 `plugins.bundle.config`：槽 key 逐字等于包名 `@heavenzhen999/dsh-git-worktree`，取数用配置命名空间 NS（profile 条目 id），两者不同名；整包配置成一页一张卡，由宿主渲染在包详情页 Settings 页签、Components 之前，卡序与落位由宿主决定，包内不传卡片标识 / 排序字段
   - 失效后果：宿主不声明该槽、或槽 key 与包名不一致 → 本卡**不出现**，无报错可查
 - **设置命名空间与 profile 条目 id 必须同值**
   - 字面量：`src/client/i18n/index.ts` 的 `NS` = `heavenzhen999-dsh-git-worktree`，`configForms.get(NS)` 的入参必须逐字等于 `cordis.patch.yml` 的 `id:`
