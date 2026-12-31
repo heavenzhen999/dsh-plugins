@@ -13,11 +13,19 @@ import { report } from '../../base/core/report.mjs'
 import { check as rGovClauseConcise } from './r-gov-clause-concise.mjs'
 import { check as rGovClauseScope } from './r-gov-clause-scope.mjs'
 import { check as rGovJudgementType } from './r-gov-judgement-type.mjs'
+import { check as rGovRetiredAnnotation } from './r-gov-retired-annotation.mjs'
 import { check as rGovRuleFile } from './r-gov-rule-file.mjs'
 import { check as rGovRuleCaseFile } from './r-gov-rule-case-file.mjs'
 
 const RULE_CASE_CHECK = 'R-GOV-RULE-CASE-FILE'
-const CHECKS = [rGovClauseConcise, rGovClauseScope, rGovJudgementType, rGovRuleFile, rGovRuleCaseFile]
+const CHECKS = [
+  rGovClauseConcise,
+  rGovClauseScope,
+  rGovJudgementType,
+  rGovRetiredAnnotation,
+  rGovRuleFile,
+  rGovRuleCaseFile,
+]
 const DEFAULT_CHECKS = CHECKS.filter((check) => check.name !== RULE_CASE_CHECK)
 
 function fail(message) {

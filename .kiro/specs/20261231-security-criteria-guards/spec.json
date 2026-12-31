@@ -1,0 +1,30 @@
+{
+  "feature_name": "20261231-security-criteria-guards",
+  "created_at": "2026-12-31T03:03:44Z",
+  "updated_at": "2026-12-31T07:03:36Z",
+  "language": "zh-CN",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 仅涉及标准条款、规则判据、规则负例与登记，不新增或改动任何屏级界面结构。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

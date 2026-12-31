@@ -2,7 +2,7 @@
  * 规则名称：R-HOST-DEFAULT-SCHEMA · 默认值真源在 schema 的 default
  *
  * 条款：
- * 字段默认值以 schema 的 `.default(...)` 为唯一真源；`src/host/behaviors/config.ts` 与 `src/shared/config.ts` 之外，以 `config` / `cfg` 或 `readConfigValues(...)` 为根取配置字段时不得写 `??` / `||` 回退或解构默认。
+ * 字段默认值以 schema 的 `.default(...)` 为唯一真源；`src/host/behaviors/config.ts` 与 `src/shared/config.ts` 之外，以 `config` / `cfg` 或 `readConfigValues(...)` 为根取配置字段时不得写 `??` / `||` 回退或解构默认；不得把非空 `defaultConfig` 传给 `ConfigSchema`，只认调用名 `ConfigSchema` 且首参为标识符 `defaultConfig` 的直接形态，不解析 import 别名也不追踪数据流，`ConfigSchema({})` 合法，带字段的对象字面量（含测试解析夹具）不在本规则判定面。
  *
  * 范围：`packages/* /src/** /*.{ts,tsx}`、`!packages/dsh-plugin-shared/src/**`
  *
@@ -117,6 +117,35 @@ function collectFallbacks(sourceFile, fieldNames) {
   return found
 }
 
+/** 单文件扫描：收集 `ConfigSchema(defaultConfig)` 组合入口违规行。 */
+function collectDefaultConfigMisuse(sourceFile) {
+  const lines = []
+  const seen = new Set()
+  const visit = (node) => {
+    if (ts.isCallExpression(node)) {
+      const callee = unwrap(node.expression)
+      const argument = node.arguments[0]
+      const firstArgument = argument === undefined ? undefined : unwrap(argument)
+      if (
+        ts.isIdentifier(callee) &&
+        callee.text === 'ConfigSchema' &&
+        firstArgument !== undefined &&
+        ts.isIdentifier(firstArgument) &&
+        firstArgument.text === 'defaultConfig'
+      ) {
+        const line = lineOf(sourceFile, node)
+        if (!seen.has(line)) {
+          seen.add(line)
+          lines.push(line)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return lines
+}
+
 /**
  * 按包跑 R-HOST-DEFAULT-SCHEMA：schema 外不得对配置字段写回退。
  */
@@ -136,9 +165,7 @@ function run() {
       continue
     }
     const analysis = analyzeConfigSchema(parsed.sourceFile)
-    if (analysis.model === undefined) continue
-    const fieldNames = collectFieldNames(analysis.model)
-    if (fieldNames.size === 0) continue
+    const fieldNames = analysis.model === undefined ? new Set() : collectFieldNames(analysis.model)
     for (const path of srcFiles(pkg)) {
       if (path === schemaPath || path === `${dir}/${SHARED_CONFIG_TARGET}`) continue
       const abs = `${REPO_ROOT}/${path}`
@@ -148,12 +175,28 @@ function run() {
         addUnableToJudge(RULE_NAME, path, `AST 解析失败，判定无法执行：${parsedFile.message}`, parsedFile.line)
         continue
       }
-      for (const { line, name } of collectFallbacks(parsedFile.sourceFile, fieldNames)) {
+      const findings = [
+        ...(fieldNames.size === 0
+          ? []
+          : collectFallbacks(parsedFile.sourceFile, fieldNames).map(({ line, name }) => ({
+              kind: 'fallback',
+              line,
+              name,
+            }))),
+        ...collectDefaultConfigMisuse(parsedFile.sourceFile).map((line) => ({
+          kind: 'composition',
+          line,
+          name: 'defaultConfig',
+        })),
+      ]
+      for (const finding of findings) {
         addViolation(
           RULE_NAME,
           path,
-          `字段 ${name} 在 schema 外再写回退（默认值唯一真源为 schema 的 .default(...)）`,
-          line,
+          finding.kind === 'composition'
+            ? `ConfigSchema 收到非空 ${finding.name} 组合入口（默认值唯一真源为 schema 的 .default(...)）`
+            : `字段 ${finding.name} 在 schema 外再写回退（默认值唯一真源为 schema 的 .default(...)）`,
+          finding.line,
         )
       }
     }

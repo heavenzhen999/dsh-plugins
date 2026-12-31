@@ -16,4 +16,10 @@ export default [
         '// 见 packages/not-exist/rule-case.ts\nexport const ruleCase = 1\n',
     },
   },
+  {
+    files: {
+      'packages/dsh-ui-plus/src/shared/rule-case.ts':
+        '// 见 dsh-cost-panel/src/shared/config.ts\nexport const ruleCase = 1\n',
+    },
+  },
 ]
