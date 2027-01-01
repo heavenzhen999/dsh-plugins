@@ -2,14 +2,16 @@
  * 系统通知通道：存在 role=notify 客户端时先投通知帧，无连接或写入失败回退宿主原生通知，点击经导航接口打开会话。
  *
  * 原生适配由组合根注入导航端口与可选的 Electron 构造面；通道选择为 Electron 通知优先，其次 macOS / Linux / Windows 命令桥。
- * 文案只取共享固定常量（`shared/reminder-types.ts`），不把会话正文送进系统通知中心；能力缺失或投递失败一律返回 false，不抛错、不影响声音通道。
+ * 通知标题位取共享固定标题，正文由共享模板与投递时解析的会话标题生成；标题缺失或读取失败回落固定文案，不把消息正文送进通知中心。
+ * 能力缺失或投递失败一律返回 false，不抛错、不影响声音通道。
  *
  * @module dsh-session-notification/host/behaviors/system-notifier
  */
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { EventKind } from '../../shared/sound.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../shared/reminder-types.ts'
+import { NOTIFICATION_TITLE, notificationBody, type ReminderFrame } from '../../shared/reminder-types.ts'
+import { normalizeNotificationTitle } from './session-title.ts'
 import type { PlaybackHub } from './dispatcher.ts'
 
 /** 通知帧：系统通知通道只消费形状固定的通知帧。 */
@@ -26,7 +28,7 @@ export interface NativeNotifierPort {
   /** 当前平台是否存在可用的原生通知通道。 */
   isAvailable(): boolean
   /** 投递一条通知；成功返回 true，能力缺失或投递失败返回 false。 */
-  notify(input: { sessionId: string; kind: EventKind }): boolean
+  notify(input: { sessionId: string; kind: EventKind; sessionTitle?: string }): boolean
   /** 释放平台资源（可选）：释放后不再投递。 */
   dispose?(): void
 }
@@ -39,12 +41,17 @@ export interface SystemNotifier {
   dispose(): void
 }
 
-/** 系统通知的注入面：客户端单播集线器与宿主原生端口。 */
+/** 会话标题解析函数：按会话标识取当前可用的规范化标题，无可用标题返回 undefined。 */
+export type SessionTitleResolver = (sessionId: string) => string | undefined
+
+/** 系统通知的注入面：客户端单播集线器、宿主原生端口与可选的标题解析。 */
 export interface SystemNotifierOptions {
   /** 客户端单播集线器（只用到 `send`：同角色写入失败时由集线器返回 false）。 */
   hub: Pick<PlaybackHub, 'send'>
   /** 宿主原生通知端口（组合根必接；能力缺失时自身报告不可用）。 */
   native: NativeNotifierPort
+  /** 会话标题解析（可选）：投递时按通知帧的会话标识调用一次，缺失或抛错按无标题处理。 */
+  resolveSessionTitle?: SessionTitleResolver
 }
 
 /** Electron 通知实例的最小面：展示与点击回调。 */
@@ -87,8 +94,8 @@ export interface NativeNotifierOverrides {
   commandExists?: (command: string) => boolean
   /** 执行通知命令（缺省同步 `execFileSync`，退出码 0 视为投递成功）。 */
   run?: (command: string, args: readonly string[]) => boolean
-  /** 通知文案（缺省固定中文字案）。 */
-  text?: (kind: EventKind) => NotificationText
+  /** 通知文案（缺省固定中文字案）：接收事件种类与规范化后的会话标题。 */
+  text?: (kind: EventKind, sessionTitle?: string) => NotificationText
 }
 
 /** 会话导航的注入面：会话地址构造可换，缺省按宿主深链拼装。 */
@@ -123,16 +130,31 @@ export function createSystemNotifier(options: SystemNotifierOptions): SystemNoti
   return {
     notify(frame: NotifyFrame): void {
       if (disposed) return
+      const sessionTitle = resolveTitle(options.resolveSessionTitle, frame.sessionId)
+      const outbound: NotifyFrame =
+        sessionTitle === undefined
+          ? { type: frame.type, occurrenceId: frame.occurrenceId, sessionId: frame.sessionId, kind: frame.kind }
+          : {
+              type: frame.type,
+              occurrenceId: frame.occurrenceId,
+              sessionId: frame.sessionId,
+              kind: frame.kind,
+              sessionTitle,
+            }
       let delivered = false
       try {
-        delivered = options.hub.send(frame)
+        delivered = options.hub.send(outbound)
       } catch {
         // 客户端写入抛错按未投递处理，继续回退原生通道
       }
       if (delivered) return
       try {
         if (!options.native.isAvailable()) return
-        options.native.notify({ sessionId: frame.sessionId, kind: frame.kind })
+        options.native.notify(
+          sessionTitle === undefined
+            ? { sessionId: frame.sessionId, kind: frame.kind }
+            : { sessionId: frame.sessionId, kind: frame.kind, sessionTitle },
+        )
       } catch {
         // 原生通知失败不影响声音与其他通道
       }
@@ -168,9 +190,10 @@ export function createNativeNotifier(
     isAvailable(): boolean {
       return usable
     },
-    notify(input: { sessionId: string; kind: EventKind }): boolean {
+    notify(input: { sessionId: string; kind: EventKind; sessionTitle?: string }): boolean {
       if (!usable || channel === undefined) return false
-      const text = textOf(input.kind)
+      const sessionTitle = normalizeNotificationTitle(input.sessionTitle)
+      const text = textOf(input.kind, sessionTitle)
       const delivered =
         channel.kind === 'electron'
           ? deliverElectron(channel.ctor, text, navigation, input.sessionId)
@@ -182,8 +205,18 @@ export function createNativeNotifier(
   }
 }
 
-function defaultText(kind: EventKind): NotificationText {
-  return { title: NOTIFICATION_TITLE, body: NOTIFICATION_BODIES[kind] }
+/** 解析本次通知的会话标题：解析器缺席、抛错或空值一律按无标题处理，不阻断通知。 */
+function resolveTitle(resolver: SessionTitleResolver | undefined, sessionId: string): string | undefined {
+  if (resolver === undefined) return undefined
+  try {
+    return normalizeNotificationTitle(resolver(sessionId))
+  } catch {
+    return undefined
+  }
+}
+
+function defaultText(kind: EventKind, sessionTitle?: string): NotificationText {
+  return { title: NOTIFICATION_TITLE, body: notificationBody(kind, sessionTitle) }
 }
 
 /** 默认浏览器打开命令的候选顺序（按平台）；命令解析不到即视为无导航能力。 */
@@ -339,9 +372,14 @@ function appleScriptString(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
+/** PowerShell 单引号字面量：弯单引号先归一为 ASCII 单引号，再把单引号双写。 */
+function powershellQuoted(value: string): string {
+  return value.replaceAll(/[\u2018\u2019\u201A\u201B]/g, "'").replaceAll("'", "''")
+}
+
 function powershellToastScript(text: NotificationText): string {
-  const title = text.title.replaceAll("'", "''")
-  const body = text.body.replaceAll("'", "''")
+  const title = powershellQuoted(text.title)
+  const body = powershellQuoted(text.body)
   return [
     "$ErrorActionPreference = 'Stop'",
     '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null',

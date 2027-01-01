@@ -1,5 +1,5 @@
 /**
- * 宿主组合根装配与生命周期：一次装配把信号源、判定引擎、分派器、播放集线器、系统通知适配器与事件流路由接通，volatile 配置变更驱动重算，卸载释放全部资源。
+ * 宿主组合根装配与生命周期：一次装配把信号源、标题查询、判定引擎、分派器、播放集线器、系统通知适配器与事件流路由接通，volatile 配置变更驱动重算，卸载释放全部资源。
  *
  * @module dsh-session-notification/tests/host/routes/host-entry
  */
@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
-import { SETTLE_MS } from '../../../src/shared/reminder-types.ts'
+import { NOTIFICATION_BODIES, SETTLE_MS, notificationBody } from '../../../src/shared/reminder-types.ts'
+import type { EventKind } from '../../../src/shared/sound.ts'
 import type { Config, ConfigValues } from '../../../src/shared/types/index.ts'
 import { EVENTS_ENDPOINT_PATH } from '../../../src/host/routes/events.ts'
 import { VOICE_ENDPOINT_PATH } from '../../../src/host/routes/voice.ts'
@@ -22,8 +23,14 @@ interface CapturedRoute {
 
 type Listener = (...args: unknown[]) => void
 
-/** 宿主装配替身：记录路由注册、事件订阅与 effect 释放，`unload` 模拟 fiber 卸载。 */
-function makeHost(options: { webServer?: boolean } = {}) {
+interface HostOptions {
+  webServer?: boolean
+  sessions?: unknown
+  sessionTitle?: unknown
+}
+
+/** 宿主装配替身：记录路由注册、事件订阅与 effect 释放，可选提供标题服务，`unload` 模拟 fiber 卸载。 */
+function makeHost(options: HostOptions = {}) {
   const routes: CapturedRoute[] = []
   const listeners = new Map<string, Set<Listener>>()
   const disposers: Array<() => void> = []
@@ -54,7 +61,9 @@ function makeHost(options: { webServer?: boolean } = {}) {
       disposers.push(disposer)
       return disposer
     },
-    get() {
+    get(name: string) {
+      if (name === 'sessions') return options.sessions
+      if (name === 'sessionTitle') return options.sessionTitle
       return undefined
     },
     logger: { warn() {} },
@@ -169,6 +178,63 @@ function agentStatus(sessionId: string, status: 'running' | 'idle') {
 async function flush(): Promise<void> {
   await Promise.resolve()
   await Promise.resolve()
+}
+
+type HostEnv = ReturnType<typeof makeHost>
+
+/** 装配真实组合根并让首帧快照落地。 */
+async function applyHost(options: HostOptions = {}): Promise<HostEnv> {
+  const mod = await import('../../../src/host/index.ts')
+  const env = makeHost(options)
+  mod.apply(env.ctx, makeConfig({ ...CONFIG_DEFAULTS }))
+  await flush()
+  return env
+}
+
+/** 可观测的标题服务替身：记录按会话与快照读取次数，可按需模拟读取抛错。 */
+function makeTitleServices(options: { title?: string; sessionThrows?: boolean; titleThrows?: boolean } = {}) {
+  const session = { id: 'main-1' }
+  const getSession = vi.fn((sessionId: string) => {
+    if (options.sessionThrows === true) throw new Error('sessions.get failed')
+    return sessionId === session.id ? session : undefined
+  })
+  const getTitle = vi.fn((target: unknown) => {
+    if (options.titleThrows === true) throw new Error('sessionTitle.get failed')
+    return target === session ? { title: options.title ?? '修复登录流程' } : undefined
+  })
+  return {
+    session,
+    sessions: { get: getSession },
+    sessionTitle: { get: getTitle },
+    getSession,
+    getTitle,
+  }
+}
+
+const EVENT_KINDS: EventKind[] = ['completed', 'question', 'approval']
+
+/** 三类事件的触发序列：主会话运行后完成、提问或授权，各产生一次通知。 */
+const EVENT_TRIGGERS: Record<EventKind, (env: HostEnv) => void> = {
+  completed(env) {
+    env.emit('agent/status', agentStatus('main-1', 'running'))
+    env.emit('agent/status', agentStatus('main-1', 'idle'))
+    vi.advanceTimersByTime(SETTLE_MS)
+  },
+  question(env) {
+    env.emit('agent/status', agentStatus('main-1', 'running'))
+    env.emit(
+      'session/event',
+      { id: 'main-1', header: {} },
+      {
+        type: 'tool/call',
+        data: { callId: 'call-1', name: 'ask_user_question' },
+      },
+    )
+  },
+  approval(env) {
+    env.emit('agent/status', agentStatus('main-1', 'running'))
+    env.emit('session/event', { id: 'main-1', header: {} }, { type: 'approval/asked', data: { id: 'req-1' } })
+  },
 }
 
 beforeEach(() => {
@@ -381,5 +447,104 @@ describe('宿主组合根：缺可选宿主服务时静默降级', () => {
       env.emit('agent/status', agentStatus('main-1', 'idle'))
       vi.advanceTimersByTime(SETTLE_MS)
     }).not.toThrow()
+  })
+})
+
+describe('宿主组合根：会话标题注入', () => {
+  it.each(EVENT_KINDS)('有标题时 %s 通知帧携带规范化后的当前会话标题', async (kind) => {
+    const titles = makeTitleServices({ title: '  修复\n登录流程  ' })
+    const env = await applyHost({ sessions: titles.sessions, sessionTitle: titles.sessionTitle })
+    const notify = connect(env, 'notify')
+    expect(titles.getSession).not.toHaveBeenCalled()
+    expect(titles.getTitle).not.toHaveBeenCalled()
+
+    EVENT_TRIGGERS[kind](env)
+
+    expect(framesOf(notify.writes, 'notify')).toEqual([
+      expect.objectContaining({ type: 'notify', kind, sessionId: 'main-1', sessionTitle: '修复 登录流程' }),
+    ])
+    expect(titles.getSession).toHaveBeenCalledTimes(1)
+    expect(titles.getSession).toHaveBeenCalledWith('main-1')
+    expect(titles.getTitle).toHaveBeenCalledTimes(1)
+    expect(titles.getTitle).toHaveBeenCalledWith(titles.session)
+  })
+
+  it.each(EVENT_KINDS)('标题服务缺席时 %s 通知仍发送并使用固定文案', async (kind) => {
+    const env = await applyHost()
+    const notify = connect(env, 'notify')
+
+    EVENT_TRIGGERS[kind](env)
+
+    const frames = framesOf(notify.writes, 'notify')
+    expect(frames).toHaveLength(1)
+    const frame = frames[0] as { kind: EventKind; sessionTitle?: string }
+    expect(frame.kind).toBe(kind)
+    expect('sessionTitle' in frame).toBe(false)
+    expect(notificationBody(frame.kind, frame.sessionTitle)).toBe(NOTIFICATION_BODIES[kind])
+  })
+
+  for (const [label, failure] of [
+    ['会话查找失败', { sessionThrows: true }],
+    ['标题读取失败', { titleThrows: true }],
+  ] as const) {
+    it.each(EVENT_KINDS)(`${label}时 %s 通知仍发送并使用固定文案`, async (kind) => {
+      const titles = makeTitleServices(failure)
+      const env = await applyHost({ sessions: titles.sessions, sessionTitle: titles.sessionTitle })
+      const notify = connect(env, 'notify')
+
+      EVENT_TRIGGERS[kind](env)
+
+      const frames = framesOf(notify.writes, 'notify')
+      expect(frames).toHaveLength(1)
+      const frame = frames[0] as { kind: EventKind; sessionTitle?: string }
+      expect(frame.kind).toBe(kind)
+      expect('sessionTitle' in frame).toBe(false)
+      expect(notificationBody(frame.kind, frame.sessionTitle)).toBe(NOTIFICATION_BODIES[kind])
+    })
+  }
+
+  it('卸载后不再读取标题也不产出通知', async () => {
+    const titles = makeTitleServices()
+    const env = await applyHost({ sessions: titles.sessions, sessionTitle: titles.sessionTitle })
+    const notify = connect(env, 'notify')
+    EVENT_TRIGGERS.approval(env)
+    expect(framesOf(notify.writes, 'notify')).toHaveLength(1)
+    expect(titles.getSession).toHaveBeenCalledTimes(1)
+    expect(titles.getTitle).toHaveBeenCalledTimes(1)
+
+    env.unload()
+    EVENT_TRIGGERS.completed(env)
+    EVENT_TRIGGERS.question(env)
+    EVENT_TRIGGERS.approval(env)
+    vi.advanceTimersByTime(10 * 60_000)
+
+    expect(titles.getSession).toHaveBeenCalledTimes(1)
+    expect(titles.getTitle).toHaveBeenCalledTimes(1)
+    expect(framesOf(notify.writes, 'notify')).toHaveLength(1)
+  })
+
+  it('卸载后二次装配不累积路由与订阅且一次通知只读取一次标题', async () => {
+    const titles = makeTitleServices()
+    const mod = await import('../../../src/host/index.ts')
+    const env = makeHost({ sessions: titles.sessions, sessionTitle: titles.sessionTitle })
+    const config = makeConfig({ ...CONFIG_DEFAULTS })
+    mod.apply(env.ctx, config)
+    await flush()
+    env.unload()
+    mod.apply(env.ctx, config)
+    await flush()
+    const notify = connect(env, 'notify')
+
+    EVENT_TRIGGERS.completed(env)
+
+    expect(env.paths()).toEqual([VOICE_ENDPOINT_PATH, EVENTS_ENDPOINT_PATH])
+    expect(env.listenerCount('session/event')).toBe(1)
+    expect(env.listenerCount('agent/status')).toBe(1)
+    expect(env.listenerCount('loader/volatile-update')).toBe(1)
+    expect(framesOf(notify.writes, 'notify')).toEqual([
+      expect.objectContaining({ type: 'notify', kind: 'completed', sessionTitle: '修复登录流程' }),
+    ])
+    expect(titles.getSession).toHaveBeenCalledTimes(1)
+    expect(titles.getTitle).toHaveBeenCalledTimes(1)
   })
 })

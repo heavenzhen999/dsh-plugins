@@ -1,15 +1,16 @@
 /**
  * 客户端通知桥（browser 半区）：连上宿主通知事件流，收到通知帧就弹浏览器/Electron 通知。
  *
- * 能力与权限只读不请求；不支持、被拒绝或构造失败一律静默返回。点击走注入的会话打开能力，
+ * 通知标题位固定为共享应用名，正文由共享 `notificationBody` 按事件类型与可选会话标题生成，
+ * 无标题帧回落共享固定文案；桥不读取也不推导会话标题。能力与权限只读不请求；不支持、被拒绝或构造失败一律静默返回。点击走注入的会话打开能力，
  * 返回 false、Promise 拒绝或会话不存在都忽略。通知帧按 occurrence 在本次连接内去重，卸载时
  * 关连接并清空去重。不读会话树、不判开关，也不 import host 文件。
  *
  * @module dsh-session-notification/client/behaviors/notification-bridge
  */
 import {
-  NOTIFICATION_BODIES,
   NOTIFICATION_TITLE,
+  notificationBody,
   reminderEventsEndpoint,
   SINK_ROLES,
   type SinkRole,
@@ -55,6 +56,7 @@ interface NotifyFrame {
   readonly occurrenceId: string
   readonly sessionId: string
   readonly kind: EventKind
+  readonly sessionTitle?: string
 }
 
 /** 全局通知构造面：能力探测与权限读取都只经这一处。 */
@@ -84,7 +86,10 @@ function parseNotifyFrame(raw: unknown): NotifyFrame | null {
   if (typeof occurrenceId !== 'string' || occurrenceId === '') return null
   if (typeof sessionId !== 'string' || sessionId === '') return null
   if (!isEventKind(kind)) return null
-  return { occurrenceId, sessionId, kind }
+  const sessionTitle = typeof frame.sessionTitle === 'string' ? frame.sessionTitle : undefined
+  return sessionTitle === undefined
+    ? { occurrenceId, sessionId, kind }
+    : { occurrenceId, sessionId, kind, sessionTitle }
 }
 
 /** 取全局通知构造面：缺失或不是构造器即视为不支持，返回 null 由调用方静默跳过。 */
@@ -135,7 +140,9 @@ export function createNotificationBridge(options: NotificationBridgeOptions = {}
     if (ctor === null || ctor.permission !== 'granted') return
     let notification: NotificationLike
     try {
-      notification = createNotification(NOTIFICATION_TITLE, { body: NOTIFICATION_BODIES[frame.kind] })
+      notification = createNotification(NOTIFICATION_TITLE, {
+        body: notificationBody(frame.kind, frame.sessionTitle),
+      })
     } catch {
       return // 构造失败静默：不支持或被拒绝的能力面不外抛
     }

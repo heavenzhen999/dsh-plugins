@@ -25,7 +25,8 @@ export type HostSignal =
   | { type: 'activity'; sessionId: string; running: boolean; parentId?: string; origin: HostOrigin }
   | { type: 'turnEnd'; sessionId: string; reason: 'completed' | 'error' | 'aborted' | 'unknown' }
   | { type: 'pending'; sessionId: string; kind: 'question' | 'approval'; key: string; active: boolean }
-  | { type: 'jobs'; sessionId?: string; activeCount: number; available: boolean }
+  | { type: 'jobs'; sessionId: string; jobIds: readonly string[]; available: true }
+  | { type: 'jobs'; available: false }
 
 /** 提醒发生标识：一次提醒输出一个，全局唯一，帧内用于客户端去重。 */
 export type OccurrenceId = string
@@ -47,7 +48,7 @@ export type SinkRole = (typeof SINK_ROLES)[number]
 /** 单播帧：播放帧只投给 role=play，通知帧只投给 role=notify。 */
 export type ReminderFrame =
   | { type: 'play'; occurrenceId: OccurrenceId; kind: EventKind; volume: number }
-  | { type: 'notify'; occurrenceId: OccurrenceId; sessionId: string; kind: EventKind }
+  | { type: 'notify'; occurrenceId: OccurrenceId; sessionId: string; kind: EventKind; sessionTitle?: string }
 
 /** 已注册的客户端连接：宿主按角色写入帧。 */
 export interface ReminderSink {
@@ -59,7 +60,9 @@ export interface ReminderSink {
 export const SETTLE_MS = 250
 /** 有后代且等待子 Agent 时的稳定窗口。 */
 export const TREE_SETTLE_MS = 1200
-/** 后台任务等待上限：到期强制发出完成提醒。 */
+/** 等待条件清空后的后稳定窗口：与初始稳定窗口相互独立。 */
+export const POST_WAIT_SETTLE_MS = 1200
+/** 后台任务等待上限：到期把当时活跃任务记入已超时集合并进入后稳定期。 */
 export const BACKGROUND_WAIT_TIMEOUT_MS = 30_000
 
 /** 进程内发生序号：与创建时刻组合，宿主重启后不复用同一标识。 */
@@ -84,4 +87,17 @@ export const NOTIFICATION_BODIES: Record<EventKind, string> = {
   completed: '会话已完成',
   question: '会话正在等待你的回答',
   approval: '会话正在等待你的授权',
+}
+
+/** 系统通知的带标题模板：标题只来自规范化后的会话标题，不拼接其他内容。 */
+const NOTIFICATION_TEMPLATES: Record<EventKind, (sessionTitle: string) => string> = {
+  completed: (sessionTitle) => `会话「${sessionTitle}」已完成`,
+  question: (sessionTitle) => `会话「${sessionTitle}」正在等待你的回答`,
+  approval: (sessionTitle) => `会话「${sessionTitle}」正在等待你的授权`,
+}
+
+/** 生成系统通知正文：有标题按事件模板拼接，标题缺失或为空串时回落固定文案。 */
+export function notificationBody(kind: EventKind, sessionTitle?: string): string {
+  if (sessionTitle === undefined || sessionTitle === '') return NOTIFICATION_BODIES[kind]
+  return NOTIFICATION_TEMPLATES[kind](sessionTitle)
 }

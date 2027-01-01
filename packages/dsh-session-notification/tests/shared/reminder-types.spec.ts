@@ -1,13 +1,18 @@
-/** 共享提醒协议：角色常量与带 role 端点、发生标识、会话/帧/决定形状、计时常量与共享层零校验库。 */
+/** 共享提醒协议：角色常量与带 role 端点、发生标识、帧/信号/决定形状、计时窗口、通知文案与共享层零校验库。 */
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { EVENTS_ENDPOINT_PATH, REMINDER_FRAME_VERSION } from '../../src/shared/protocol.ts'
+import { eventKinds } from '../../src/shared/sound.ts'
 import {
   BACKGROUND_WAIT_TIMEOUT_MS,
+  NOTIFICATION_BODIES,
+  NOTIFICATION_TITLE,
+  POST_WAIT_SETTLE_MS,
   SETTLE_MS,
   SINK_ROLES,
   TREE_SETTLE_MS,
   createOccurrenceId,
+  notificationBody,
   reminderEventsEndpoint,
 } from '../../src/shared/reminder-types.ts'
 import type { HostSignal, ReminderDecision, ReminderFrame } from '../../src/shared/reminder-types.ts'
@@ -57,6 +62,43 @@ describe('提醒帧与提醒决定', () => {
     expect(frames.map((frame) => frame.type)).toEqual([...SINK_ROLES])
   })
 
+  it('通知帧可选携带会话标题，缺省时不带该字段', () => {
+    const titled: ReminderFrame = {
+      type: 'notify',
+      occurrenceId: 'occ-3',
+      sessionId: 'main',
+      kind: 'approval',
+      sessionTitle: '修复登录流程',
+    }
+    const plain: ReminderFrame = { type: 'notify', occurrenceId: 'occ-4', sessionId: 'main', kind: 'completed' }
+
+    expect(JSON.parse(JSON.stringify(titled))).toEqual({
+      type: 'notify',
+      occurrenceId: 'occ-3',
+      sessionId: 'main',
+      kind: 'approval',
+      sessionTitle: '修复登录流程',
+    })
+    expect('sessionTitle' in plain).toBe(false)
+  })
+
+  it('提醒决定不携带会话标题，播放帧形状不变', () => {
+    const decision: ReminderDecision = {
+      occurrenceId: 'occ-5',
+      kind: 'completed',
+      sessionId: 'main',
+      sound: true,
+      system: true,
+    }
+    // @ts-expect-error 标题只属于通知帧，不进入提醒决定
+    const withTitle: ReminderDecision = { ...decision, sessionTitle: '修复登录流程' }
+    const play: ReminderFrame = { type: 'play', occurrenceId: 'occ-6', kind: 'completed', volume: 80 }
+
+    expect(withTitle.occurrenceId).toBe('occ-5')
+    expect(play).toEqual({ type: 'play', occurrenceId: 'occ-6', kind: 'completed', volume: 80 })
+    expect(Object.keys(play).sort()).toEqual(['kind', 'occurrenceId', 'type', 'volume'])
+  })
+
   it('提醒决定携带发生标识与两路通道开关', () => {
     const decision: ReminderDecision = {
       occurrenceId: createOccurrenceId(),
@@ -88,10 +130,26 @@ describe('宿主归一化信号', () => {
       { type: 'activity', sessionId: 'main', running: true, origin: 'main' },
       { type: 'turnEnd', sessionId: 'main', reason: 'completed' },
       { type: 'pending', sessionId: 'main', kind: 'question', key: 'ask-1', active: true },
-      { type: 'jobs', sessionId: 'main', activeCount: 0, available: true },
+      { type: 'jobs', sessionId: 'main', jobIds: ['job-1', 'job-2'], available: true },
     ]
 
     expect(signals.map((signal) => signal.type)).toEqual(['snapshot', 'activity', 'turnEnd', 'pending', 'jobs'])
+  })
+
+  it('后台任务可用时携带完整活跃任务标识集合，不可用时仅声明不可用', () => {
+    const available: HostSignal = { type: 'jobs', sessionId: 'main', jobIds: ['job-1', 'job-2'], available: true }
+    const unavailable: HostSignal = { type: 'jobs', available: false }
+
+    expect(available).toEqual({ type: 'jobs', sessionId: 'main', jobIds: ['job-1', 'job-2'], available: true })
+    expect(unavailable).toEqual({ type: 'jobs', available: false })
+    expect('jobIds' in unavailable).toBe(false)
+    expect('sessionId' in unavailable).toBe(false)
+  })
+
+  it('后台任务信号不再接受旧的数量形状 activeCount', () => {
+    // @ts-expect-error 后台任务信号只接受完整 jobIds 集合或 available=false
+    const legacy: HostSignal = { type: 'jobs', sessionId: 'main', activeCount: 0, available: true }
+    expect(legacy.type).toBe('jobs')
   })
 })
 
@@ -120,6 +178,36 @@ describe('提醒计时常量', () => {
 
   it('有后代的稳定窗口长于无后代', () => {
     expect(TREE_SETTLE_MS).toBeGreaterThan(SETTLE_MS)
+  })
+
+  it('等待条件清空后的后稳定窗口固定 1200ms，独立于初始稳定窗口', () => {
+    expect(POST_WAIT_SETTLE_MS).toBe(1200)
+    expect(POST_WAIT_SETTLE_MS).toBeGreaterThan(SETTLE_MS)
+  })
+})
+
+describe('通知正文', () => {
+  it('固定通知标题与三类固定回落文案保留', () => {
+    expect(NOTIFICATION_TITLE).toBe('DeepSeek Harness')
+    expect(NOTIFICATION_BODIES).toEqual({
+      completed: '会话已完成',
+      question: '会话正在等待你的回答',
+      approval: '会话正在等待你的授权',
+    })
+  })
+
+  it('三类事件带会话标题时按模板生成正文', () => {
+    expect(notificationBody('completed', '修复登录流程')).toBe('会话「修复登录流程」已完成')
+    expect(notificationBody('question', '修复登录流程')).toBe('会话「修复登录流程」正在等待你的回答')
+    expect(notificationBody('approval', '修复登录流程')).toBe('会话「修复登录流程」正在等待你的授权')
+  })
+
+  it('标题缺失或为空串时三类事件都回落到固定文案', () => {
+    for (const kind of eventKinds) {
+      expect(notificationBody(kind)).toBe(NOTIFICATION_BODIES[kind])
+      expect(notificationBody(kind, undefined)).toBe(NOTIFICATION_BODIES[kind])
+      expect(notificationBody(kind, '')).toBe(NOTIFICATION_BODIES[kind])
+    }
   })
 })
 

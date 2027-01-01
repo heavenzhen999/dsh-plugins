@@ -128,3 +128,128 @@
 - 宿主 `ctx.jobs` 的订阅方式与「当前会话后台任务」的关联字段；
 - 宿主侧桌面原生通知与点击回会话的可用能力（Electron Notification / 深链）；Web 端页面浏览器通知权限与 `uiWorkspace.openSession` 的注入面；
 - schemastery 对 `z.union` 数值枚举与 `.volatile()` 的兼容写法（实现时跑 `pnpm check:host` 校验）。
+
+---
+
+# 差距分析：等待后稳定期 + 系统通知显示会话标题（2027-01-01 增量）
+
+- 需求：同目录 `requirements.md`（2027-01-01 修订稿：需求 2.6、需求 3.7–3.10、需求 5.8–5.11；`spec.json` 当前 `phase = requirements-generated`、`requirements.approved = false`，本分析按修订稿进行）。
+- 代码基线：本 worktree `packages/dsh-session-notification`（线上已实现的 host 判定 + client 播放链路，对应 0.4.0）。
+- 语言：zh。方法：读 host 判定引擎、信号源、分派器、系统通知通道、共享协议、客户端通知桥与装配、相关测试与限制文档；对照宿主会话标题服务核对可行性；未知项标 `Research Needed`。
+
+## 1. 现状调查（本次相关面）
+
+| 文件 | 现有职责 / 与本次需求的关系 |
+| --- | --- |
+| `src/host/behaviors/reminder-engine.ts` | 完成候选状态机：`reconcileWaiting`（约 380–395 行）在 `waitingSubagents` / `waitingJobs` 都为假时**立即** `emitCompleted`；`expireBackground`（347–353 行）超时后若不再等子 Agent 也立即发出；`armSettle`（365–377 行）按 `hasDescendant` 选 250 / 1200 ms，且内部先 `resetCandidate` 清掉 `jobsTimedOut` 等全部候选状态。 |
+| `src/host/behaviors/signal-source.ts` | 订阅 `session/event`、`agent/status`，首帧读 `ctx.sessions` / `ctx.agents`；只输出 `activity` / `turnEnd` / `pending` / `jobs` 等归一化信号，**不携带会话标题**。 |
+| `src/host/behaviors/dispatcher.ts` | 把一条 `ReminderDecision` 拆成 `play` 帧与 `notify` 帧；`notify` 帧形状 `{ type, occurrenceId, sessionId, kind }`，**无标题字段**。 |
+| `src/host/behaviors/system-notifier.ts` | 通知文案只由 `NOTIFICATION_TITLE = 'DeepSeek Harness'` 与 `NOTIFICATION_BODIES[kind]` 固定常量生成（`defaultText` 185–187 行）；`NativeNotifierPort.notify({ sessionId, kind })` 入参**无标题**；四条原生通道（Electron、terminal-notifier、osascript、notify-send、PowerShell toast）共用 `NotificationText`；命令参数经 `appleScriptString` / PowerShell 单引号双写做**引号/反斜杠**转义，未处理换行等控制字符。 |
+| `src/client/behaviors/notification-bridge.ts` | 客户端通知显示只用固定 `NOTIFICATION_TITLE` + `NOTIFICATION_BODIES[kind]`（`show` 133–147 行）；`parseNotifyFrame`（72–88 行）只认 `type/occurrenceId/sessionId/kind` 四个字段，多余字段丢弃。 |
+| `src/client/index.ts` | 装配通知桥时只注入 `openSession`；不读取会话标题。 |
+| `src/host/index.ts` | 组合根：`createSystemNotifier({ hub, native: createNativeNotifier({ navigation }) })`，`inject = ['webServer']`；未使用 `sessionTitle` 服务。 |
+| `src/shared/reminder-types.ts` | `ReminderDecision` 无标题；`ReminderFrame` 的 `notify` 变体无标题；固定文案常量在 80–87 行；`SETTLE_MS = 250`、`TREE_SETTLE_MS = 1200`、`BACKGROUND_WAIT_TIMEOUT_MS = 30_000`。 |
+| 宿主能力（DSH 0.4.0-rc.2，已核对安装包源码） | `@deepseek-ai/dsh-session-title` 提供 `ctx.sessionTitle.get(session)`（返回 `{ title, ... }` 快照或 `undefined`）；会话对象由 `ctx.sessions.get(sessionId)` 取活会话。标题是会话事件 `session/title` 的折叠结果，可能为空（尚未接受标题）或会话非活跃。插件当前未声明该服务，也未读取标题。 |
+| 测试 | `tests/host/behaviors/reminder-engine.spec.ts`（1088 行；等待子 Agent 254–293、等待后台任务 295–363、取消与重算 364–397、首帧 398–421、整树完成与多根 422–494、信息缺失 495–520）多数用例以「等待条件清空后立即发声」为前提；`tests/host/behaviors/system-notifier.spec.ts`、`tests/client/behaviors/notification-bridge.spec.ts`、`tests/host/behaviors/dispatcher.spec.ts`、`tests/shared/reminder-types.spec.ts`、`tests/host/routes/host-playback-notification.spec.ts` 断言固定文案与 `notify` 帧形状。 |
+| 文档 | 包 README、`docs/projects/internal-contracts/session-notification.md`、`docs/limits/session-notification.md` 描述固定通知文案与「全部子 Agent 结束后发出」；本次行为变化后需同步。 |
+
+### 既有约定与约束
+
+- 判定在宿主内存态、信号经归一化层进入引擎，引擎不直接触碰宿主事件名与服务（沿用 `signal-source.ts` 收口模式）。
+- `inject` 目前只有 `webServer`；新增可选宿主能力应按现有惯例用 `ctx.get(...)` 惰性读取并 fail-open（服务缺失不阻断插件加载）。
+- 声音通道与系统通知通道互相独立（`dispatcher` 中两路各自 try/catch）；多页面单播按登记顺序第一条可写连接。
+- `ReminderFrame` 是宿主→客户端唯一协议面，客户端按字段逐项收窄解析；新增字段必须向后兼容（旧客户端忽略、新客户端缺字段有回落）。
+- 原生通知命令桥使用同步 `execFileSync` + 白名单文案模板；把用户内容派生出的会话标题送进命令参数，会扩大注入/转义面。
+- 宿主端测试用注入替身（假计时器、假通知端口、假 hub）；`host-playback-notification.spec.ts` 有按真实毫秒等待的集成式用例。
+
+## 2. 需求—资产映射与差距标签
+
+| 需求 | 现有可复用资产 | 差距 | 标签 |
+| --- | --- | --- | --- |
+| R2.6 当前查看的主会话完成仍播提示音 | 现有 `play` 帧与声音通道、事件开关；`dispatcher` 对声音与系统通知独立投递 | 无功能缺口；需保证新增标题只作用于通知、不改声音判定，并补回归用例 | Constraint |
+| R3.7 等待条件解除后再等固定 1200 ms | `candidate` 阶段（`idle/settling/waiting/done`）、`SETTLE_MS`/`TREE_SETTLE_MS`、注入计时器与 `tick` | 无「等待后稳定期」：`reconcileWaiting` 在条件清空瞬间立即 `emitCompleted`；无固定 1200 ms（现有 `armSettle` 按 `hasDescendant` 在 250/1200 间切换） | Missing |
+| R3.8 稳定期结束仍空闲才发一次 | `expireSettle` 的到期复查与 `emitCompleted` 去重（`phase='done'`） | 需把「等待条件清空」从即时发出改为进入可取消的稳定期，并在到期再判主会话运行态与等待条件 | Missing |
+| R3.9 稳定期内主会话重新运行则取消 | `applyRootActivity` 在 `running` 时 `resetCandidate`（清计时器） | 取消路径已存在；新稳定期必须挂入同一计时器与取消面 | Constraint |
+| R3.10 后台超时同样过稳定期且不重入等待 | `expireBackground`、`jobsTimedOut`、`BACKGROUND_WAIT_TIMEOUT_MS` | `armSettle`/`resetCandidate` 会清 `jobsTimedOut`；若复用会再次进入 `waitingJobs` 并在 30 s 后重复超时，形成循环 | Constraint / Missing |
+| R5.8 通知显示对应会话标题 | `NotificationText`（title/body）、四条原生通道与客户端 `Notification` 共用标题位；宿主有 `sessionTitle.get(session)` 能力 | 判定决定、分派器、`notify` 帧、客户端解析与显示、原生端口都不携带/不读取标题；也无标题解析模块 | Missing |
+| R5.9 标题不可用时回落固定文案 | 现有固定 `NOTIFICATION_TITLE`/`NOTIFICATION_BODIES` 可直接作回落 | 需定义「不可用」边界（服务缺失、会话非活跃、标题尚未产生、空白/纯空白）与回落路径，且不能阻断声音/通知 | Missing |
+| R5.10 加标题不改声音与当前会话播放 | 声音帧不含标题；`dispatch` 两路独立 | 无缺口；需用例锁定（标题缺失/存在都不影响 `play` 帧） | Constraint |
+| R5.11 通知不含消息正文与凭据 | 现有通知只用固定常量，天然满足 | 标题来自会话自动/用户命名，可能含引号、换行或长文本；原生命令桥当前只转义引号/反斜杠，需核定控制字符与长度处理 | Constraint / Unknown |
+
+## 3. 实施方式选项
+
+### 方案 A：扩展现有组件（逐层加字段）
+
+- 改动：`reminder-engine.ts` 增加「等待后稳定期」分支（或新阶段）；`dispatcher.ts` 组装 `notify` 帧时带上标题；`shared/reminder-types.ts` 的 `notify` 帧与协议测试扩展；`system-notifier.ts` 的端口入参与文案生成接受可选标题；`client/behaviors/notification-bridge.ts` 解析并显示标题（旧帧无标题回落）；`host/index.ts` 注入标题解析函数（经 `ctx.get('sessions')` + `ctx.get('sessionTitle')`）。
+- 优点：新增文件最少，完全沿用既有两路通道与测试替身；改动点集中于已有职责。
+- 缺点：`reminder-engine` 状态机与 `system-notifier` 的文案/转义逻辑进一步变重；标题解析散在组合根与通知通道之间，职责边界要靠设计约束。
+- 工作量 S–M；风险 中（原生命令转义与既有定时测试面）。
+
+### 方案 B：新建组件（独立标题解析 + 通知文案组装）
+
+- 改动：新建宿主 `SessionTitlePort` 适配（读 `sessionTitle` / `sessions`，输出规范化标题或 `undefined`）与 `NotificationComposer`（标题 + 类别 → `{title, body}`，统一做空白折叠/长度上限/回落）；`system-notifier` 只消费组装好的文本；`reminder-engine` 仅做稳定期修改；`notify` 帧带 `title`；客户端通知桥消费 `title` 或回落。
+- 优点：标题来源、规范化、回落、通道文案分层清晰，可各自单测；引擎改动面最小。
+- 缺点：新增 1–2 个模块与端口类型，对本次体量略重；仍需逐层改协议与显示。
+- 工作量 M；风险 低–中（新增面清晰，主要风险仍是原生转义）。
+
+### 方案 C：混合（引擎内改稳定期 + 小标题端口）
+
+- 改动：稳定期作为 `reminder-engine` 既有候选状态机的分支（不新增文件）；标题解析/组装抽成一个小的宿主端口模块（或在 `host/index.ts` 以注入函数 + 纯函数组合实现），经 `system-notifier` 注入的 `resolveTitle` 在**投递当下**取标题；`notify` 帧可选 `title`，客户端缺省回落固定文案；原生端口接收 `{ sessionId, kind, title? }` 并复用现有 `NotificationText`。
+- 优点：引擎自身维持单职责（只管判定与计时）；标题的「现取、归一、回落」独立可测；改动文件数适中。
+- 缺点：跨 5 个文件（引擎、组合根/标题端口、分派器或通知器、共享协议、客户端桥）联动，需要一组契约测试兜底。
+- 工作量 S–M；风险 中。
+
+## 4. 工作量与风险
+
+- **工作量：S–M**（约 1–3 天）。依据：判定状态机只加一个「等待后稳定期」分支与超时标志保护；标题链路需贯穿宿主解析 → 通知文案 → 共享帧 → 客户端显示 → 原生四通道，并同步一批旧断言与文档。
+- **风险：中**。主要来自三处：① 一批既有测试以「等待清空即发声」和固定文案为期待，需要按新行为改写而不是补新用例了事；② 标题是用户内容派生物进入原生命令桥，转义/控制字符/长度处理不严会变成注入或展示缺陷；③ 标题服务是可选能力，缺失、会话非活跃、标题尚未生成等回落路径必须覆盖，且不能影响声音与「无页面」原生通道。
+- **倾向**：方案 C（引擎内改稳定期 + 独立标题端口/纯函数），兼顾引擎职责与标题可测性；最终取舍留 design 阶段。
+
+## 5. Research Needed（留待 design）
+
+1. **标题读取时机与生命周期**：`ctx.sessionTitle.get(session)` 只对活会话有值；通知发出当下（含原生无页面路径）根会话是否一定仍在 `ctx.sessions`？标题在首轮结束后才由标题服务生成的概率与回落表现；是否需监听 `session/title` 缓存（不建议引入额外状态，但需设计确认）。
+2. **标题在通知里的落位**：放通知标题位还是正文（含「会话『<标题>』已完成」式拼接）？浏览器通知、Electron 通知、terminal-notifier、osascript、notify-send、PowerShell toast 的标题/正文长度与截断行为是否一致；中文与超长标题如何处理。
+3. **原生命令桥的安全处理**：会话标题可含换行、引号、反斜杠、分号、超长文本；`appleScriptString` / PowerShell 转义是否需补换行/控制字符折叠或先做标题规范化（去控制字符、限长、折叠空白）后再生文案。此项需在 design 给出明确规则与负例。
+4. **协议向后兼容**：`notify` 帧新增可选 `title` 时旧客户端（只认四字段）与新客户端（无标题回落）的行为；`ReminderDecision` 是否带标题，或只在分派/通知时现取（建议后者，避免标题在判定与投递之间变化）。
+5. **旧断言与文档同步清单**：`reminder-engine.spec.ts` 等待相关用例（254–397、422–520 行）、`system-notifier.spec.ts` 固定文案断言、`notification-bridge.spec.ts`、`dispatcher.spec.ts`、`reminder-types.spec.ts`、`host-playback-notification.spec.ts`；包 README、内部契约与 `docs/limits/session-notification.md`。
+6. **证明力要求**：稳定期行为需用注入计时器用例证明「立即不响 / 窗口内唤醒取消 / 窗口满仍空闲响一次 / 超时路径不重入等待」；标题需同时覆盖宿主客户端帧与原生通道、标题缺失回落的路径，避免只断言文案常量。
+
+## 6. 建议
+
+- 进入 `/kiro-spec-design 20261229-session-notification-host-playback`，在设计中明确：稳定期在候选状态机中的位置与 `jobsTimedOut` 保护规则；标题解析端口、通知文案组装与规范化规则；`notify` 帧可选标题的兼容策略；原生通道转义/落位方案；以及上述旧测试与文档的同步清单。
+- 需求当前未获批准（`requirements.approved = false`）；如需先修订需求，请先处理再进入 design。
+
+---
+
+# 设计发现与综合（2027-01-01）
+
+- 已咨询技能：`kiro-heaven-custom`、`kiro-spec-design`、`session-hygiene`（按本仓覆盖层先加载定制层）；steering 目录仅含 `roadmap.md`，设计沿用既有宿主判定/客户端播放架构，不新增依赖。
+- 轻量发现（扩展类）：重新核对 `reminder-engine.ts`、`signal-source.ts`、`dispatcher.ts`、`system-notifier.ts`、`shared/reminder-types.ts`、`client/behaviors/notification-bridge.ts` 与宿主组合根；核对宿主 DSH `dsh-session-title` 服务。
+
+## 1. 宿主标题能力（一手源码核对）
+
+- 宿主服务 `sessionTitle` 提供 `get(session): SessionTitleSnapshot | undefined`，快照含 `title`；`ctx.get('sessionTitle')` 与 `ctx.get('sessions').get(sessionId)` 是宿主消费方（`dsh-api-session-controller`、`dsh-schedule` 等）的现有读法；未挂载标题服务或标题尚未折叠时返回 `undefined`。
+- 结论：不新增宿主依赖注入项，选用可选读取 + 失败回落；标题在通知投递时现取，可拿到用户重命名后的最新值，而不把标题写进 `ReminderDecision`。
+
+## 2. 综合（泛化 / 自建或采纳 / 简化）
+
+1. **泛化**：两个增量都是「把最终判定推迟到真正发生的那一刻」：完成提醒在最后一个等待条件清空后再过一个固定稳定期，标题在通知发出时现取。据此把「判定状态」与「展示数据」分离，判定不缓存标题。
+2. **采纳既有能力**：采纳宿主 `sessions` / `sessionTitle` 服务，不从会话日志解析标题；采纳既有 `TimerPort`、`SETTLE_MS` / `TREE_SETTLE_MS` 与共享通知文案结构。仅自建最小的 `SessionTitleLookup` 适配、标题规范化纯函数和 `notificationBody` 拼接函数。
+3. **简化**：不新增状态阶段，复用 `settling` 并以 `settleOrigin` 区分初始窗口与后稳定期；不新增标题缓存、不新增配置项、不改 SSE 版本。后台超时保护从「候选级布尔值」改为「按宿主 `jobId` 的候选级集合」——宿主任务事件本身带 `jobId`，直接复用，不新增外部依赖。后稳定期使用独立常量 `POST_WAIT_SETTLE_MS=1200`，避免复用初始窗口的 250/1200 分支。
+
+## 3. 拍板的设计决定
+
+- 等待后稳定期固定 1200 ms；入口保留 `timedOutJobIds`，到期重算等待条件，主会话运行取消，已超时任务不重入等待，超时后新 jobId 仍作为新的等待条件。
+- 系统通知标题位保持 `DeepSeek Harness`，会话标题拼进正文（`会话「<title>」…`）；无标题回落原固定文案；标题只进入通知路径，声音与当前查看会话的播放不变。
+- `notify` 帧新增可选 `sessionTitle`；标题由 `SessionTitleLookup` 读取并规范化（控制字符/双向控制符折叠、空白收敛、120 码点上限），失败返回 `undefined`，通知通道不抛错。
+- 初始稳定窗口、30 秒后台超时口径、旁支会话归属 TODO 均不改。
+
+## 4. 旧测试与文档同步
+
+实现阶段同步 `reminder-engine.spec.ts`（等待清空不再立即发出、按 jobId 超时）、`signal-source.spec.ts`（jobs 信号改为活跃 jobId 集合）、`system-notifier.spec.ts`（固定文案改为有/无标题两路）、`notification-bridge.spec.ts`、`dispatcher.spec.ts`、`reminder-types.spec.ts`、`host-entry.spec.ts`、`host-playback-notification.spec.ts`；文档同步包 README、`docs/projects/internal-contracts/session-notification.md`、`docs/limits/session-notification.md`。旁支 TODO 保持在 `docs/todo/20270101-session-notification-premature-completion.md`。
+
+## 5. 设计评审修订（2027-01-01）
+
+- 首轮 `validate-design` 指出：候选级 `jobsTimedOut` 会连同「超时后新启动的后台任务」一起抑制，与需求 3.3 / 3.8 冲突，也超出 3.10 只针对「该后台任务」的范围。
+- 修订：`HostSignal.jobs` 由计数改为按 owner 发布的完整活跃 `jobIds` 集合（取宿主 `job/registered` / `job/settled` 的 `data.jobId`，`data.owner` 归属）；引擎候选保存 `timedOutJobIds`，只排除超时当时活跃的任务 ID。超时后新出现的 jobId 仍是等待条件，直到它结束或也超时。
+- 说明：没有采用「调整需求为统一超时」的口径，因为当前已批准需求 3.8 要求新的等待条件成立时不发提醒、3.10 只要求 `该后台任务` 不重入等待。
