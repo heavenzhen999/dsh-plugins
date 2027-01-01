@@ -14,10 +14,9 @@
 - **设置卡样式自持**
   - 字面量：卡的块级几何与色值全部由本包 `src/client/components/settings/settings-card.module.css` 自持：`.card` 是竖排块容器（`data-cost-panel-card`），实例条 `.instanceCard` 与空态 `.empty` 用 `0.5px` 描边、`--dcp-line` 与宿主 `--dsw-radius-md` 圆角，间距取本文件 `--dcp-*` token。这些数值的最初来源是官方 `ui-settings-plugins/PluginCard.module.css`，该模块不在 0.4.0-rc.1 基线内，没有可跟随的上游来源
   - 失效后果：自持取值与宿主卡列分叉 → 一列圆角折叠卡里出现"无边框 + 恒展开"的异类，且宿主改版不会自动跟随。守卫：`tokens.spec.ts` 扫本文件字面量色值；[shell-css-consistency.spec.ts](../../packages/dsh-plugin-shared/tests/client/components/shell-css-consistency.spec.ts) 只覆盖共享组件 module 的键面与插件 CSS 的页面底色 token 纪律，不比对卡壳几何
-- ****官方会话事件面**（v0.4.0 新增）**
-  - 字面量：`session/event` 三种事件的 payload 形状：`assistant/message`（`data.usage`）、`assistant/attempt`（`data.stream` 尾部 chunk 的 usage）、`llm/retry-started`（`data.turn` / `data.step`）；以及
-    `sessionQuery.traceSession()` 的返回形状
-  - 失效后果：形状变更 → 读数偏差或 `subagents` 枚举不全（**静默**，只表现为数字变小或 `complete:false`）；本包不读会话 JSONL 兜底（C1 口径），无第二数据源可回退
+- **宿主会话事件与用量投影面（非公开契约）**
+  - 字面量：`session/event` 三种事件的 payload 形状：`assistant/message`（`data.usage`）、`assistant/attempt`（`data.stream` 尾部 chunk 的 usage）、`llm/retry-started`（`data.turn` / `data.step`）；`sessionQuery.traceSession()` 的返回形状（`ids` / `complete` / `unresolvedParentId`）；`sessionQuery.readSession(id)` / `filterSessions()` 的会话事件日志与 header 形状；`sessionProjections.getProjections(session, ['tokenUsage'])` 与 `getProjectionsFromCache(header, ['tokenUsage'])` 的快照形状（`asOfSeq` / `values.tokenUsage` 四桶 / `meta.tokenUsage.error`）；`@deepseek-ai/dsh-token-meter/client` 的 `deriveTurnTokenUsage()` 返回字段与生命周期判定
+  - 失效后果：形状变更 → 投影适配拒收并回退事件折叠、读数偏差、轮次证明失败（`excludedTurns` / `unproven-turns`）或 `subagents` 枚举不全（**静默**，只表现为数字变化、`complete:false` 或缺口码）；本包不直接读会话 JSONL 文件，事件日志只经宿主 `sessionQuery.readSession` 读取，无可读事件且无投影时返回不可读读数
 - ****五套读数方案的计费端点来源**（按方案解析，不等于「通道地址」）**
   - 字面量：`deepseek` / `opencode-go`：通道自身的模型推理地址（计费与推理同域，随通道地址变化）；`command-code`：固定计费根 `https://api.commandcode.ai/alpha/billing`（该家推理地址是 `/provider/v1`，实际请求 `GET {该根}/credits`）；`openrouter`：通道地址，
     通道未配地址时回落 `https://openrouter.ai/api/v1`（实际请求 `GET {端点}/credits`）；`open-design`：本地 AMR 档案的 `profiles.prod.apiUrl`（两跳 `GET {apiUrl}/api/v1/workspaces/current` →
@@ -29,33 +28,30 @@
 
 ## 已知功能缺口（不修的理由）
 
-- **冷会话降级：订阅起点之前的历史事件不可用**。回填依赖 `Session.snapshotEvents()` 的**内存**快照，而该 API 已被官方 deprecated，且**冷会话没有 `Session` 实例可调**（`ctx.sessions.*` 只覆盖 live 会话）→ 插件加载前已结束的会话读不到。降级口径：**只从订阅起点计**，并把 `seqFrom`
-  **如实置为订阅起点下界**（实现出处 = `src/host/behaviors/usage-index.ts` 的 `createUsageIndex` 装配注释与 `read()` 的 `seqFrom` 返回面；**不**是组合根的 `src/host/index.ts` 枚举守卫，见下条）。不修的理由：`complete:false` / `seqFrom` 已如实暴露下界，
-  **不得假装全量**——静默给出"看起来像全量"的比例才是缺陷。
-- **A6 零落盘口径（限定读数链路）**：会话用量**只进内存、不落盘**。直接证据：`~/.dsh/cost-panel/sessions/`（即 `<DSH_HOME>/cost-panel/sessions/`）**目录不存在**——本版已无创建该目录的代码路径。**例外（不在「零落盘」断言范围）**：余额面仍落盘
+- **A6 零落盘口径（限定读数链路）**：会话用量读数**不落盘**（本包不写任何会话用量文件；事件日志经宿主 `sessionQuery.readSession` 读取、投影经宿主服务读取，本包只持有有界 delta LRU 快照）。直接证据：`~/.dsh/cost-panel/sessions/`（即 `<DSH_HOME>/cost-panel/sessions/`）**目录不存在**——本版已无创建该目录的代码路径。**例外（不在「零落盘」断言范围）**：余额面仍落盘
   `<DSH_HOME>/cost-panel/balance-cache.json`（存上次成功余额与 `fetchedAt`，`mode 0o600`、目录 `0o700`、tmp + rename 原子替换、序列化后自检命中 `apiKey` 即拒写，**不含**任何密钥字段）——这是"重启首帧即显示上次余额"的代价，不做关闭开关。断言范围只覆盖会话用量读数链路。**缓存收件判据**：
   `status` 为成功（`ok`）**且**至少带一项可用数值（绝对额 `total`、剩余额 `remaining`、百分比 `percentUsed` 之一，或三维度百分比 `percentByWindow` 非空）；订阅窗口通道（`currency: null`，无币种、只有百分比）的视图**也会**入缓存。失败占位**仍不入库**（v0.7.0 起已无"禁用占位"这一形态），
   因此本轮没有合格视图时跳过写盘、不覆盖历史成功值。**新鲜度口径（v0.7.0）**：缓存文件里的视图**不带** `stale` 标志（该字段已整体删除），载入回填也不置位——值有多旧由各自的 `fetchedAt` 自证，host 读取面同样不再按 `now() - fetchedAt > refreshMs` 二次判定「过期」（卡面因此没有「已过期」徽标；hover 的 `title`
   诊断改按 `fetchedAt` / `status` 判定，能力保留）。
-- **A2′ 与旧面板的口径差异**：本版**唯一数据源 = 运行时事件流**（C1：不读盘取数；读数**不含计价、不含金额**），与旧的「会话 JSONL + 计价换算」口径不同。旧版能力已**整体移除**：会话费用统计、价表（预设 + per-provider `priceTable`）、`estimate`、账本与 `priceOverrides`；官方 `stat-dialog`
+- **A2′ 与旧面板的口径差异**：本版读数**不含计价、不含金额**，数据来源为宿主 `tokenUsage` 投影（live / 投影缓存）为主、经宿主 `sessionQuery.readSession` 读取事件日志兜底并归集完整轮 reasoning / routes；本包不直接读会话 JSONL 文件、不落盘用量，与旧的「会话 JSONL + 计价换算」口径不同。旧版能力已**整体移除**：会话费用统计、价表（预设 + per-provider `priceTable`）、`estimate`、账本与 `priceOverrides`；官方 `stat-dialog`
   费用注入区块与插件自带 chip 一并删除，**无替代 UI**（费用不再出现在界面上）。不修的理由：用户裁定"只留读数、不输出金额"，双口径会让同一数据出现两处解释。
 - **schemastery 对已删键原样透传**：`idleBusy` / `priceTable` / `priceOverrides`，以及 v0.7.0 删除的 `enabled` / `forceInCarousel` / `autoDisabledAt` / `autoDisableReason`（逐家行内）、顶层 `autoDisable` 与逐家
   `progress.show`（进度条显隐开关，v0.7.0 起进度条恒按 `progress.dimension` 显示）等**未声明键**不会被 schema 拒绝，而是**原样透传不报错**（`tests/host/behaviors/config.spec.ts` 已固化该行为）。据实口径：**旧配置里的残留旧键不会崩，被忽略透传，且 v0.7.0
   起这些键已无任何读点**（清理与否都不影响行为）。不修的理由：透传是 schemastery 的既有行为，收窄需要额外拒绝逻辑，而残留键不影响任何生效路径。
 - **「键名迁移留待后续」的保留 locale 键**：本版只删不迁，改名留待后续版本。①`chipCurrencyCNY` / `chipCurrencyUSD` / `settingsPriceInvalidNumber` —— 键名仍含 `chip` / `Price` 字样，但**消费面仍在**（分别用于余额卡币种符号与设置卡数值校验提示），故保留原键名；②`settingsHint`
   —— **文案已改而键名未变**（现文案为"余额轮播与 Provider 设置。"，键名仍叫 `settingsHint`）。不修的理由：改名需同时改键集类型与两份 spec 的键登记表，属独立提交面，本版不做。
-- **`session_usage` 只读工具的形状要点**：参数仅两个——`scope`（`'session'` 缺省 / `'session-with-subagents'`）、`mode`（`'cumulative'` 缺省 / `'delta'` = 自本会话上次调用以来），**不提供**时间窗 / 轮次 / 模型筛选。返回形状：顶层 `scope` / `mode` /
-  `sessionId` / `asOf`（**epoch ms**，不是 ISO 串）/ `seqFrom` / `seqTo` / `turns` / `steps` / `buckets`（`uncachedInputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `outputTokens` / `reasoningTokens`）/
-  `reasoningRatio` / `coverage`（`usageReports` / `reasoningReports` / `reasoningFromSeq?`），可选 `routes[]`（无归因信息时**整个字段省略**）与 `subagents`（仅 `scope='session-with-subagents'` 时出现）。占位语义：**未上报 ≠
-  0**——`reasoningTokens` 缺失即省略，绝不填 `0`；`complete:false` 表示枚举只是下界。
+- **`session_usage` 只读工具的形状要点**：参数仅两个——`scope`（`'session'` 缺省 / `'session-with-subagents'`）、`mode`（`'cumulative'` 缺省 / `'delta'` = 自本会话上次调用以来），**不提供**时间窗 / 轮次 / 模型筛选；非法值在 schema 层被拦截。
+  返回形状：`scope` / `mode` / `sessionId` / `asOf`（**epoch ms**，不是 ISO 串）/ `seqFrom` / `seqTo`（目标会话本次实际覆盖的事件序号闭区间，空或未覆盖为 `0..-1`）/ `turns` / `steps` /
+  `buckets`（四桶 `uncachedInputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `outputTokens` 恒出，`reasoningTokens` 仅完整轮全部上报时出现）/ `coverage`（`complete` / `sources` / `gaps` / `usageReports` /
+  `reasoningReports` / `completeTurns` / `excludedTurns`，`subagents.coverage` 可带 `unresolvedParentId`）恒出；`reasoningRatio`、`routes[]`（仅 `{provider, model}` 去重清单）与 `subagents`（仅 `scope='session-with-subagents'`）条件出现，不存在的键不输出。
+  省略与占位语义：**未上报 ≠ 0**——`buckets.reasoningTokens` / `routes` 在任一完整轮缺上报或归因时整体省略，绝不填 `0` 或部分求和；`reasoningRatio` 仅在累计模式、reasoning 可证、`complete:true` 且 `outputTokens>0` 时出现；delta 省略 `routes` 与 `reasoningRatio`。
+  来源与完整性：事件日志经宿主 `sessionQuery.readSession` 读取，四桶按 live `tokenUsage` 投影（`projection`）→ 投影缓存（`projection-cache`，不跨格式）→ 事件折叠（`events`）选源；不可读为 `seqFrom:0` / `seqTo:-1` / `sources:['none']` / `gaps:['unreadable-session']` / `complete:false`，与真实空会话（`complete:true`、合法来源）区分。缺口码全表：`unreadable-session` / `unreadable-descendant` / `events-unavailable` / `incomplete-turns` / `unproven-turns` / `descendants-incomplete`。完整契约见 [内部契约 §2.1](../projects/internal-contracts/cost-panel.md)。
 - **`opencode_go_quota`「无法判定」被读成「不可用」（已下线口径，v0.10.0 起不修）**：该工具已在 v0.10.0 由 `cost_route_pick` 取代并连同具名判定一起删除；它当时在抓取失败、从未成功、或三个窗口一个都没有数据时一律回 `available:false`，在 `available` 这一个字段上「额度真的不够了」与「没有数据」
   **不可区分**——抓取链路故障期（凭据写错、通道限流、宿主刚启动还没跑完首轮刷新）里，模型读到的是「不可用」而非「未知」，据此做降档/拒答决策时会把「没数据」当成「没额度」。**历史不修的理由**：调用方要的是**二值放行信号**，`available` 保持严格布尔才不给下游留三态分支；不确定性由 `reason`（`no-data` / `fetch-failed` vs
   `<维度>-exhausted`）与 `sourceStatus` 显式承载。**新口径**：`cost_route_pick` 不再返回 `available`，数据缺失与明确不可用改由 `skipped[].skipReason` 区分（`status-missing` = 额度状态缺失、`unavailable` = 明确不可用），阈值能力改为**按实例各自配置**（实例卡的限制模式 +
   该实例自身的三窗口下限），不再有单 provider 专属的阈值结构。
-- **读数只在插件加载后累积**：进程重启 / 插件热重载后内存态丢失，官方投影与 projcache **不含 reasoning 桶**，而本包不得读盘取数 → reasoning 只能从加载点起算，以 `coverage.reasoningFromSeq > seqFrom`（或 `seqFrom` 即重启点）如实暴露。
-- **后代枚举可能不全**：`subagents.count` 是"枚举到**且有读数**的后代数"；`traceSession()` 返回 `complete:false`（祖先链断裂）时 `count` 只是**下界**，由 `subagents.coverage.complete` 与 `unresolvedParentId` 暴露。出处：组合根
-  `src/host/index.ts:371-383` 的 `descendantEnumerator` 是 fail-open —— `sessionQuery` 不可用或 `traceSession()` 抛错时返回 `{ ids: [], complete: false }`（只 `warn`，不抛错），故"枚举不全"在运行期是**静默**的。
-- **未上报 reasoning 的通道**：`buckets.reasoningTokens` 与 `reasoningRatio` **整体省略**（绝不填 `0`）；可信度由 `coverage.reasoningReports < coverage.usageReports` 暴露；本包**不**替调用方决定是否降档。
+- **后代枚举可能不全（fail-open）**：`subagents.count` 只计"枚举到**且可读**"的后代（不含目标自身与不可读后代）；`traceSession()` 返回 `complete:false`（祖先链断裂）或抛错时 `descendantEnumerator` 返回 `{ ids: [], complete: false }`（只 `warn`，不抛错），`count` 只是**下界**，由 `subagents.coverage.complete:false`、`gaps:['descendants-incomplete']` 与可选 `unresolvedParentId` 暴露；不可读后代不计入 `count` / 桶 / 计数，并加 `unreadable-descendant`。出处：组合根 `src/host/index.ts` 的 `descendantEnumerator` 包装。
+- **未上报 / 不可证 reasoning 的通道**：`buckets.reasoningTokens`、`routes` 与 `reasoningRatio` **整体省略**（绝不填 `0`，不部分求和）；未结束、缺结束边界或无法证明的轮次按 turn 去重计入 `coverage.excludedTurns` 并给出 `incomplete-turns` / `unproven-turns`；可信度由 `coverage.reasoningReports` 与 `usageReports`、`completeTurns` 与 `excludedTurns` 暴露；本包**不**替调用方决定是否降档。
 - **`settings` 服务可达性已证实，且 `describe` 是唯一设置读面（rc.2 复核）**：第三方插件能稳定拿到 `settings` 服务，读法只有一条——`describe({ redactSecrets: true })` 的脱敏投影（宿主不提供 `get(ns)` 兼容读取面，本包也不再按任何其它形态取数）；provider 发现与 `/state`
   的凭据引用都走这同一条读面，`apiKey` 在投影里恒为 `undefined`，本包只取 `apiKeyEnv` / `baseURL` 与模型配置。拿不到 `settings` 服务 → 该通道跳过（无端点、无引用、不进候选），**不回落任何配置文件**；用户只能**手改宿主的 provider 配置**（profile 的 `cordis.patch.yml`，经 settings
   服务生效；v0.7.0 起设置卡不提供密钥 / 网关输入，卡上是只读凭据面 + 阈值/进度配置）。
@@ -90,17 +86,35 @@
 `src/client/components/settings/number-field-row.tsx` 仍在消费，
 且「必须保留」清单未列它们；②`settingsHint` 在「必须删」与「必须保留」**两张清单中均遗漏**，而 `src/client/components/settings/settings-card.tsx` 仍在消费。执行期以「消费面仍在 → 保留」处置，键名迁移留待后续版本。
 
-## 读数索引的内存特征与验证缝（v0.4.0 收尾）
+## `session_usage` 读数的旧→新对照、仍有限制与人工验证项
 
-- **内存随轮数线性累积（据实记录，不修）**：读数索引为每个会话常驻两个按键映射——四桶槽 `counts`（`(turn, step)` → 4 个 number）与 reasoning 槽 `reasoningBySlot`（`(turn, step)` → 1 个 number），键基数 = 该会话出现过的 `(turn, step)` 数，**随轮数线性增长、
-  会话结束后不回收**（`sessions` 映射亦然）。官方对应实现是 O(1) 单槽（只保留最后一次上报）。**不裁剪的理由**：幂等契约（重放同一段事件流不得重复累加）靠「键已存在 → 同值跳过 / 异值替换」实现，裁掉旧键会让回放重新累加、破坏幂等；单条量级极小，代价是无界增长而非读数错误。出处：`src/host/behaviors/usage-index.ts` 的
-  `SessionState.counts` / `reasoningBySlot` 注释。
-- **reasoning 记账口径（与四桶同构）**：`reasoningTokens` 与四桶一样**按 `(turn, step)` 键**记账——同键替换时只减除**该键已计入的、经可信性过滤后的值**（脏值 `reasoning > output` 从不入账，故也不参与减除），**任何分支都不清零其他键的合法 reasoning**；「是否存在 reasoning」由「是否仍有键带着可信
-  reasoning」推导，而不是全局标志位。这条口径由 `tests/host/behaviors/usage-index.spec.ts` 的两条 M1 fixture（同键替换 + 旧槽脏值 + 另有一键带合法 reasoning）固化。
-- **工具注册的运行时校验：已闭合，但仍有两条未覆盖面**。已闭合：①`session_usage` 经**真实** `@deepseek-ai/dsh-tools` 的 `ToolRuntime.register` 跑完整校验链（`output.render` 必须是函数 + `assertSupportedJsonSchema` 保留字校验 + 保留名 `run_code` 检查）
+- **旧→新口径对照与已消除的旧限制**：
+
+| 旧限制 / 旧口径 | 新口径 | 迁移影响 |
+| --- | --- | --- |
+| 冷会话降级：只从订阅起点计；订阅起点之前的历史事件不可用（依赖已 deprecated 的 `Session.snapshotEvents()` 内存快照，冷会话无 `Session` 实例） | 冷会话与历史会话经宿主 `tokenUsage` 投影（live 或 `getProjectionsFromCache`）或 `sessionQuery.readSession` 事件日志读取；`seqFrom` / `seqTo` 为实际覆盖闭区间（累计从 0 起），空或未覆盖为 `0..-1` | 不再以订阅起点作为下界；调用方按 `seqFrom..seqTo` 与 `coverage` 判断覆盖范围 |
+| 读数只在插件加载后累积（进程重启 / 插件热重载后内存态丢失） | 每次读取按需解析来源，不常驻逐会话索引；reasoning / routes 从事件日志的完整轮归集 | 不再有「加载点」下界，也没有 `coverage.reasoningFromSeq` |
+| 内存随轮数线性累积：每会话常驻 `counts` / `reasoningBySlot` 两个 `(turn, step)` 映射 | `UsageEventFold` O(1) 折叠、读取器不保存事件或逐槽 Map；仅 delta 维护上限 256 项的 LRU 快照（`seqTo`、四桶、reasoning 状态与可选值），淘汰后重置基线 | 常驻内存不再随轮次 / 步骤或会话数线性增长；超 256 会话淘汰后的下一次 delta 以 0 为基线重算 |
+| `coverage` 只有 `usageReports` / `reasoningReports` / `reasoningFromSeq?`，顶层无 `complete` | 新增 `complete` / `sources` / `gaps` / `completeTurns` / `excludedTurns`，移除 `reasoningFromSeq`；顶层与 `subagents.coverage` 均有 `complete` | 调用方改读 `complete` / `gaps` 判断可信度；`reasoningFromSeq` 不再存在 |
+| `routes[]` 为 `{provider, model, reports, buckets}` 逐事件累积 | `routes[]` 仅为 `{provider, model}` 去重路线清单，来自完整轮；不带逐路由桶 | 需要逐路由 token 拆分的调用方需另建数据源 |
+| `reasoningRatio` 只要 reasoning 存在且 output>0（含部分覆盖） | 仅累计模式、reasoning 可证、`coverage.complete===true` 且 `outputTokens>0` 时出现 | 不完整读数不再给出可能失真的比例 |
+| `buckets.reasoningTokens` 逐事件按槽累积 | 完整轮聚合且全部完整轮都上报时才出现；明确上报 0 保留 0，否则整体省略 | 未结束轮不补算；部分轮缺上报时整体省略 |
+| 不可读会话返回 `seqFrom:0` / `seqTo:0` 的全零读数 | 不可读：`seqFrom:0` / `seqTo:-1`、`sources:['none']`、`gaps:['unreadable-session']`、`complete:false`、四桶 0、无 reasoning / routes | 与真实空会话（`complete:true`、合法来源）可区分 |
+| `complete:false` 仅表示后代枚举下界 | 还区分 `unreadable-session` / `unreadable-descendant` / `events-unavailable` / `incomplete-turns` / `unproven-turns` / `descendants-incomplete` 缺口 | 调用方按 `gaps` 区分缺失类型 |
+
+- **仍存在的限制（据实登记）**：
+  - **投影不含 reasoning**：live 投影与投影缓存只提供四桶（`uncachedInputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `outputTokens`）；`buckets.reasoningTokens`、`routes`、`completeTurns` / `excludedTurns` 只能从经 `sessionQuery.readSession` 读到的事件日志按完整轮归集。事件日志不可读而投影可用时，四桶仍给出，但 reasoning / routes / ratio 省略、`complete:false`、`gaps:['events-unavailable']`。
+  - **未结束轮不可补**：缺 `turn/end` 的未闭合轮、边界完整但 `deriveTurnTokenUsage()` 返回 `undefined` / 抛错、完整段之外带用量样本的轮次不补算、不混入精确汇总，按 turn 去重计入 `excludedTurns` 并给出 `incomplete-turns` / `unproven-turns`；仅当至少有一个完整轮且全部完整轮都上报 reasoning 时才给 `buckets.reasoningTokens`，全部完整轮都具备 `provider/model` 归因时才给 `routes`，否则整个字段省略（未上报 ≠ 0）。
+  - **投影 / 缓存可能水位滞后而回退事件折叠**：投影或缓存只有在快照合法、无 `meta.tokenUsage.error` 且 `asOfSeq >= 事件尾部 seq` 时才采用；水位滞后、值缺失、形状非法或解码失败时按「live 投影 → 投影缓存 → 事件折叠」依次回退。投影缓存只认当前会话格式版本（读取不传 `acceptLowerFormatVersion`，**不跨格式**）。
+  - **投影服务 / 缓存可能未挂载或缺失**：宿主未挂载 `sessionProjections`、方法缺失、调用抛错或快照畸形 → 降级事件折叠；缓存行不存在 / 解码失败 → 回退事件折叠；事件日志也读不到 → `unreadable-session`。服务在调用时惰性求值，启动后挂载也能读到，但挂载与否取决于宿主运行期。
+  - **事件日志不可读时无法证明轮次 / 计数**：`sessionQuery.readSession` 缺失、抛错（会话损坏 / 读盘失败）时，`turns` / `steps` / `usageReports` / `reasoningReports` / `completeTurns` / `excludedTurns` 为 0、无 reasoning / routes / ratio、`complete:false`、`gaps:['events-unavailable']`（若投影可用，四桶来自投影且 `seqFrom:0`、`seqTo` 取投影水位 `asOfSeq`）。
+  - **单次读取成本随日志长度线性**：每次读取对目标与每个后代经 `sessionQuery.readSession` 读取事件日志并折叠 / 归集完整轮，时间与日志长度线性相关；不常驻索引、不后台预读、不引入缓存层。常驻状态只有 delta LRU（上限 256），超过上限淘汰最久未用项，该会话下次 delta 以 0 为基线重算。
+  - **无可用来源时降级为不可读**：事件与投影都不可用时返回 `seqFrom:0` / `seqTo:-1`、`sources:['none']`、`gaps:['unreadable-session']`、`complete:false`、四桶 0、无 reasoning / routes / ratio；任何 seam 异常都转为缺口码 / 不可读，不向模型抛错。四桶为 0 时须结合 `sources` / `gaps` / `complete` 判断，不得当作真实零用量。
+
+- **工具注册的运行时校验与人工验证项**。已闭合：①`session_usage` 经**真实** `@deepseek-ai/dsh-tools` 的 `ToolRuntime.register` 跑完整校验链（`output.render` 必须是函数 + `assertSupportedJsonSchema` 保留字校验 + 保留名 `run_code` 检查）
   并断言执行产物通过真实 `validateJsonSchemaValue`，见 `tests/host/behaviors/apply.spec.ts` 的 M2 用例；②原注册处那次以 `never` 强行绕过参数形状检查的类型断言，已随 3.2「工具面拆分为一动作一文件」一并移除——旧的单文件工具注册面已不存在，工具面现落在
   `src/host/tools/session-usage.ts` / `src/host/tools/cost-route-pick.ts` / `src/host/tools/index.ts`，且该断言未被搬到新落点；`session_usage` 的参数与 `output.schema` 形状现由 `src/host/tools/*.ts` 直接 `defineTool` 声明并受
-  `tsc` 检查。仍有两条未覆盖面：`register()` 返回的 disposer 是否随插件 fiber 卸载、热重载是否重复注册**未证实**；人工验收（`dsh plugin --profile web add` + 重启后核对余额卡 / 设置卡 / 工具清单）仍需由人执行，执行会话不触碰真实 `~/.dsh` profile。
+  `tsc` 检查。**仍需真实宿主运行期 / 人工验证，尚未自动化证实**：①真实宿主是否挂载 `ctx.sessionProjections`、真实冷会话调用 `getProjectionsFromCache` 是否命中；②真实冷会话 / 历史会话经投影缓存或 `sessionQuery.readSession` 的实际读取结果与水位；③真实长会话运行期表现（单次读取耗时 / CPU、delta 快照超过 256 项后的淘汰与重置、常驻内存表现）；④`register()` 返回的 disposer 是否随插件 fiber 卸载、热重载是否重复注册未证实；人工验收（`dsh plugin --profile web add` + 重启后核对余额卡 / 设置卡 / 工具清单）仍需由人执行，执行会话不触碰真实 `~/.dsh` profile。
 
 ## 实例化的已知限制（v0.8.0 起；v0.17.0 改为持久化领域）
 
