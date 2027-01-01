@@ -257,7 +257,10 @@ describe('2.5 / 2.6 · registerSettingsCard · 宿主按包配置槽', () => {
 
     await settled('/usr/local/bin/od-helper')
     const parts = [...document.querySelectorAll('[data-config-section]')]
-    expect(parts.map((node) => node.getAttribute('data-config-section'))).toEqual(['parameters', 'verify'])
+    expect(
+      parts.map((node) => node.getAttribute('data-config-section')),
+      'R-CONFIG-SECTION-ORDER：MCP 类配置页只应有 parameters、verify 两段且顺序固定，段数或段序不符即违规',
+    ).toEqual(['parameters', 'verify'])
     expect(document.querySelectorAll('[data-settings-field-row]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-settings-reset]')).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: '恢复默认' })).toHaveLength(1)
@@ -303,7 +306,7 @@ describe('2.5 / 2.6 · registerSettingsCard · 宿主按包配置槽', () => {
     registerSettingsCard(harness.ctx)
     renderPage(harness.entries)
 
-    await settled(zh[KEY.hintEnabled])
+    await settled(zh[KEY.hintEnabledOff])
     expect(document.querySelectorAll('[data-settings-field-row]')).toHaveLength(1)
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('[data-endpoint-summary]')).toBeNull()
@@ -329,7 +332,10 @@ describe('3.4 · 保存前读取：成功写入最新配置原文一次，读取
     expect(callsOf(channel.calls, OPEN_DESIGN_MCP_ROUTES.detect)).toHaveLength(1)
     expect(callsOf(channel.calls, OPEN_DESIGN_MCP_ROUTES.test)).toHaveLength(0)
     expect(ops[0]).toHaveLength(2)
-    expect(ops[0]).toEqual(
+    expect(
+      ops[0],
+      'R-CONFIG-ENABLE-GATES：保存入参的 enabled 必须随草稿（此处草稿已切为 false），不得写成与草稿无关的常量 true',
+    ).toEqual(
       expect.arrayContaining([
         { op: 'set', path: ['enabled'], value: false },
         { op: 'set', path: ['rawConfig'], value: LATEST_BODY },

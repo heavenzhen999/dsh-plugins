@@ -49,6 +49,7 @@
 - **消费包不必再自带那段 CSS**：行视觉已由共享组件自身的 `setting-row.module.css` 承担，消费包只需 import `SettingRow` 或 `classes` 即可拿到完整视觉；消费包若仍在自身 `.module.css` 里复制 `:global(.dsh-plugin-shared-*)`，即按复制块判据判为违规。曾经的「tagId 在多包间重复注入」
   理由已实测证伪：虚 id 取 `<包名>/<css 文件名>`，跨包天然不冲突。
 - **`Switch` 不导出**：需要 `Switch` 的消费包直接用官方 `@deepseek-ai/dsh-client-ui-primitives`。后果：本库无法统一 `Switch` 的视觉。
+- **不提供行槽注册分支与 `SettingsFieldRow.idPrefix`（N-11，2027-01-01 登记）**：`plugins.row.config` 单行配置槽在本仓没有消费方——共享注册器 `registerBundleConfigPage` 只服务整包槽 `plugins.bundle.config`（`src/client/contracts/slot-names.ts` 只导出 `PLUGINS_BUNDLE_CONFIG_SLOT`），`SettingsFieldRow` 也不提供字段 id 前缀能力（DOM id 直接取字段名）。不修的理由：当前无单行配置需求，标准 `R-CONFIG-SLOT-BUNDLE` 已把行槽、行槽注册器与 `idPrefix` 收窄为「存在单行配置需求时适用」，缺这两项不构成违规，也不判现存整包配置页违规。准入门槛：出现首个单行配置需求时，须先补齐行槽注册（key 取 `<包名>#<行 id>`）与字段 id 唯一性能力并验证通过，才允许在该实现中注册单行配置页；补齐前不得宣称已支持单行配置。
 - **`exports` 仅 `.` 与 `./client` 两条**：不提供 `./src/*` 深链，消费方无法按文件粒度引用。不修的理由：深链会让内部文件变成对外契约，重构时无法收敛。
 - **字段类靠运行期借用宿主（A-09，2026-12-08 已落）**：布尔 / 下拉 / 滑块 / 多行四种形态宿主没有字段组件，`SettingsFieldRow` 自绘容器、标签、说明并用宿主 `Switch` / 原生 `select` / `input[type="range"]` / `textarea`（滑块控件与读数走共享样式，不借用宿主输入类），字段壳 / 标签 / 说明 /
   输入控件的类由 `src/client/components/settings/host-field-classes.ts` 在运行期向宿主字段模块借用（六个角色同组才借）。会坏在哪：宿主改类名排布（`_<local>_<hash>_<行号>` 与 `<hash>_<local>` 两种都认）或删掉 `labelGroup` 角色时借不到，于是逐角色退回包内兜底——字段壳

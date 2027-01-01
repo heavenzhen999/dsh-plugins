@@ -162,15 +162,24 @@ describe('取句优先级与按钮态', () => {
     expect(success.statusTier).toBe('green')
 
     const failed = view({ probe: PROBE_FAIL_CONNECT })
-    expect(failed.description).toContain(fill(zh[KEY.testFailedTitle], { stage: zh[KEY.testStageConnect] }))
-    expect(failed.description).not.toContain(zh[KEY.testTimedOut])
-    expect(failed.description).toContain(fill(zh[KEY.testFailedBody], { message: PROBE_FAIL_CONNECT.message }))
+    expect(failed.description).toBe(
+      fill(zh[KEY.testFailedSentence], { stage: zh[KEY.testStageConnect], message: PROBE_FAIL_CONNECT.message }),
+    )
+    expect(failed.description).toContain(zh[KEY.testStageConnect])
+    expect(failed.description).toContain(PROBE_FAIL_CONNECT.message)
+    expect(failed.description).not.toContain('等待超时')
     expect(failed.statusTier).toBe('red')
 
     const timeout = view({ probe: PROBE_FAIL_LIST_TIMEOUT })
-    expect(timeout.description).toContain(fill(zh[KEY.testFailedTitle], { stage: zh[KEY.testStageList] }))
-    expect(timeout.description).toContain(zh[KEY.testTimedOut])
-    expect(timeout.description).toContain(fill(zh[KEY.testFailedBody], { message: PROBE_FAIL_LIST_TIMEOUT.message }))
+    expect(timeout.description).toBe(
+      fill(zh[KEY.testFailedTimeoutSentence], {
+        stage: zh[KEY.testStageList],
+        message: PROBE_FAIL_LIST_TIMEOUT.message,
+      }),
+    )
+    expect(timeout.description).toContain(zh[KEY.testStageList])
+    expect(timeout.description).toContain('等待超时')
+    expect(timeout.description).toContain(PROBE_FAIL_LIST_TIMEOUT.message)
     expect(timeout.statusTier).toBe('red')
   })
 
@@ -234,17 +243,25 @@ describe('旧结果详情与旧文案键清理', () => {
 
   it('旧结果详情句键与旧错误句键已从 KEY 移除，结果句键由连接视图保留', () => {
     const keys = KEY as Record<string, string>
-    for (const removed of ['testRunningHint', 'testMore', 'testEndpointSuccess', 'errorNoConfig', 'errorUnparsed']) {
+    for (const removed of [
+      'testRunningHint',
+      'testMore',
+      'testEndpointSuccess',
+      'errorNoConfig',
+      'errorUnparsed',
+      'testFailedTitle',
+      'testFailedBody',
+      'testTimedOut',
+    ]) {
       expect(Object.hasOwn(keys, removed), `KEY 仍含旧键 ${removed}`).toBe(false)
     }
     for (const kept of [
       'testRunningTitle',
       'testSuccessTitle',
-      'testFailedTitle',
+      'testFailedSentence',
+      'testFailedTimeoutSentence',
       'testStageConnect',
       'testStageList',
-      'testFailedBody',
-      'testTimedOut',
       'testDraftInvalid',
     ]) {
       expect(Object.hasOwn(keys, kept), `KEY 缺少结果句键 ${kept}`).toBe(true)
