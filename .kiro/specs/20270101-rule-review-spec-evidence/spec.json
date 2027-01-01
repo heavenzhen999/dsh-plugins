@@ -1,0 +1,30 @@
+{
+  "feature_name": "20270101-rule-review-spec-evidence",
+  "created_at": "2027-01-01T07:07:16Z",
+  "updated_at": "2027-01-01T07:21:58Z",
+  "language": "zh-CN",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只改规则治理元检查、规范/模板与 .kiro 规格元数据，不新增或改动任何屏级界面结构、布局或视觉取值。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}
