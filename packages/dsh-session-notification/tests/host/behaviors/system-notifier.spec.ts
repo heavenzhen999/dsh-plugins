@@ -4,7 +4,7 @@
  * @module dsh-session-notification/tests/host/behaviors/system-notifier
  */
 import { describe, expect, it } from 'vitest'
-import { createPlaybackHub } from '../../../src/host/behaviors/dispatcher.ts'
+import { createPlaybackHub, createReminderDispatcher } from '../../../src/host/behaviors/dispatcher.ts'
 import {
   createNativeNotifier,
   createSessionNavigation,
@@ -14,7 +14,12 @@ import {
   type NavigationPort,
 } from '../../../src/host/behaviors/system-notifier.ts'
 import { eventKinds, type EventKind } from '../../../src/shared/sound.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../../src/shared/reminder-types.ts'
+import {
+  NOTIFICATION_BODIES,
+  NOTIFICATION_TITLE,
+  notificationBody,
+  type ReminderFrame,
+} from '../../../src/shared/reminder-types.ts'
 
 const NOTIFY_FRAME: ReminderFrame = {
   type: 'notify',
@@ -50,7 +55,7 @@ interface FakeNative extends NativeNotifierPort {
   available: boolean
   fail: boolean
   throwing: boolean
-  readonly calls: Array<{ sessionId: string; kind: EventKind }>
+  readonly calls: Array<{ sessionId: string; kind: EventKind; sessionTitle?: string }>
   readonly disposed: number
 }
 
@@ -68,7 +73,7 @@ function makeNative(opts: { available?: boolean; fail?: boolean; throwing?: bool
     isAvailable(): boolean {
       return this.available
     },
-    notify(input: { sessionId: string; kind: EventKind }): boolean {
+    notify(input: { sessionId: string; kind: EventKind; sessionTitle?: string }): boolean {
       calls.push(input)
       if (this.throwing) throw new Error('native failed')
       return !this.fail
@@ -146,6 +151,182 @@ describe('系统通知：客户端通道优先', () => {
     notifier.notify(NOTIFY_FRAME)
 
     expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+})
+
+describe('系统通知：会话标题解析与回落', () => {
+  it('有标题时通知帧附带本次解析标题，并按会话标识只解析一次', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const native = makeNative()
+    const requested: string[] = []
+    const notifier = createSystemNotifier({
+      hub,
+      native,
+      resolveSessionTitle: (sessionId) => {
+        requested.push(sessionId)
+        return '修复登录流程'
+      },
+    })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(requested).toEqual(['session-1'])
+    expect(sink.frames).toEqual([{ ...NOTIFY_FRAME, sessionTitle: '修复登录流程' }])
+    expect(native.calls).toEqual([])
+  })
+
+  it('上游帧自带的标题不作为输入，出站帧只用本次解析结果', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const native = makeNative()
+    const requested: string[] = []
+    const notifier = createSystemNotifier({
+      hub,
+      native,
+      resolveSessionTitle: (sessionId) => {
+        requested.push(sessionId)
+        return '最新标题'
+      },
+    })
+
+    notifier.notify({ ...NOTIFY_FRAME, sessionTitle: '上游旧标题' })
+
+    expect(requested).toEqual(['session-1'])
+    expect(sink.frames).toEqual([{ ...NOTIFY_FRAME, sessionTitle: '最新标题' }])
+  })
+
+  it('无可用标题时通知帧不带 sessionTitle，且不沿用上游帧标题', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const notifier = createSystemNotifier({ hub, native: makeNative(), resolveSessionTitle: () => undefined })
+
+    notifier.notify({ ...NOTIFY_FRAME, sessionTitle: '上游旧标题' })
+
+    expect(sink.frames).toEqual([NOTIFY_FRAME])
+    expect(sink.frames[0]).not.toHaveProperty('sessionTitle')
+  })
+
+  it('标题解析抛错时按无标题投递且不向调用方抛出', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const native = makeNative()
+    let requests = 0
+    const notifier = createSystemNotifier({
+      hub,
+      native,
+      resolveSessionTitle: () => {
+        requests += 1
+        throw new Error('title lookup failed')
+      },
+    })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(requests).toBe(1)
+    expect(sink.frames).toEqual([NOTIFY_FRAME])
+    expect(native.calls).toEqual([])
+  })
+
+  it('标题为空串或仅空白时按无标题投递', () => {
+    for (const resolved of ['', '   ']) {
+      const hub = createPlaybackHub()
+      const sink = makeNotifySink()
+      hub.register(sink)
+      const notifier = createSystemNotifier({
+        hub,
+        native: makeNative(),
+        resolveSessionTitle: () => resolved,
+      })
+
+      notifier.notify(NOTIFY_FRAME)
+
+      expect(sink.frames).toEqual([NOTIFY_FRAME])
+      expect(sink.frames[0]).not.toHaveProperty('sessionTitle')
+    }
+  })
+
+  it('解析出的标题先规范化再送进通知帧', () => {
+    const hub = createPlaybackHub()
+    const sink = makeNotifySink()
+    hub.register(sink)
+    const notifier = createSystemNotifier({
+      hub,
+      native: makeNative(),
+      resolveSessionTitle: () => '  修复\n\t登录  流程  ',
+    })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(sink.frames).toEqual([{ ...NOTIFY_FRAME, sessionTitle: '修复 登录 流程' }])
+  })
+
+  it('客户端写入失败回退原生时把同一标题传给原生端口', () => {
+    const hub = createPlaybackHub()
+    const broken = makeNotifySink({ failWrite: true })
+    hub.register(broken)
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native, resolveSessionTitle: () => '修复登录流程' })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(broken.frames).toEqual([])
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question', sessionTitle: '修复登录流程' }])
+  })
+
+  it('无客户端连接且标题解析抛错时原生通道按无标题投递且不抛错', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative()
+    const notifier = createSystemNotifier({
+      hub,
+      native,
+      resolveSessionTitle: () => {
+        throw new Error('title lookup failed')
+      },
+    })
+
+    expect(() => notifier.notify(NOTIFY_FRAME)).not.toThrow()
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+
+  it('标题解析失败时声音播放帧与分派保持不变', () => {
+    const hub = createPlaybackHub()
+    const playFrames: ReminderFrame[] = []
+    hub.register({
+      role: 'play',
+      send(frame: ReminderFrame): boolean {
+        playFrames.push(frame)
+        return true
+      },
+    })
+    const notifySink = makeNotifySink()
+    hub.register(notifySink)
+    const native = makeNative()
+    const notifier = createSystemNotifier({
+      hub,
+      native,
+      resolveSessionTitle: () => {
+        throw new Error('title lookup failed')
+      },
+    })
+    const dispatcher = createReminderDispatcher({ hub, notifier, readVolume: () => 70 })
+
+    dispatcher.dispatch({
+      occurrenceId: 'occ-both',
+      kind: 'completed',
+      sessionId: 'session-1',
+      sound: true,
+      system: true,
+    })
+
+    expect(playFrames).toEqual([{ type: 'play', occurrenceId: 'occ-both', kind: 'completed', volume: 70 }])
+    expect(notifySink.frames).toEqual([
+      { type: 'notify', occurrenceId: 'occ-both', sessionId: 'session-1', kind: 'completed' },
+    ])
+    expect(native.calls).toEqual([])
   })
 })
 
@@ -515,6 +696,206 @@ function makeElectronFactory(opts: { throwOnShow?: boolean } = {}): ElectronFact
   }
   return { ctor: FakeNotificationCtor, instances }
 }
+
+describe('原生通知：标题正文与命令转义', () => {
+  it('Electron 通知三类事件都使用固定标题位与带标题正文', () => {
+    for (const kind of eventKinds) {
+      const factory = makeElectronFactory()
+      const native = createNativeNotifier(
+        { navigation: idleNavigation, electronNotification: factory.ctor },
+        { platform: 'darwin' },
+      )
+
+      expect(native.notify({ sessionId: 'session-1', kind, sessionTitle: '修复登录流程' })).toBe(true)
+      expect(factory.instances[0]?.options).toEqual({
+        title: NOTIFICATION_TITLE,
+        body: notificationBody(kind, '修复登录流程'),
+      })
+    }
+  })
+
+  it('Electron 通知无标题时三类事件回落固定标题位与固定正文', () => {
+    for (const kind of eventKinds) {
+      const factory = makeElectronFactory()
+      const native = createNativeNotifier(
+        { navigation: idleNavigation, electronNotification: factory.ctor },
+        { platform: 'darwin' },
+      )
+
+      expect(native.notify({ sessionId: 'session-1', kind })).toBe(true)
+      expect(factory.instances[0]?.options).toEqual({
+        title: NOTIFICATION_TITLE,
+        body: NOTIFICATION_BODIES[kind],
+      })
+    }
+  })
+
+  it('命令桥三类事件有标题时正文使用共享模板', () => {
+    const bodies: Array<string | undefined> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (_command: string, args: readonly string[]) => {
+          bodies.push(args.at(-1))
+          return true
+        },
+      },
+    )
+
+    for (const kind of eventKinds) native.notify({ sessionId: 'session-1', kind, sessionTitle: '修复登录流程' })
+
+    expect(bodies).toEqual(eventKinds.map((kind) => notificationBody(kind, '修复登录流程')))
+  })
+
+  it('terminal-notifier 有标题时标题位保持固定应用名且正文含标题', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'darwin',
+        commandExists: (command: string) => command === 'terminal-notifier',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'question', sessionTitle: '修复登录流程' })
+
+    expect(runs[0]?.args).toEqual([
+      '-title',
+      NOTIFICATION_TITLE,
+      '-message',
+      notificationBody('question', '修复登录流程'),
+      '-group',
+      'dsh-session-notification',
+    ])
+  })
+
+  it('osascript 转义标题中的引号与反斜杠', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'darwin',
+        commandExists: (command: string) => command === 'osascript',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+    const title = '引号"与\\反斜杠'
+    const body = notificationBody('approval', title)
+    const quoted = (value: string): string => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+
+    native.notify({ sessionId: 'session-1', kind: 'approval', sessionTitle: title })
+
+    expect(runs[0]?.args).toEqual([
+      '-e',
+      `display notification ${quoted(body)} with title ${quoted(NOTIFICATION_TITLE)}`,
+    ])
+    const script = runs[0]?.args[1] ?? ''
+    expect(script).not.toContain(title)
+    expect(script).not.toContain(body)
+  })
+
+  it('PowerShell 双写转义标题与正文中的单引号', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'win32',
+        commandExists: (command: string) => command === 'powershell',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+    const title = "标题'; Write-Output '注入"
+    const body = notificationBody('completed', title)
+    const escapedBody = body.replaceAll("'", "''")
+
+    native.notify({ sessionId: 'session-1', kind: 'completed', sessionTitle: title })
+
+    const script = runs[0]?.args.at(-1)
+    expect(script).toContain(`CreateTextNode('${escapedBody}')`)
+    expect(script).not.toContain(`CreateTextNode('${body}')`)
+    expect(script).toContain(`CreateToastNotifier('${NOTIFICATION_TITLE}')`)
+  })
+
+  it('PowerShell 把四类弯单引号归一为 ASCII 单引号并双写', () => {
+    for (const quote of ['\u2018', '\u2019', '\u201A', '\u201B']) {
+      const runs: Array<{ command: string; args: readonly string[] }> = []
+      const native = createNativeNotifier(
+        { navigation: idleNavigation, electronNotification: null },
+        {
+          platform: 'win32',
+          commandExists: (command: string) => command === 'powershell',
+          run: (command: string, args: readonly string[]) => {
+            runs.push({ command, args })
+            return true
+          },
+        },
+      )
+      const title = `x${quote}; Write-Output pwn;${quote}`
+      const normalizedTitle = "x'; Write-Output pwn;'"
+      const body = notificationBody('completed', normalizedTitle)
+      const escapedBody = body.replaceAll("'", "''")
+
+      native.notify({ sessionId: 'session-1', kind: 'completed', sessionTitle: title })
+
+      const script = runs[0]?.args.at(-1) ?? ''
+      expect(script).toContain(`CreateTextNode('${escapedBody}')`)
+      expect(script).not.toContain(`CreateTextNode('${body}')`)
+      expect(script).not.toContain(title)
+      expect(script).not.toMatch(/[\u2018\u2019\u201A\u201B]/)
+    }
+  })
+
+  it('notify-send 把标题作为独立正文参数传递', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+    const title = '标题; rm -rf /'
+
+    native.notify({ sessionId: 'session-1', kind: 'question', sessionTitle: title })
+
+    expect(runs[0]?.args).toEqual(['-a', NOTIFICATION_TITLE, NOTIFICATION_TITLE, notificationBody('question', title)])
+  })
+
+  it('原生命令参数中的标题先折叠换行与控制字符', () => {
+    const bodies: Array<string | undefined> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (_command: string, args: readonly string[]) => {
+          bodies.push(args.at(-1))
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'question', sessionTitle: '第一行\n第二行\u0007' })
+
+    expect(bodies).toEqual([notificationBody('question', '第一行 第二行')])
+  })
+})
 
 describe('会话导航：宿主原生通知点击打开对应会话', () => {
   it('macOS 可解析 open 时点击打开会话深链', () => {

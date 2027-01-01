@@ -12,6 +12,7 @@ import { readConfigValues } from '../shared/config-runtime.ts'
 import type { Config, ConfigValues } from '../shared/types/index.ts'
 import { createPlaybackHub, createReminderDispatcher } from './behaviors/dispatcher.ts'
 import { createReminderEngine, type TimerPort } from './behaviors/reminder-engine.ts'
+import { createSessionTitleLookup, type SessionTitleLookupContext } from './behaviors/session-title.ts'
 import { createHostSignalSource, type HostSignalSourceContext } from './behaviors/signal-source.ts'
 import { createNativeNotifier, createSessionNavigation, createSystemNotifier } from './behaviors/system-notifier.ts'
 import { makeRoutes, type VoiceEndpointBus } from './routes/index.ts'
@@ -57,9 +58,12 @@ export function apply(ctx: Context, config?: Config): void {
 
     // 集线器、分派器、通知通道与引擎同寿：同一集线器注入三处，客户端连接只登记一次。
     const hub = createPlaybackHub()
+    // 标题查询与通知通道同寿：投递时经 ctx 现取标题，服务缺席或读取失败按无标题回落；通道释放后不再调用。
+    const titleLookup = createSessionTitleLookup(ctx as unknown as SessionTitleLookupContext)
     const notifier = createSystemNotifier({
       hub,
       native: createNativeNotifier({ navigation: createSessionNavigation() }),
+      resolveSessionTitle: (sessionId) => titleLookup.resolve(sessionId),
     })
     const dispatcher = createReminderDispatcher({
       hub,

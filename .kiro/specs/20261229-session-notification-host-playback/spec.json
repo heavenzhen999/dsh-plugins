@@ -1,7 +1,7 @@
 {
   "feature_name": "20261229-session-notification-host-playback",
   "created_at": "2026-12-29T18:43:06+08:00",
-  "updated_at": "2026-12-29T19:32:00+08:00",
+  "updated_at": "2027-01-01T17:54:03+08:00",
   "language": "zh",
   "phase": "tasks-generated",
   "approvals": {
@@ -11,7 +11,7 @@
     },
     "ui_design": {
       "required": false,
-      "reason": "仅在既有配置卡中增删配置项与字段控件（开关 / 下拉 / 多组时间行），未新增或改动屏级界面结构，属设置卡条目增补。",
+      "reason": "仅在既有配置卡中增删配置项与字段控件（开关 / 下拉 / 多组时间行），未新增或改动屏级界面结构，属设置卡条目增补；本次增补为完成提醒等待后的稳定期与系统通知显示会话标题，不改界面结构。",
       "generated": false,
       "approved": false,
       "source": null,
@@ -26,5 +26,14 @@
       "approved": true
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": true,
+  "evidence": {
+    "validateFull": ".kiro/specs/20261229-session-notification-host-playback/task-back/validate-full.md",
+    "validateLog": ".kiro/specs/20261229-session-notification-host-playback/task-back/validate-full.log",
+    "completeAssertion": ".kiro/specs/20261229-session-notification-host-playback/task-back/feat-go.md",
+    "smokeLog": ".kiro/specs/20261229-session-notification-host-playback/task-back/smoke-10.2-canonical.log",
+    "evidenceRecheck": ".kiro/specs/20261229-session-notification-host-playback/task-back/evidence-10.3.md",
+    "reviews": ".kiro/specs/20261229-session-notification-host-playback/task-back/review-*.md",
+    "manualVerify": ".kiro/specs/20261229-session-notification-host-playback/task-back/manual-verify-10.4.md"
+  }
 }

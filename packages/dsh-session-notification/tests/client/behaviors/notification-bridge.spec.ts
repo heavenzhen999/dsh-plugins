@@ -7,7 +7,12 @@ import {
   type NotificationBridgeOptions,
   type NotificationLike,
 } from '../../../src/client/behaviors/notification-bridge.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../../src/shared/reminder-types.ts'
+import {
+  NOTIFICATION_BODIES,
+  NOTIFICATION_TITLE,
+  notificationBody,
+  type ReminderFrame,
+} from '../../../src/shared/reminder-types.ts'
 import { EVENTS_ENDPOINT_PATH } from '../../../src/shared/protocol.ts'
 import type { EventKind } from '../../../src/shared/sound.ts'
 
@@ -60,8 +65,15 @@ function clickNotification(index = 0): void {
   FakeNotification.created[index]?.onclick?.(new Event('click'))
 }
 
-function notifyFrame(occurrenceId: string, sessionId = 's-1', kind: EventKind = 'completed'): ReminderFrame {
-  return { type: 'notify', occurrenceId, sessionId, kind }
+function notifyFrame(
+  occurrenceId: string,
+  sessionId = 's-1',
+  kind: EventKind = 'completed',
+  sessionTitle?: string,
+): ReminderFrame {
+  return sessionTitle === undefined
+    ? { type: 'notify', occurrenceId, sessionId, kind }
+    : { type: 'notify', occurrenceId, sessionId, kind, sessionTitle }
 }
 
 /** 装配被测桥：假连接工厂 + 会话打开桩，返回建连地址与连接实例供断言。 */
@@ -199,6 +211,47 @@ describe('通知展示', () => {
     source.emit('{"type":"notify","occurrenceId":"occ-10","sessionId":"","kind":"completed"}')
 
     expect(FakeNotification.created).toHaveLength(0)
+  })
+})
+
+describe('通知标题与正文', () => {
+  it.each(['completed', 'question', 'approval'] as const)('带标题的 %s 帧使用固定标题与共享带标题正文', (kind) => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame(`occ-title-${kind}`, 's-1', kind, '修复登录流程'))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(notificationBody(kind, '修复登录流程'))
+    expect(shown.options.body).not.toBe(NOTIFICATION_BODIES[kind])
+  })
+
+  it.each(['completed', 'question', 'approval'] as const)('无标题的旧 %s 帧回落共享固定文案', (kind) => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame(`occ-old-${kind}`, 's-1', kind))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(NOTIFICATION_BODIES[kind])
+    expect(shown.options.body).toBe(notificationBody(kind))
+  })
+
+  it('空标题帧仍展示通知并回落固定文案', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame('occ-empty-title', 's-1', 'question', ''))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(NOTIFICATION_BODIES.question)
+    expect(shown.options.body).toBe(notificationBody('question', ''))
   })
 })
 
