@@ -42,8 +42,8 @@ const REQUIRED_GROUPS: ReadonlyArray<{ branch: string; keys: readonly string[] }
   { branch: '按钮（测试 / 测试中 / 恢复默认）', keys: [KEY.buttonTest, KEY.buttonTesting, KEY.buttonReset] },
   { branch: '连接测试操作行标题', keys: [KEY.verifyTitle] },
   {
-    branch: '字段标签与说明（启用 / 行关提示）',
-    keys: [KEY.labelEnabled, KEY.hintEnabled, KEY.hintPluginRowOff, KEY.fieldInvalid],
+    branch: '字段标签与说明（启用 / 常态说明 / 假态说明 / 行关提示）',
+    keys: [KEY.labelEnabled, KEY.hintEnabled, KEY.hintEnabledOff, KEY.hintPluginRowOff, KEY.fieldInvalid],
   },
   {
     branch: '字段行控件文案（凭据状态 / 显示隐藏）',
@@ -54,11 +54,10 @@ const REQUIRED_GROUPS: ReadonlyArray<{ branch: string; keys: readonly string[] }
     keys: [
       KEY.testRunningTitle,
       KEY.testSuccessTitle,
-      KEY.testFailedTitle,
+      KEY.testFailedSentence,
+      KEY.testFailedTimeoutSentence,
       KEY.testStageConnect,
       KEY.testStageList,
-      KEY.testFailedBody,
-      KEY.testTimedOut,
     ],
   },
   { branch: '测试请求被拒（400 draft-invalid）', keys: [KEY.testDraftInvalid] },
@@ -133,6 +132,49 @@ describe('内容面覆盖', () => {
           expect(value, `${name}:${key} 出现禁用词「${term}」`).not.toContain(term)
         }
       }
+    }
+  })
+
+  it('假态说明键 hintEnabledOff 两侧各一份：讲清未注册给模型的后果与打开保存的恢复动作', () => {
+    expect(zh[KEY.hintEnabledOff]).toContain('未注册给模型')
+    expect(zh[KEY.hintEnabledOff]).toContain('打开启用字段并保存')
+    expect(en[KEY.hintEnabledOff]).toContain('not registered with the model')
+    expect(en[KEY.hintEnabledOff]).toContain('save to restore')
+    expect(zh[KEY.hintEnabledOff], '假态与常态两句不得相同').not.toBe(zh[KEY.hintEnabled])
+    expect(en[KEY.hintEnabledOff], '假态与常态两句不得相同').not.toBe(en[KEY.hintEnabled])
+  })
+
+  it('失败描述句两条模板各一份：中英文逐字、占位符只有 stage 与 message、超时语只在超时模板', () => {
+    expect(zh[KEY.testFailedSentence]).toBe('测试失败 · {stage} · {message} — 先启动 Open Design，再重试。')
+    expect(zh[KEY.testFailedTimeoutSentence]).toBe(
+      '测试失败 · {stage} · 等待超时 · {message} — 先启动 Open Design，再重试。',
+    )
+    expect(en[KEY.testFailedSentence]).toBe('Test failed · {stage} · {message} — start Open Design first, then retry.')
+    expect(en[KEY.testFailedTimeoutSentence]).toBe(
+      'Test failed · {stage} · Timed out · {message} — start Open Design first, then retry.',
+    )
+    for (const [name, dict] of Object.entries(DICTS)) {
+      for (const key of [KEY.testFailedSentence, KEY.testFailedTimeoutSentence]) {
+        expect(placeholdersOf((dict as Record<string, string>)[key]!), `${name}:${key} 的占位符集合`).toEqual([
+          'message',
+          'stage',
+        ])
+      }
+    }
+    expect(zh[KEY.testFailedSentence], '非超时模板不得含超时语').not.toContain('等待超时')
+    expect(zh[KEY.testFailedTimeoutSentence]).toContain('等待超时')
+    expect(en[KEY.testFailedSentence], '非超时模板不得含超时语').not.toContain('Timed out')
+    expect(en[KEY.testFailedTimeoutSentence]).toContain('Timed out')
+  })
+
+  it('旧失败标题 / 失败正文 / 超时拼接键已从 KEY 与两侧字典移除', () => {
+    const keyNames = new Set(Object.keys(KEY))
+    const zhKeys = new Set(Object.keys(zh))
+    const enKeys = new Set(Object.keys(en))
+    for (const name of ['testFailedTitle', 'testFailedBody', 'testTimedOut']) {
+      expect(keyNames.has(name), `KEY 仍含旧键 ${name}`).toBe(false)
+      expect(zhKeys.has(name), `zh 仍含旧字典项 ${name}`).toBe(false)
+      expect(enKeys.has(name), `en 仍含旧字典项 ${name}`).toBe(false)
     }
   })
 

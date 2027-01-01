@@ -19,6 +19,8 @@ export const KEY = {
   labelEnabled: 'settings.field.enabled.label',
   /** `enabled` 字段的说明位：讲清开启注册工具、关闭从工具列表移除。 */
   hintEnabled: 'settings.field.enabled.hint',
+  /** `enabled` 字段的假态说明位：讲清关闭后工具未注册给模型、打开启用字段并保存后恢复。 */
+  hintEnabledOff: 'settings.field.enabled.offHint',
   /** 连接测试操作行的标题行文案。 */
   verifyTitle: 'settings.verify.title',
   /** 布尔行的复位文字按钮（逐字取宿主词典「恢复默认」）。 */
@@ -58,6 +60,7 @@ export const zh = {
   [KEY.description]: '通过本机 Figwright 桥读写 Figma 画布（不需要 Personal Access Token；需要 Figma 桌面版）',
   [KEY.labelEnabled]: '启用',
   [KEY.hintEnabled]: '开启后把本包的工具注册给模型，关闭时从工具列表移除。',
+  [KEY.hintEnabledOff]: '关闭后本包的工具未注册给模型；打开启用字段并保存后恢复。',
   [KEY.verifyTitle]: '连接测试',
   [KEY.buttonReset]: SHELL_TEXT_ZH[SHELL_KEY.resetDefault],
   [KEY.testButton]: '测试',
@@ -82,6 +85,8 @@ export const en = {
   [KEY.labelEnabled]: 'Enable',
   [KEY.hintEnabled]:
     "When on, registers this package's tools with the model; when off, removes them from the tool list.",
+  [KEY.hintEnabledOff]:
+    "When off, this package's tools are not registered with the model; turn Enable on and save to restore them.",
   [KEY.verifyTitle]: 'Connection test',
   [KEY.buttonReset]: SHELL_TEXT_EN[SHELL_KEY.resetDefault],
   [KEY.testButton]: 'Test',

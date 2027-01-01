@@ -618,7 +618,8 @@ describe('保存后重挂：与票 4 的服务端门控同一条链', () => {
 
     await renderPage(client.component)
     expect(switchNode().getAttribute('aria-checked')).toBe('false')
-    expect(container.textContent ?? '').toContain(DICT[KEY.hintEnabled])
+    expect(container.textContent ?? '').toContain(DICT[KEY.hintEnabledOff])
+    expect(container.textContent ?? '').not.toContain(DICT[KEY.hintEnabled])
 
     await act(async () => {
       switchNode().click()

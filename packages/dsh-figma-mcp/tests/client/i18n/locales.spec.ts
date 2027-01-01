@@ -90,6 +90,23 @@ describe('client 文案字典', () => {
     expect(en[KEY.hintEnabled]).toContain('tool list')
   })
 
+  it('假态说明键 hintEnabledOff 两侧各一份：讲清未注册给模型的后果与打开保存的恢复动作', () => {
+    const dicts: ReadonlyArray<readonly [string, Readonly<Record<FigmaMcpKey, string>>]> = [
+      ['zh', zh],
+      ['en', en],
+    ]
+    for (const [name, dict] of dicts) {
+      expect(Object.hasOwn(dict, KEY.hintEnabledOff), `${name}:offHint`).toBe(true)
+      expect(dict[KEY.hintEnabledOff], `${name}:offHint`).toBeTruthy()
+    }
+    expect(zh[KEY.hintEnabledOff]).toContain('未注册给模型')
+    expect(zh[KEY.hintEnabledOff]).toContain('打开启用字段并保存')
+    expect(en[KEY.hintEnabledOff]).toContain('not registered with the model')
+    expect(en[KEY.hintEnabledOff]).toContain('save to restore')
+    expect(zh[KEY.hintEnabledOff], '假态与常态两句不得相同').not.toBe(zh[KEY.hintEnabled])
+    expect(en[KEY.hintEnabledOff], '假态与常态两句不得相同').not.toBe(en[KEY.hintEnabled])
+  })
+
   it('失败句自包含：两个占位符锁步、句内含失败原因与下一步、不引用已移除的使用前置', () => {
     expect(placeholdersOf(zh[KEY.testFail])).toEqual(['code', 'reason'])
     expect(placeholdersOf(en[KEY.testFail])).toEqual(['code', 'reason'])

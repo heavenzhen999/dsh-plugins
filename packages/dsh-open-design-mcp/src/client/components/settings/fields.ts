@@ -37,9 +37,10 @@ export const FIELDS: readonly ConfigFieldSpec[] = [RAW_CONFIG_FIELD, ENABLED_FIE
 /** 启用字段的默认草稿文本（默认值取自共享字段表；空草稿按清除记，同属默认态）。 */
 const ENABLED_DEFAULT_DRAFT = String(CONFIG_FIELDS.enabled.defaultValue)
 
-/** 启用字段在「插件行关闭」形态下的规格：行关且启用草稿偏离默认值时两项开关互相矛盾，故叠加 `disabledReasonKey` 走字段行不可用态；行关但草稿为默认态时原样返回登记的规格。宿主的按包配置槽不下发插件行启用态，故实机半区仍是缺口，本函数只给组件级可断言的形态。 */
+/** 启用字段的显示规格：说明位先按启用草稿选常态 / 假态（去空白后为 `false` 即假态说明，其余走登记的常态说明），再叠加「插件行关闭」不可用态——行关且草稿偏离默认值时两项开关互相矛盾，故附 `disabledReasonKey` 走字段行不可用态（显示优先于说明）；行关但草稿为默认态时行关原因不覆盖说明。宿主的按包配置槽不下发插件行启用态，故实机半区仍是缺口，本函数只给组件级可断言的形态。 */
 export function enabledFieldSpecFor(pluginRowEnabled: boolean, draft: string): ConfigFieldSpec {
   const text = draft.trim()
-  if (pluginRowEnabled || text === '' || text === ENABLED_DEFAULT_DRAFT) return ENABLED_FIELD
-  return { ...ENABLED_FIELD, disabledReasonKey: KEY.hintPluginRowOff }
+  const base: ConfigFieldSpec = text === 'false' ? { ...ENABLED_FIELD, hintKey: KEY.hintEnabledOff } : ENABLED_FIELD
+  if (pluginRowEnabled || text === '' || text === ENABLED_DEFAULT_DRAFT) return base
+  return { ...base, disabledReasonKey: KEY.hintPluginRowOff }
 }
