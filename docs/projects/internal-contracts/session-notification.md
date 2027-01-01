@@ -9,21 +9,24 @@
 
 判定是**宿主唯一真相源**：`src/host/behaviors/*` 消费宿主信号，产出提醒决定，再经事件流帧下发给客户端。客户端不再做状态差分或计时。
 
-- **共享线协议真源** `src/shared/reminder-types.ts`：`HostSignal`（首帧快照 / 会话运行态 / 回合结束 / 挂起请求 / 后台任务）、`ReminderDecision`、`ReminderFrame`（`play` / `notify`）、`SINK_ROLES = ['play', 'notify']`、`SETTLE_MS = 250`、`TREE_SETTLE_MS = 1200`、`BACKGROUND_WAIT_TIMEOUT_MS = 30_000`、`createOccurrenceId()`、`reminderEventsEndpoint(role)`、固定通知标题与正文。
+- **共享线协议真源** `src/shared/reminder-types.ts`：`HostSignal`（首帧快照 / 会话运行态 / 回合结束 / 挂起请求 / 后台任务）、`ReminderDecision`、`ReminderFrame`（`play` / `notify`；`notify` 变体带可选归一原因）、`SINK_ROLES = ['play', 'notify']`、`TURN_END_KINDS = ['completed', 'error', 'aborted', 'blocked', 'unknown']`、`SETTLE_MS = 250`、`TREE_SETTLE_MS = 1200`、`BACKGROUND_WAIT_TIMEOUT_MS = 30_000`、`createOccurrenceId()`、`reminderEventsEndpoint(role)`、固定通知标题、`NOTIFICATION_OUTCOME_BODIES` 与 `notificationBodyOf(kind, reason?)`。
 - **事件与语种真源** `src/shared/sound.ts`：`eventKinds = ['completed', 'question', 'approval']`（schema、字段单表、语音路由 `kind` 白名单、事件表都从它投影）；`langs = ['zh', 'en']`（内置语音目录名、i18n 字典与语音路由 `lang` 白名单同源）。
 - **事件表**：
 
 | 事件        | 默认开关 | 触发场景                                 |
 | ----------- | -------- | ---------------------------------------- |
-| `completed` | 开       | 整棵会话树停稳（一次任务结束，不论成败） |
+| `completed` | 开       | 整棵会话树停稳（成功 / 出错 / 被阻塞 / 其他发完成提醒，中止静默） |
 | `question`  | 开       | agent 提问，等待你回答                   |
 | `approval`  | 开       | agent 请求授权                           |
 
-- **信号源** `src/host/behaviors/signal-source.ts`：唯一直接调 `ctx.on` / `ctx.get` 的 host 模块。订阅 `session/event`（`turn/end`、`approval/asked`、`approval/decided`、`tool/call` + `tool/result`（提问工具白名单 `ask_user_question`）、`job/registered` / `job/settled`）与 `agent/status`（`{ status, agent }`）；首帧快照读 `ctx.get('sessions').list()` 与 `ctx.get('agents').list()` 建立基线（已有运行 / 挂起不触发提醒）。每类信号带 `available` 标记，服务或事件缺失时置不可用、绝不抛错；`dispose()` 释放全部自建订阅。
+- **信号源** `src/host/behaviors/signal-source.ts`：唯一直接调 `ctx.on` / `ctx.get` 的 host 模块。订阅 `session/event`（`turn/end`、`approval/asked`、`approval/decided`、`tool/call` + `tool/result`（提问工具白名单 `ask_user_question`）、`job/registered` / `job/settled`）与 `agent/status`（`{ status, agent }`）；首帧快照读 `ctx.get('sessions').list()` 与 `ctx.get('agents').list()` 建立基线（已有运行 / 挂起不触发提醒）。每类信号带 `available` 标记，服务或事件缺失时置不可用、绝不抛错；`dispose()` 释放全部自建订阅。`turn/end` 的原因由 `turnEndReasonOf(reason)` 归一：`completed` / `error` / `aborted` / `blocked` 原样，其余取值（限额、恢复、插件扩展）、缺失或非对象归 `unknown`；只读 `reason.kind` 字符串，不向后续传递取消防因、错误详情或其他载荷。
 - **会话来源归一**：`session.header.parentSession` 有值、或 `header.origin === 'subagent'`、或 `delegationDepth > 0` → `subagent`；会话头缺失 → `unknown`；其余 `main`。只有 `origin === 'main'` 的会话建立候选与挂起记录，子 Agent 与未知来源静默。
-- **完成提醒**（`reminder-engine.ts`）：主会话根按「子树内任一会话 `running` 即整树忙」聚合；由忙转闲且本段空闲跑过根自身才开稳定窗口（无后代或「等待子 Agent」关闭 → `SETTLE_MS`；有后代且开启 → `TREE_SETTLE_MS`），到期重新确认空闲才发出，同一段空闲最多一声，窗口内重新变忙即取消。「等待后台任务」开启且该根仍有后台任务时进入等待，`BACKGROUND_WAIT_TIMEOUT_MS` 到期强制发出一次；「等待子 Agent」开启且后代仍在运行时等待，后代结束后发出。等待期间任一会话重新运行即取消候选，下一次空闲重新判定。
-- **挂起提醒**：只为 `origin === 'main'` 的会话建立记录，同一请求标识（`kind` + `key`）只发一次初始提醒，新 key 替换旧 key 并重置计时；「未处理重复提醒」按 `repeatIntervalMinutes`（`0` 关闭 / `5` / `10` / `15` / `30` 分钟）从最近一次提醒时间起排期，请求被回答、拒绝、取消或回合中止即撤计时。完成事件不进入重复分支。
+- **完成提醒**（`reminder-engine.ts`）：主会话根按「子树内任一会话 `running` 即整树忙」聚合；由忙转闲且本段空闲跑过根自身才开稳定窗口（无后代或「等待子 Agent」关闭 → `SETTLE_MS`；有后代且开启 → `TREE_SETTLE_MS`），到期重新确认空闲才发出，同一段空闲最多一声，窗口内重新变忙即取消。「等待后台任务」开启且该根仍有后台任务时进入等待，`BACKGROUND_WAIT_TIMEOUT_MS` 到期强制发出一次；「等待子 Agent」开启且后代仍在运行时等待，后代结束后发出。等待期间任一会话重新运行即取消候选，下一次空闲重新判定。原因参与完成判定：每条会话记录保存最近一次 `turn/end` 归一原因（`lastTurnKind`），新原因覆盖旧原因；主会话根重新进入运行态时清除该段原因，停稳判定读取根自身记录后清除，未读到按 `unknown`；子 Agent 的原因不参与主会话结果。判定拿到原因后：`aborted` 直接静默（无声音、无系统通知、不补发）；`completed` / `error` / `blocked` / `unknown` 走既有门禁后发出 `kind: 'completed'` 的提醒并携带原因。
+- **挂起提醒**：只为 `origin === 'main'` 的会话建立记录，同一请求标识（`kind` + `key`）只发一次初始提醒，新 key 替换旧 key 并重置计时；「未处理重复提醒」按 `repeatIntervalMinutes`（`0` 关闭 / `5` / `10` / `15` / `30` 分钟）从最近一次提醒时间起排期，请求被回答、拒绝、取消，或回合以中止 / 出错 / 被阻塞结束时即撤计时（成功与其他原因不清除仍有效的挂起）。完成事件不进入重复分支。
 - **统一出口门禁**：任何输出先过事件开关（`config[kind].enabled !== false`）、静音时段命中判定与系统提醒开关，被拦下即该次不发出且不补发；静音期间的重复到期同样不发。`ReminderDecision` 的 `sound` / `system` 已含门禁结果，`occurrenceId` 每次生成且全局唯一。
+- **按原因固定正文**：`notificationBodyOf(kind, reason?)`（`src/shared/reminder-types.ts`）是通知正文唯一真源；标题固定 `NOTIFICATION_TITLE`，完成事件按原因取 `NOTIFICATION_OUTCOME_BODIES`——成功 `会话已完成`、出错 `会话出错`、被阻塞 `会话被阻塞`，缺省 / `unknown` / 非法值回退 `会话已完成`；提问 / 授权正文不变；正文不含会话正文、路径或凭据。客户端通知桥与宿主原生通知都调用它，不各存一份文案。
+- **原生通知端口**：`createNativeNotifier` 的 `notify({ sessionId, kind, reason? })` 接收可选原因，标题与正文由 `defaultText(kind, reason)` 经同一共享解析得到；分派器把决定里的原因同时带进 `notify` 帧与原生端口，`play` 帧不带原因。
+- **不读写宿主未读 / 失败投影**：完成判定只读回合结束原因与会话运行态，不读取也不修改宿主 `sessionStatus` 的 `completionUnread` / `completionFailed`。
 - **判重**：引擎拒绝对同一请求重复首响；分派器（`dispatcher.ts`）按 `occurrenceId` 去重，记录上限 `DISPATCHED_OCCURRENCE_LIMIT = 256` 条，按插入序淘汰。
 - **计时**：稳定窗口、重复提醒与后台超时全部走注入的 `TimerPort`（`now` / `setTimer` / `clearTimer`），生产实现是组合根内的 `SYSTEM_TIMERS`（宿主时钟 + `unref`，不拖住宿主退出）；`dispose()` 清空全部计时器。
 - **静音时段数学** `src/shared/quiet-hours.ts`：`parseQuietHours`（每行 `HH:MM-HH:MM`，非法行忽略）、`serializeQuietHours`、`isValidQuietRange`（起止相等非法）、`isQuietAt`（按注入时间、支持跨 00:00、起含止不含）、`MAX_QUIET_HOURS_TEXT_LENGTH = 1024`。
@@ -85,7 +88,7 @@ host 半区 `src/host/index.ts` 是组合根：`inject = ['webServer']`，从模
   4. locale 接线：`setActiveLocale(ctx.locale.getLocale().active === 'zh' ? 'zh' : 'en')` 并订阅 `ctx.locale.subscribe(sync)`。
   5. 事件流桥：在同一个 `ctx.effect` 内 `createPlaybackBridge()`（`role=play`）与 `createNotificationBridge({ openSession: sessionOpenerOf(ctx) })`（`role=notify`）各自 `start()`，卸载时 `dispose()` 关连接。
 - **播放桥** `src/client/behaviors/playback-bridge.ts`：连 `reminderEventsEndpoint('play')` 的 `EventSource`，收到 `play` 帧校验字段后调 `playKindSound(kind, { volume })`（`volume` 为 0–100 配置刻度，播放链归一为 0–1）；按 `occurrenceId` 在本次连接内去重；`EventSource` 缺失或构造失败静默。
-- **通知桥** `src/client/behaviors/notification-bridge.ts`：连 `reminderEventsEndpoint('notify')`，收到 `notify` 帧用 `NOTIFICATION_TITLE` / `NOTIFICATION_BODIES[kind]` 构造浏览器 / Electron 通知；只读 `Notification.permission` 不请求，未授权或构造失败静默；点击调注入的 `openSession`，返回 false、Promise 拒绝或会话不存在都忽略。
+- **通知桥** `src/client/behaviors/notification-bridge.ts`：连 `reminderEventsEndpoint('notify')`，收到 `notify` 帧先按 `TURN_END_KINDS` 白名单解析可选 `reason`（缺失或非法只忽略该字段、不丢整帧，既有必需字段校验不变），再用 `notificationBodyOf(kind, reason)` 与 `NOTIFICATION_TITLE` 构造浏览器 / Electron 通知，缺原因或非法原因回退完成文案；只读 `Notification.permission` 不请求，未授权或构造失败静默；点击调注入的 `openSession`，返回 false、Promise 拒绝或会话不存在都忽略。
 - **会话打开入口**：`sessionOpenerOf(ctx)` 每次点击现取 `ctx.get('sessions')` 并调 `open?.()`，服务缺失即不跳转且不报错。
 - **国际化** `src/client/i18n/index.ts`：`NS`、`KEY`（键字面量只写一遍，`NotificationsKey = (typeof KEY)[keyof typeof KEY]`、`zh` / `en` 字典均 `satisfies Record<NotificationsKey, string>`，`dictionaries` 再锁 `Record<Lang, Record<NotificationsKey, string>>`；框架壳文案键取共享 `SHELL_KEY` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN`（复位按钮用宿主词典「恢复默认」）；`fmt` 从共享包再导出。
 - **样式垫片**：`src/client/contracts/css-modules.d.ts` 提供 `*.module.css` / `*.css` 模块声明；样式在 `src/client/components/settings/*.module.css`。

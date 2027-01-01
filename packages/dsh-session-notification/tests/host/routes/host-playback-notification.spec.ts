@@ -1,6 +1,9 @@
 /**
  * 端到端集成：多页面同时在线时同一提醒只响一次；页面全部关闭后系统提醒转宿主原生通道并可点击回会话；无原生通知能力时声音照常。
  *
+ * 同时串联真实信号源、判定引擎、分派器、事件流路由与客户端通知桥，验证回合结束原因从宿主事件到客户端正文与原生正文，
+ * 以及中止静默、挂起收敛、旧帧兼容与既有门禁不回归。
+ *
  * 宿主侧用真实组合根、事件流路由、判定引擎、分派器与系统通知通道，客户端侧用真实播放桥与通知桥；
  * 只有 HTTP 长连接与平台通知两处以内存替身替换。
  *
@@ -10,8 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
-import { NOTIFICATION_BODIES, SETTLE_MS } from '../../../src/shared/reminder-types.ts'
-import type { EventKind } from '../../../src/shared/sound.ts'
+import {
+  NOTIFICATION_BODIES,
+  NOTIFICATION_TITLE,
+  SETTLE_MS,
+  TREE_SETTLE_MS,
+  type ReminderFrame,
+  type TurnEndKind,
+} from '../../../src/shared/reminder-types.ts'
+import { eventKinds, type EventKind } from '../../../src/shared/sound.ts'
 import type { Config, ConfigValues } from '../../../src/shared/types/index.ts'
 import {
   createPlaybackHub,
@@ -19,6 +29,7 @@ import {
   type PlaybackHub,
 } from '../../../src/host/behaviors/dispatcher.ts'
 import { createReminderEngine, type TimerPort } from '../../../src/host/behaviors/reminder-engine.ts'
+import { createHostSignalSource, type HostSignalSourceContext } from '../../../src/host/behaviors/signal-source.ts'
 import {
   createNativeNotifier,
   createSystemNotifier,
@@ -124,7 +135,7 @@ function makeConfig(values: ConfigValues): Config {
   } as unknown as Config
 }
 
-function makeHost(): HostEnv {
+function makeHost(services: Readonly<Record<string, unknown>> = {}): HostEnv {
   const routes: CapturedRoute[] = []
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   const disposers: Array<() => void> = []
@@ -151,8 +162,8 @@ function makeHost(): HostEnv {
       disposers.push(disposer)
       return disposer
     },
-    get() {
-      return undefined
+    get(name: string) {
+      return services[name]
     },
   })
 
@@ -596,6 +607,500 @@ describe('降级路径', () => {
     expect(FakeElectronNotification.instances).toHaveLength(0)
     expect(navigation.opened).toEqual([])
 
+    runtime.dispose()
+  })
+})
+
+/** 从写入块里挑出指定类型的帧（心跳与其它事件不计入），保留原始字段以断言帧形状。 */
+function framesOf(writes: readonly string[], type: 'play' | 'notify'): Array<Record<string, unknown>> {
+  const prefix = `event: ${type}\n`
+  return writes
+    .filter((chunk) => chunk.startsWith(prefix))
+    .map((chunk) => JSON.parse(chunk.slice(chunk.indexOf('data: ') + 'data: '.length)) as Record<string, unknown>)
+}
+
+/** 原始事件流连接：直接读路由写出的帧，不经客户端桥。 */
+function connectRaw(handler: (req: IncomingMessage, res: ServerResponse) => void, role: 'play' | 'notify') {
+  const connection = makeConnection(() => {})
+  handler(makeRequest(role), connection.res)
+  return {
+    frames(type: 'play' | 'notify') {
+      return framesOf(connection.writes, type)
+    },
+    close(): void {
+      connection.close()
+    },
+  }
+}
+
+/** 宿主回合结束事件：`kind` 缺省表示旧宿主只报结束、不带原因。 */
+function hostTurnEnd(env: HostEnv, sessionId: string, kind?: TurnEndKind): void {
+  const data = kind === undefined ? {} : { reason: { kind } }
+  env.emit('session/event', { id: sessionId, header: {} }, { type: 'turn/end', data })
+}
+
+/** 子 Agent 状态事件载荷：会话头声明委托来源与父会话，归属到主会话根。 */
+function subagentStatus(sessionId: string, parentId: string, status: 'running' | 'idle') {
+  return { status, agent: { session: { id: sessionId, header: { parentSession: parentId, origin: 'subagent' } } } }
+}
+
+/** 原生通知端口替身：只记录投递入参；正文由原生通道用例经真实适配器覆盖。 */
+function makeNativeRecorder() {
+  const received: Array<{ sessionId: string; kind: EventKind; reason?: TurnEndKind }> = []
+  const port: NativeNotifierPort = {
+    isAvailable: () => true,
+    notify(input) {
+      received.push(input)
+      return true
+    },
+  }
+  return { port, received }
+}
+
+/** 旧客户端正文解析：只按 kind 取既有完成文案，忽略原因等新字段（模拟未升级的通知桥）。 */
+function legacyClientBody(frame: Record<string, unknown>): string | undefined {
+  const kind = frame.kind
+  if (typeof kind !== 'string' || !(eventKinds as readonly string[]).includes(kind)) return undefined
+  return NOTIFICATION_BODIES[kind as EventKind]
+}
+
+/** 真实信号源装配：宿主事件经 `createHostSignalSource` 归一后进入引擎，其余组件与 `composeRuntime` 同形。 */
+function composeSignalRuntime(
+  env: HostEnv,
+  options: { readonly native: NativeNotifierPort; readonly config?: ConfigValues },
+) {
+  const config: ConfigValues = options.config ?? { ...CONFIG_DEFAULTS }
+  const hub = createPlaybackHub()
+  const notifier = createSystemNotifier({ hub, native: options.native })
+  const dispatcher = createReminderDispatcher({ hub, notifier, readVolume: () => config.volume })
+  const engine = createReminderEngine({
+    timers: SYSTEM_TIMERS,
+    emit: (decision) => dispatcher.dispatch(decision),
+    readConfig: () => config,
+  })
+  const source = createHostSignalSource(env.ctx as unknown as HostSignalSourceContext)
+  const stop = source.subscribe((signal) => engine.ingest(signal))
+  const ready = source.snapshot().then((snapshot) => {
+    engine.ingest(snapshot)
+  })
+
+  const run = (sessionId = 'main-1'): void => {
+    env.emit('agent/status', agentStatus(sessionId, 'running'))
+  }
+  const idle = (sessionId = 'main-1', windowMs = SETTLE_MS): void => {
+    env.emit('agent/status', agentStatus(sessionId, 'idle'))
+    vi.advanceTimersByTime(windowMs)
+  }
+  const turnEnd = (sessionId: string, kind?: TurnEndKind): void => {
+    hostTurnEnd(env, sessionId, kind)
+  }
+
+  return {
+    hub,
+    config,
+    ready: () => ready,
+    run,
+    idle,
+    turnEnd,
+    /** 一轮对话：主会话开跑 → 带原因的回合结束 → 空闲停稳并推进稳定窗口。 */
+    complete(kind?: TurnEndKind, sessionId = 'main-1'): void {
+      run(sessionId)
+      turnEnd(sessionId, kind)
+      idle(sessionId)
+    },
+    dispose() {
+      stop()
+      source.dispose()
+      engine.dispose()
+      dispatcher.dispose()
+      notifier.dispose()
+      hub.dispose()
+    },
+  }
+}
+
+/** 完成类通知的固定正文期望值：文案由需求固定，用例直接写死以便契约变动即红。 */
+type OutcomeBodies = readonly (readonly [TurnEndKind | undefined, string])[]
+
+describe('原因链路：宿主回合结束到客户端与原生通知', () => {
+  const OUTCOMES: OutcomeBodies = [
+    ['completed', '会话已完成'],
+    ['error', '会话出错'],
+    ['blocked', '会话被阻塞'],
+    ['unknown', '会话已完成'],
+    [undefined, '会话已完成'],
+  ]
+
+  it('成功、出错、阻塞、其他与缺原因各自给出对应正文，完成播放照常一次', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const sounds: SoundRecord[] = []
+    const page = openPage({ handler, label: 'page-1', sounds })
+
+    for (const [kind] of OUTCOMES) runtime.complete(kind)
+
+    expect(sounds.map((sound) => sound.kind)).toEqual(OUTCOMES.map(() => 'completed'))
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual(OUTCOMES.map(([, body]) => body))
+    expect(FakeNotification.created.every((created) => created.title === NOTIFICATION_TITLE)).toBe(true)
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('通知帧携带归一原因，播放帧保持旧形状', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const play = connectRaw(handler, 'play')
+    const notify = connectRaw(handler, 'notify')
+
+    for (const [kind] of OUTCOMES) runtime.complete(kind)
+
+    // 缺原因的回合由信号源归 `unknown`，因此宿主路径的帧总带原因；旧宿主无原因帧由「兼容降级」覆盖
+    expect(notify.frames('notify').map((frame) => frame.reason)).toEqual([
+      'completed',
+      'error',
+      'blocked',
+      'unknown',
+      'unknown',
+    ])
+    for (const frame of play.frames('play')) {
+      expect(frame).not.toHaveProperty('reason')
+      expect(Object.keys(frame).sort()).toEqual(['kind', 'occurrenceId', 'type', 'volume'])
+    }
+
+    play.close()
+    notify.close()
+    runtime.dispose()
+  })
+
+  it('无页面时原生回退通道按同一原因给出与客户端一致的正文与固定标题', async () => {
+    const navigation = makeNavigation()
+    const native = createNativeNotifier({
+      navigation: navigation.port,
+      electronNotification: FakeElectronNotification,
+    })
+    const runtime = composeSignalRuntime(makeHost(), { native })
+    await runtime.ready()
+
+    for (const [kind] of OUTCOMES) runtime.complete(kind)
+
+    expect(FakeElectronNotification.instances.map((instance) => instance.options.body)).toEqual(
+      OUTCOMES.map(([, body]) => body),
+    )
+    expect(FakeElectronNotification.instances.every((instance) => instance.options.title === NOTIFICATION_TITLE)).toBe(
+      true,
+    )
+    expect(FakeElectronNotification.instances.every((instance) => instance.shown)).toBe(true)
+
+    runtime.dispose()
+  })
+
+  it('中止停稳不产生播放或通知帧、不弹通知也不触发原生通知，事后不补发', async () => {
+    const navigation = makeNavigation()
+    const native = createNativeNotifier({
+      navigation: navigation.port,
+      electronNotification: FakeElectronNotification,
+    })
+    const runtime = composeSignalRuntime(makeHost(), { native })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const play = connectRaw(handler, 'play')
+    const notify = connectRaw(handler, 'notify')
+
+    runtime.complete('aborted')
+    vi.advanceTimersByTime(60_000)
+
+    expect(play.frames('play')).toEqual([])
+    expect(notify.frames('notify')).toEqual([])
+    expect(FakeNotification.created).toEqual([])
+    expect(FakeElectronNotification.instances).toEqual([])
+
+    // 中止之后的下一段正常结束仍只提醒一次：既没有延迟补发，也没有把原因带给下一段
+    runtime.complete('error')
+    expect(notify.frames('notify')).toHaveLength(1)
+    expect(notify.frames('notify')[0]?.reason).toBe('error')
+    expect(FakeElectronNotification.instances).toHaveLength(0)
+
+    // 客户端连接关闭后原生回退拿到同原因正文，证明中止段没有遗留帧
+    notify.close()
+    runtime.complete('blocked')
+    expect(FakeElectronNotification.instances).toHaveLength(1)
+    expect(FakeElectronNotification.instances[0]?.options.body).toBe('会话被阻塞')
+
+    play.close()
+    notify.close()
+    runtime.dispose()
+  })
+})
+
+describe('挂起重复提醒按终态原因收敛', () => {
+  /** 建一套真实信号源链路并让主会话挂起一条待授权请求，返回播放帧读取面。 */
+  async function armPending() {
+    const env = makeHost()
+    const runtime = composeSignalRuntime(env, {
+      native: makeNativeRecorder().port,
+      config: { ...CONFIG_DEFAULTS, repeatIntervalMinutes: 5 },
+    })
+    await runtime.ready()
+    const play = connectRaw(createEventsHandler({ hub: runtime.hub }), 'play')
+    runtime.run()
+    env.emit('session/event', { id: 'main-1', header: {} }, { type: 'approval/asked', data: { id: 'req-1' } })
+    return { env, runtime, play }
+  }
+
+  it('出错、阻塞与中止到达时立即停止该会话挂起的重复提醒', async () => {
+    for (const kind of ['error', 'blocked', 'aborted'] as const) {
+      const { runtime, play } = await armPending()
+      expect(play.frames('play')).toHaveLength(1)
+
+      vi.advanceTimersByTime(5 * 60_000)
+      expect(play.frames('play')).toHaveLength(2)
+
+      runtime.turnEnd('main-1', kind)
+      vi.advanceTimersByTime(5 * 60_000)
+      expect(play.frames('play'), `原因 ${kind} 后仍在重复提醒`).toHaveLength(2)
+
+      play.close()
+      runtime.dispose()
+    }
+  })
+
+  it('成功与其他原因不清除仍有效的挂起请求，重复按原节拍照常继续', async () => {
+    for (const kind of ['completed', 'unknown'] as const) {
+      const { runtime, play } = await armPending()
+
+      vi.advanceTimersByTime(5 * 60_000)
+      expect(play.frames('play')).toHaveLength(2)
+
+      runtime.turnEnd('main-1', kind)
+      vi.advanceTimersByTime(5 * 60_000)
+      expect(play.frames('play'), `原因 ${kind} 误清了挂起请求`).toHaveLength(3)
+
+      play.close()
+      runtime.dispose()
+    }
+  })
+})
+
+describe('兼容降级', () => {
+  it('缺原因的旧形状通知帧在新客户端仍按完成文案显示且不丢帧', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const page = openPage({ handler, label: 'page-1', sounds: [], withPlay: false })
+
+    const legacyFrame: ReminderFrame = {
+      type: 'notify',
+      occurrenceId: 'occ-legacy-1',
+      sessionId: 'main-1',
+      kind: 'completed',
+    }
+    expect(runtime.hub.send(legacyFrame)).toBe(true)
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0]?.options.body).toBe('会话已完成')
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('带原因的新帧在只认旧形状的消费路径上仍显示完成文案，新客户端显示原因文案', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const legacyNotify = connectRaw(handler, 'notify')
+
+    runtime.complete('error')
+
+    const [frame] = legacyNotify.frames('notify')
+    expect(frame).toMatchObject({ kind: 'completed', reason: 'error' })
+    expect(legacyClientBody(frame ?? {})).toBe('会话已完成')
+    legacyNotify.close()
+
+    const sounds: SoundRecord[] = []
+    const page = openPage({ handler, label: 'page-1', sounds })
+    runtime.complete('error')
+
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual(['会话出错'])
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('原因取值无法识别时只忽略该字段并按完成文案显示，不丢帧', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const page = openPage({ handler, label: 'page-1', sounds: [], withPlay: false })
+
+    const unreadable: ReminderFrame = {
+      type: 'notify',
+      occurrenceId: 'occ-unreadable-1',
+      sessionId: 'main-1',
+      kind: 'completed',
+      reason: 'interrupted',
+    } as unknown as ReminderFrame
+    expect(runtime.hub.send(unreadable)).toBe(true)
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0]?.options.body).toBe('会话已完成')
+
+    page.close()
+    runtime.dispose()
+  })
+})
+
+describe('原因链路不触碰宿主状态投影与既有门禁', () => {
+  it('判定与呈现不读取也不修改宿主完成未读与失败标记', async () => {
+    const session = { id: 'main-1', header: {}, completionUnread: true, completionFailed: true }
+    const env = makeHost({ sessions: { list: () => [session] } })
+    const runtime = composeSignalRuntime(env, { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const sounds: SoundRecord[] = []
+    const page = openPage({ handler, label: 'page-1', sounds })
+
+    runtime.complete('error')
+
+    expect(sounds).toHaveLength(1)
+    expect(FakeNotification.created[0]?.options.body).toBe('会话出错')
+    // 只读投影：提醒前后标记原样不动
+    expect(session).toEqual({ id: 'main-1', header: {}, completionUnread: true, completionFailed: true })
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('静音时段、完成事件开关与系统提醒开关在带原因后仍拦截输出', async () => {
+    const quiet = composeSignalRuntime(makeHost(), {
+      native: makeNativeRecorder().port,
+      config: { ...CONFIG_DEFAULTS, quietHours: '00:00-23:59' },
+    })
+    await quiet.ready()
+    const quietSounds: SoundRecord[] = []
+    const quietPage = openPage({
+      handler: createEventsHandler({ hub: quiet.hub }),
+      label: 'quiet',
+      sounds: quietSounds,
+    })
+    quiet.complete('error')
+    expect(quietSounds).toEqual([])
+    expect(FakeNotification.created).toHaveLength(0)
+    quietPage.close()
+    quiet.dispose()
+
+    const disabled = composeSignalRuntime(makeHost(), {
+      native: makeNativeRecorder().port,
+      config: { ...CONFIG_DEFAULTS, completed: { enabled: false } },
+    })
+    await disabled.ready()
+    const disabledSounds: SoundRecord[] = []
+    const disabledPage = openPage({
+      handler: createEventsHandler({ hub: disabled.hub }),
+      label: 'disabled',
+      sounds: disabledSounds,
+    })
+    disabled.complete('blocked')
+    expect(disabledSounds).toEqual([])
+    expect(FakeNotification.created).toHaveLength(0)
+    disabledPage.close()
+    disabled.dispose()
+
+    const silent = composeSignalRuntime(makeHost(), {
+      native: makeNativeRecorder().port,
+      config: { ...CONFIG_DEFAULTS, systemNotification: false },
+    })
+    await silent.ready()
+    const silentSounds: SoundRecord[] = []
+    const silentPage = openPage({
+      handler: createEventsHandler({ hub: silent.hub }),
+      label: 'silent',
+      sounds: silentSounds,
+    })
+    silent.complete('error')
+    expect(silentSounds.map((sound) => sound.kind)).toEqual(['completed'])
+    expect(FakeNotification.created).toHaveLength(0)
+    expect(FakeElectronNotification.instances).toHaveLength(0)
+    silentPage.close()
+    silent.dispose()
+  })
+
+  it('等待子 Agent 期间不提前提醒，子 Agent 空闲后按主会话原因发出', async () => {
+    const env = makeHost()
+    const runtime = composeSignalRuntime(env, { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const sounds: SoundRecord[] = []
+    const page = openPage({ handler: createEventsHandler({ hub: runtime.hub }), label: 'page-1', sounds })
+
+    runtime.run()
+    env.emit('agent/status', subagentStatus('sub-1', 'main-1', 'running'))
+    runtime.turnEnd('main-1', 'error')
+    runtime.idle('main-1', TREE_SETTLE_MS)
+
+    expect(sounds).toEqual([])
+    expect(FakeNotification.created).toEqual([])
+
+    env.emit('agent/status', subagentStatus('sub-1', 'main-1', 'idle'))
+
+    expect(sounds.map((sound) => sound.kind)).toEqual(['completed'])
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual(['会话出错'])
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('等待后台任务期间不提前提醒，任务结束按主会话原因发出', async () => {
+    const env = makeHost()
+    const runtime = composeSignalRuntime(env, { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const sounds: SoundRecord[] = []
+    const page = openPage({ handler: createEventsHandler({ hub: runtime.hub }), label: 'page-1', sounds })
+
+    runtime.run()
+    env.emit('session/event', { id: 'main-1', header: {} }, { type: 'job/registered', data: { jobId: 'j-1' } })
+    runtime.turnEnd('main-1', 'blocked')
+    runtime.idle('main-1')
+
+    expect(sounds).toEqual([])
+    expect(FakeNotification.created).toEqual([])
+
+    env.emit('session/event', { id: 'main-1', header: {} }, { type: 'job/settled', data: { jobId: 'j-1' } })
+
+    expect(sounds.map((sound) => sound.kind)).toEqual(['completed'])
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual(['会话被阻塞'])
+
+    page.close()
+    runtime.dispose()
+  })
+
+  it('多页面单播与 occurrenceId 去重带原因后不回归', async () => {
+    const runtime = composeSignalRuntime(makeHost(), { native: makeNativeRecorder().port })
+    await runtime.ready()
+    const handler = createEventsHandler({ hub: runtime.hub })
+    const sounds: SoundRecord[] = []
+    const first = openPage({ handler, label: 'page-1', sounds })
+    const second = openPage({ handler, label: 'page-2', sounds })
+
+    runtime.complete('error')
+
+    expect(sounds.map((sound) => sound.page)).toEqual(['page-1'])
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual(['会话出错'])
+
+    const duplicate: ReminderFrame = {
+      type: 'notify',
+      occurrenceId: 'occ-dup-1',
+      sessionId: 'main-1',
+      kind: 'completed',
+      reason: 'error',
+    }
+    expect(runtime.hub.send(duplicate)).toBe(true)
+    expect(runtime.hub.send(duplicate)).toBe(true)
+    expect(FakeNotification.created).toHaveLength(2)
+
+    first.close()
+    second.close()
     runtime.dispose()
   })
 })

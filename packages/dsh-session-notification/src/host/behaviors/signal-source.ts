@@ -6,7 +6,7 @@
  *
  * @module dsh-session-notification/host/behaviors/signal-source
  */
-import type { HostOrigin, HostSessionMeta, HostSignal } from '../../shared/reminder-types.ts'
+import type { HostOrigin, HostSessionMeta, HostSignal, TurnEndKind } from '../../shared/reminder-types.ts'
 
 /** 宿主 ctx 的结构投影：只依赖事件订阅与可选服务读面，由组合根传入真实 ctx。 */
 export interface HostSignalSourceContext {
@@ -65,19 +65,11 @@ function agentIdentityOf(agent: unknown): SessionIdentity | undefined {
   return agentId === undefined ? undefined : { sessionId: agentId, origin: 'unknown' }
 }
 
-/** 回合结束原因：只区分完成、失败与中止，其余宿主原因归 unknown。 */
-function turnEndReasonOf(reason: unknown): 'completed' | 'error' | 'aborted' | 'unknown' {
+/** 回合结束原因：只区分完成、出错、中止与阻塞，其余宿主原因（含缺失与扩展值）归 unknown。 */
+function turnEndReasonOf(reason: unknown): TurnEndKind {
   const kind = isRecord(reason) ? textOf(reason.kind) : undefined
-  switch (kind) {
-    case 'completed':
-      return 'completed'
-    case 'error':
-      return 'error'
-    case 'aborted':
-      return 'aborted'
-    default:
-      return 'unknown'
-  }
+  if (kind === 'completed' || kind === 'error' || kind === 'aborted' || kind === 'blocked') return kind
+  return 'unknown'
 }
 
 /** 读服务对象的列表方法：服务缺失、方法非函数或调用抛错一律读作空。 */

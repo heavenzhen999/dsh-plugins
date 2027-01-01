@@ -241,6 +241,51 @@ describe('提醒分派器：播放与系统通知两通道', () => {
     expect(native.calls).toEqual([])
   })
 
+  it('带原因的完成决定：通知帧携带原因，播放帧不带原因字段', () => {
+    const hub = createPlaybackHub()
+    const play = makeSink('play')
+    const notify = makeSink('notify')
+    hub.register(play)
+    hub.register(notify)
+    const dispatcher = createReminderDispatcher({
+      hub,
+      notifier: createSystemNotifier({ hub, native: makeNative().port }),
+      readVolume: () => 55,
+    })
+
+    dispatcher.dispatch({ ...DECISION, occurrenceId: 'occ-reason', reason: 'error' })
+
+    expect(notify.frames).toEqual([
+      {
+        type: 'notify',
+        occurrenceId: 'occ-reason',
+        sessionId: 'session-1',
+        kind: 'completed',
+        reason: 'error',
+      },
+    ])
+    expect(play.frames).toEqual([{ type: 'play', occurrenceId: 'occ-reason', kind: 'completed', volume: 55 }])
+    expect(play.frames[0]).not.toHaveProperty('reason')
+  })
+
+  it('无原因决定：通知帧保持旧形状，不含原因键', () => {
+    const hub = createPlaybackHub()
+    const notify = makeSink('notify')
+    hub.register(notify)
+    const dispatcher = createReminderDispatcher({
+      hub,
+      notifier: createSystemNotifier({ hub, native: makeNative().port }),
+      readVolume: () => CONFIG_DEFAULTS.volume,
+    })
+
+    dispatcher.dispatch({ ...DECISION, occurrenceId: 'occ-ask', kind: 'question' })
+
+    expect(notify.frames).toEqual([
+      { type: 'notify', occurrenceId: 'occ-ask', sessionId: 'session-1', kind: 'question' },
+    ])
+    expect(notify.frames[0]).not.toHaveProperty('reason')
+  })
+
   it('播放通道抛错时系统通知照常投递，分派不抛错', () => {
     const hub = createPlaybackHub()
     hub.register({

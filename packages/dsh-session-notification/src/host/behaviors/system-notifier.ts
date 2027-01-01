@@ -9,7 +9,12 @@
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { EventKind } from '../../shared/sound.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../shared/reminder-types.ts'
+import {
+  NOTIFICATION_TITLE,
+  notificationBodyOf,
+  type ReminderFrame,
+  type TurnEndKind,
+} from '../../shared/reminder-types.ts'
 import type { PlaybackHub } from './dispatcher.ts'
 
 /** 通知帧：系统通知通道只消费形状固定的通知帧。 */
@@ -25,8 +30,8 @@ export interface NavigationPort {
 export interface NativeNotifierPort {
   /** 当前平台是否存在可用的原生通知通道。 */
   isAvailable(): boolean
-  /** 投递一条通知；成功返回 true，能力缺失或投递失败返回 false。 */
-  notify(input: { sessionId: string; kind: EventKind }): boolean
+  /** 投递一条通知；成功返回 true，能力缺失或投递失败返回 false。原因可选，只影响正文文案。 */
+  notify(input: { sessionId: string; kind: EventKind; reason?: TurnEndKind }): boolean
   /** 释放平台资源（可选）：释放后不再投递。 */
   dispose?(): void
 }
@@ -87,8 +92,8 @@ export interface NativeNotifierOverrides {
   commandExists?: (command: string) => boolean
   /** 执行通知命令（缺省同步 `execFileSync`，退出码 0 视为投递成功）。 */
   run?: (command: string, args: readonly string[]) => boolean
-  /** 通知文案（缺省固定中文字案）。 */
-  text?: (kind: EventKind) => NotificationText
+  /** 通知文案（缺省按事件种类与可选原因取共享固定文案）。 */
+  text?: (kind: EventKind, reason?: TurnEndKind) => NotificationText
 }
 
 /** 会话导航的注入面：会话地址构造可换，缺省按宿主深链拼装。 */
@@ -132,7 +137,7 @@ export function createSystemNotifier(options: SystemNotifierOptions): SystemNoti
       if (delivered) return
       try {
         if (!options.native.isAvailable()) return
-        options.native.notify({ sessionId: frame.sessionId, kind: frame.kind })
+        options.native.notify({ sessionId: frame.sessionId, kind: frame.kind, reason: frame.reason })
       } catch {
         // 原生通知失败不影响声音与其他通道
       }
@@ -168,9 +173,9 @@ export function createNativeNotifier(
     isAvailable(): boolean {
       return usable
     },
-    notify(input: { sessionId: string; kind: EventKind }): boolean {
+    notify(input: { sessionId: string; kind: EventKind; reason?: TurnEndKind }): boolean {
       if (!usable || channel === undefined) return false
-      const text = textOf(input.kind)
+      const text = textOf(input.kind, input.reason)
       const delivered =
         channel.kind === 'electron'
           ? deliverElectron(channel.ctor, text, navigation, input.sessionId)
@@ -182,8 +187,8 @@ export function createNativeNotifier(
   }
 }
 
-function defaultText(kind: EventKind): NotificationText {
-  return { title: NOTIFICATION_TITLE, body: NOTIFICATION_BODIES[kind] }
+function defaultText(kind: EventKind, reason?: TurnEndKind): NotificationText {
+  return { title: NOTIFICATION_TITLE, body: notificationBodyOf(kind, reason) }
 }
 
 /** 默认浏览器打开命令的候选顺序（按平台）；命令解析不到即视为无导航能力。 */
