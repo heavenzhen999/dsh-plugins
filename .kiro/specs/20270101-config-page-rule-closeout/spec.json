@@ -3,7 +3,7 @@
   "created_at": "2026-12-31T17:52:09Z",
   "updated_at": "2026-12-31T18:11:02Z",
   "language": "zh-CN",
-  "phase": "tasks-generated",
+  "phase": "implementation-complete",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -26,5 +26,10 @@
       "approved": true
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": true,
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2027-01-01",
+    "final_closeout": "task-back/validate-full.md"
+  }
 }
