@@ -13,6 +13,9 @@
  *
  * @typedef {'机械' | '人工' | null} StandardRuleType 条款判定类型；null 表示缺失判定方式行或首句不合机械/人工二择一。
  * @typedef {'已复核' | '未复核' | '缺失'} StandardNegativeStatus 负例复验状态。
+ * @typedef {Object} StandardNegativeField
+ * @property {number} line 字段行号（1-based）。
+ * @property {string} value 冒号后原文（去掉首尾空白）。
  * @typedef {Object} StandardJudgement
  * @property {number} line 判定方式行号（1-based）。
  * @property {string} text 判定方式行首句内容。
@@ -40,6 +43,7 @@
  * @property {StandardRuleType} type 判定类型。
  * @property {boolean} hasJudgeLine 是否存在 `**判定方式**` 行。
  * @property {StandardNegativeStatus} negativeStatus 负例复验状态。
+ * @property {StandardNegativeField[]} negativeFields 全部 `**负例复验**` 字段行（按正文顺序）；缺失为空数组。
  * @property {boolean} retired 是否带作废标注。
  * @property {StandardJudgement | null} judgement 判定方式首句，缺失为 null。
  * @property {Record<string, StandardRuleSection>} sections 固定前缀段落（首次出现）。
@@ -363,6 +367,16 @@ function findTable(nodes, header) {
   return result
 }
 
+/** 收集块内某个固定前缀的全部出现项（保持正文顺序，值去掉首尾空白）。 */
+function prefixFieldEntries(body, name) {
+  const entries = []
+  for (const { text, line } of body) {
+    const match = PREFIX_LINE.exec(text)
+    if (match !== null && match[1] === name) entries.push({ line, value: match[2].trim() })
+  }
+  return entries
+}
+
 /** 从块内取固定前缀行的首个内容；同名前缀只取首次出现。 */
 function prefixFields(body) {
   const fields = new Map()
@@ -473,6 +487,7 @@ export function readStandardStructure() {
       const fields = prefixFields(block.body)
       const judgeLine = fields.get('判定方式')
       const negativeLine = fields.get('负例复验')
+      const negativeFields = prefixFieldEntries(block.body, '负例复验')
       let type = null
       if (judgeLine !== undefined && judgeLine.startsWith(MECHANICAL)) type = '机械'
       if (judgeLine !== undefined && judgeLine.startsWith(MANUAL)) type = '人工'
@@ -496,6 +511,7 @@ export function readStandardStructure() {
         type,
         hasJudgeLine: judgeLine !== undefined,
         negativeStatus,
+        negativeFields,
         retired: block.retired,
         judgement,
         scopeField,

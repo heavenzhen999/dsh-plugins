@@ -13,6 +13,7 @@ import { report } from '../../base/core/report.mjs'
 import { check as rGovClauseConcise } from './r-gov-clause-concise.mjs'
 import { check as rGovClauseScope } from './r-gov-clause-scope.mjs'
 import { check as rGovJudgementType } from './r-gov-judgement-type.mjs'
+import { check as rGovManualReview } from './r-gov-manual-review.mjs'
 import { check as rGovRetiredAnnotation } from './r-gov-retired-annotation.mjs'
 import { check as rGovRuleFile } from './r-gov-rule-file.mjs'
 import { check as rGovRuleCaseFile } from './r-gov-rule-case-file.mjs'
@@ -22,6 +23,7 @@ const CHECKS = [
   rGovClauseConcise,
   rGovClauseScope,
   rGovJudgementType,
+  rGovManualReview,
   rGovRetiredAnnotation,
   rGovRuleFile,
   rGovRuleCaseFile,
@@ -79,6 +81,11 @@ for (const name of names) {
 const subject = git(['log', '-1', '--format=%s'])
 const detailParts = []
 if (stats.rules !== undefined) detailParts.push(`${stats.rules} 条规则`)
+if (stats.manualRules !== undefined) {
+  detailParts.push(
+    `人工判定 ${stats.manualRules} 条（已复核 ${stats.manualReviewed}、已知未复核 ${stats.manualKnownUnreviewed}）`,
+  )
+}
 if (stats.ruleCasesFiles !== undefined) detailParts.push(`规则负例 ${stats.ruleCasesFiles} 个文件`)
 if (stats.ruleCasesShard !== undefined) detailParts.push(`分片 ${stats.ruleCasesShard}`)
 detailParts.push(subject.length === 0 ? '无提交可查' : `最近提交「${subject}」`)
