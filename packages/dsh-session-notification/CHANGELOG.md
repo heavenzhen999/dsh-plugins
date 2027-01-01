@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-session-notification
 
+## 0.4.1
+
+### Patch Changes
+
+- [#34](https://github.com/heavenzhen999/dsh-plugins/pull/34) [`9ced97d`](https://github.com/heavenzhen999/dsh-plugins/commit/9ced97d663a3dcabccae35e1c857c39322fe5ef3) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 修复提醒时序与通知标题：等待后台任务或子 Agent 解除后经过稳定期再判完成，后台任务超时按 jobId 处理，通知展示会话标题并在无标题时回落；修复点击通知无法回到对应会话的问题。
+
 ## 0.4.0
 
 ### Minor Changes
