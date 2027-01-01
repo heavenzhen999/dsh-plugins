@@ -1,0 +1,30 @@
+{
+  "feature_name": "20270101-session-notification-reason-kinds",
+  "created_at": "2027-01-01T19:19:24+08:00",
+  "updated_at": "2027-01-01T19:28:27+08:00",
+  "language": "zh",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只改变宿主判定、客户端与原生系统通知的固定文案及提醒协议兼容，不新增或改动任何屏级界面结构、布局或视觉取值，也不增删设置卡条目。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

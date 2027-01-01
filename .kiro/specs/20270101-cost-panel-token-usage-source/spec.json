@@ -1,0 +1,30 @@
+{
+  "feature_name": "20270101-cost-panel-token-usage-source",
+  "created_at": "2027-01-01T11:15:16Z",
+  "updated_at": "2027-01-01T14:46:34Z",
+  "language": "zh-CN",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "ui_design": {
+      "required": false,
+      "reason": "本 spec 只调整宿主只读工具 session_usage 的读数来源与输出语义，并同步测试、工具文档与 limits；不新增或改动屏级界面结构、布局或视觉取值。",
+      "generated": false,
+      "approved": false,
+      "source": null,
+      "standard": null
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}
