@@ -1,7 +1,7 @@
 /**
  * 宿主信号源：伪宿主的事件与服务读面归一化为 HostSignal；缺失面降级为不可用而不抛错。
  *
- * 覆盖首帧快照、会话运行态、回合结束、审批与提问挂起、后台任务计数、订阅释放与容错。
+ * 覆盖首帧快照、会话运行态、回合结束、审批与提问挂起、后台任务活跃标识集合、订阅释放与容错。
  *
  * @module dsh-session-notification/tests/host/behaviors/signal-source
  */
@@ -166,7 +166,10 @@ describe('宿主信号源：能力可用性', () => {
 
     host.emit('agent/status', { agent: agentOf(main, 'running'), status: 'running' })
 
-    expect(signals).toEqual([{ type: 'activity', sessionId: 's-main', running: true, origin: 'main' }])
+    expect(signals).toEqual([
+      { type: 'jobs', available: false },
+      { type: 'activity', sessionId: 's-main', running: true, origin: 'main' },
+    ])
     await expect(source.snapshot()).resolves.toEqual({ type: 'snapshot', sessions: [], jobsAvailable: false })
     source.dispose()
   })
@@ -291,7 +294,7 @@ describe('宿主信号源：挂起请求', () => {
 })
 
 describe('宿主信号源：后台任务', () => {
-  it('任务注册与结算按会话累计为计数信号', () => {
+  it('任务注册与结算按会话发布完整活跃标识集合', () => {
     const host = makeHost()
     const source = createHostSignalSource(host.ctx)
     const { signals } = record(source)
@@ -300,23 +303,123 @@ describe('宿主信号源：后台任务', () => {
     host.emit('session/event', session, { type: 'job/registered', data: { jobId: 'j-1', owner: 's-main' } })
     host.emit('session/event', session, { type: 'job/registered', data: { jobId: 'j-2', owner: 's-main' } })
     host.emit('session/event', session, { type: 'job/settled', data: { jobId: 'j-1', owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: 'j-2', owner: 's-main' } })
 
     expect(signals).toEqual([
-      { type: 'jobs', sessionId: 's-main', activeCount: 1, available: true },
-      { type: 'jobs', sessionId: 's-main', activeCount: 2, available: true },
-      { type: 'jobs', sessionId: 's-main', activeCount: 1, available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-1', 'j-2'], available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-2'], available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: [], available: true },
     ])
     source.dispose()
   })
 
-  it('未注册过的结算归零而不出现负数', () => {
+  it('不同会话的活跃任务集合相互隔离', () => {
     const host = makeHost()
     const source = createHostSignalSource(host.ctx)
     const { signals } = record(source)
 
-    host.emit('session/event', mainSession('s-main'), { type: 'job/settled', data: { jobId: 'j-ghost' } })
+    host.emit('session/event', mainSession('s-a'), { type: 'job/registered', data: { jobId: 'j-a1', owner: 's-a' } })
+    host.emit('session/event', mainSession('s-b'), { type: 'job/registered', data: { jobId: 'j-b1', owner: 's-b' } })
+    host.emit('session/event', mainSession('s-a'), { type: 'job/registered', data: { jobId: 'j-a2', owner: 's-a' } })
+    host.emit('session/event', mainSession('s-a'), { type: 'job/settled', data: { jobId: 'j-a1', owner: 's-a' } })
 
-    expect(signals).toEqual([{ type: 'jobs', sessionId: 's-main', activeCount: 0, available: true }])
+    expect(signals).toEqual([
+      { type: 'jobs', sessionId: 's-a', jobIds: ['j-a1'], available: true },
+      { type: 'jobs', sessionId: 's-b', jobIds: ['j-b1'], available: true },
+      { type: 'jobs', sessionId: 's-a', jobIds: ['j-a1', 'j-a2'], available: true },
+      { type: 'jobs', sessionId: 's-a', jobIds: ['j-a2'], available: true },
+    ])
+    source.dispose()
+  })
+
+  it('缺少有效任务标识的注册与结算事件被忽略且不改变活跃集合', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+    const session = mainSession('s-main')
+
+    host.emit('session/event', session, { type: 'job/registered', data: { jobId: 'j-1', owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/registered', data: { owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/registered', data: { jobId: '', owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/registered', data: { jobId: 42, owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: '', owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: null, owner: 's-main' } })
+    host.emit('session/event', session, { type: 'job/settled' })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: 'j-1', owner: 's-main' } })
+
+    expect(signals).toEqual([
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: [], available: true },
+    ])
+    source.dispose()
+  })
+
+  it('缺失归属会话时回退到事件所属会话', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+    const session = mainSession('s-fallback')
+
+    host.emit('session/event', session, { type: 'job/registered', data: { jobId: 'j-1' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: 'j-1' } })
+
+    expect(signals).toEqual([
+      { type: 'jobs', sessionId: 's-fallback', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-fallback', jobIds: [], available: true },
+    ])
+    source.dispose()
+  })
+
+  it('显式归属会话覆盖事件所属会话', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+    const reporter = mainSession('s-reporter')
+
+    host.emit('session/event', reporter, { type: 'job/registered', data: { jobId: 'j-1', owner: 's-owner' } })
+    host.emit('session/event', reporter, { type: 'job/settled', data: { jobId: 'j-1', owner: 's-owner' } })
+
+    expect(signals).toEqual([
+      { type: 'jobs', sessionId: 's-owner', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-owner', jobIds: [], available: true },
+    ])
+    source.dispose()
+  })
+
+  it('结算未登记任务时发布该会话当前完整集合而不影响其他任务', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+    const session = mainSession('s-main')
+
+    host.emit('session/event', session, { type: 'job/registered', data: { jobId: 'j-1' } })
+    host.emit('session/event', session, { type: 'job/settled', data: { jobId: 'j-ghost' } })
+    host.emit('session/event', mainSession('s-other'), { type: 'job/settled', data: { jobId: 'j-ghost' } })
+
+    expect(signals).toEqual([
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-main', jobIds: ['j-1'], available: true },
+      { type: 'jobs', sessionId: 's-other', jobIds: [], available: true },
+    ])
+    source.dispose()
+  })
+
+  it('会话事件不可用时订阅方收到不可用信号，活跃集合为空且不抛错', async () => {
+    const host = makeHost({ failOn: ['session/event'] })
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+
+    expect(() => {
+      host.emit('session/event', mainSession('s-main'), {
+        type: 'job/registered',
+        data: { jobId: 'j-1', owner: 's-main' },
+      })
+    }).not.toThrow()
+
+    expect(signals).toEqual([{ type: 'jobs', available: false }])
+    await expect(source.snapshot()).resolves.toEqual({ type: 'snapshot', sessions: [], jobsAvailable: false })
     source.dispose()
   })
 })

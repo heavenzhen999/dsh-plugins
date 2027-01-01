@@ -10,6 +10,7 @@
 import { CONFIG_DEFAULTS } from '../../shared/config.ts'
 import {
   BACKGROUND_WAIT_TIMEOUT_MS,
+  POST_WAIT_SETTLE_MS,
   SETTLE_MS,
   TREE_SETTLE_MS,
   createOccurrenceId,
@@ -47,6 +48,9 @@ export interface ReminderEngine {
 /** 候选阶段：空闲、稳定窗口、等待、本段空闲已提醒。 */
 type CandidatePhase = 'idle' | 'settling' | 'waiting' | 'done'
 
+/** 稳定窗口来源：初始空闲窗口或等待条件清空后的后稳定期。 */
+type SettleOrigin = 'initial' | 'postWait'
+
 /** 会话记录：运行态与归属，`origin === 'main'` 的会话自身即主会话根。 */
 interface SessionRecord {
   parentId?: string
@@ -57,6 +61,7 @@ interface SessionRecord {
 /** 单个主会话根的候选状态与计时句柄（`undefined` 表示该计时未挂起）。 */
 interface RootState {
   phase: CandidatePhase
+  settleOrigin: SettleOrigin
   /** 根自身在本段空闲前运行过才放行完成提醒：子 Agent 自身状态变化不提醒。 */
   armed: boolean
   rootRunning: boolean
@@ -64,7 +69,7 @@ interface RootState {
   waitingSubagents: boolean
   waitingJobs: boolean
   backgroundDeadlineAt: number | undefined
-  jobsTimedOut: boolean
+  timedOutJobIds: Set<string>
   settleTimer: unknown
   backgroundTimer: unknown
 }
@@ -94,7 +99,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
   const { timers } = options
   const sessions = new Map<string, SessionRecord>()
   const roots = new Map<string, RootState>()
-  const jobCounts = new Map<string, number>()
+  const activeJobs = new Map<string, Set<string>>()
   const pendings = new Map<string, PendingRecord>()
   let jobsAvailable = false
   let disposed = false
@@ -117,15 +122,16 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     state.backgroundDeadlineAt = undefined
   }
 
-  /** 退回空闲：清空两个计时与等待标记，本段空闲不再产生提醒。 */
+  /** 退回空闲：清空两个计时、等待标记与超时任务集合，本段空闲不再产生提醒。 */
   const resetCandidate = (state: RootState): void => {
     clearSettle(state)
     clearBackground(state)
     state.phase = 'idle'
+    state.settleOrigin = 'initial'
     state.waitingSubagents = false
     state.waitingJobs = false
     state.backgroundDeadlineAt = undefined
-    state.jobsTimedOut = false
+    state.timedOutJobIds.clear()
   }
 
   /** 现取配置：读取器抛错时按默认值判定，配置面异常不阻断信号通路。 */
@@ -312,8 +318,16 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     return undefined
   }
 
-  /** 该根自身仍在运行的后台任务数：信息不可用或计数缺失都读作 0（不额外等待）。 */
-  const rootJobs = (rootId: string): number => (jobsAvailable ? (jobCounts.get(rootId) ?? 0) : 0)
+  /** 该根当前活跃的全部后台任务标识：信息不可用时读作空集。 */
+  const rootActiveJobIds = (rootId: string): readonly string[] => {
+    if (!jobsAvailable) return []
+    const active = activeJobs.get(rootId)
+    return active === undefined ? [] : [...active]
+  }
+
+  /** 该根当前是否存在尚未超时的活跃后台任务：信息不可用按无任务处理。 */
+  const hasUntimedOutJobs = (rootId: string, state: RootState): boolean =>
+    rootActiveJobIds(rootId).some((jobId) => !state.timedOutJobIds.has(jobId))
 
   const emitCompleted = (rootId: string, state: RootState): void => {
     resetCandidate(state)
@@ -324,7 +338,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
 
   const expireSettle = (rootId: string, state: RootState): void => {
     clearSettle(state)
-    if (state.phase !== 'settling') return
+    if (state.phase !== 'settling' || state.settleOrigin !== 'initial') return
     if (state.rootRunning) {
       resetCandidate(state)
       return
@@ -333,7 +347,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     const waitsSubagents = flagOf(config.waitForSubagents, CONFIG_DEFAULTS.waitForSubagents)
     const waitsBackground = flagOf(config.waitForBackground, CONFIG_DEFAULTS.waitForBackground)
     const waitingSubagents = waitsSubagents && descendantRunning(rootId)
-    const waitingJobs = waitsBackground && rootJobs(rootId) > 0
+    const waitingJobs = waitsBackground && hasUntimedOutJobs(rootId, state)
     if (!waitingSubagents && !waitingJobs) {
       emitCompleted(rootId, state)
       return
@@ -346,13 +360,14 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
 
   const expireBackground = (rootId: string, state: RootState): void => {
     clearBackground(state)
+    state.backgroundDeadlineAt = undefined
     if (state.phase !== 'waiting') return
-    state.jobsTimedOut = true
+    for (const jobId of rootActiveJobIds(rootId)) state.timedOutJobIds.add(jobId)
     state.waitingJobs = false
-    if (!state.waitingSubagents) emitCompleted(rootId, state)
+    if (!state.waitingSubagents) armPostWaitSettle(rootId, state)
   }
 
-  /** 后台等待计时：从进入后台等待起算，到期强制发出一次，不无限等待。 */
+  /** 后台等待计时：从进入后台等待起算，到期按超时进入后稳定期，不无限等待。 */
   function armBackground(rootId: string, state: RootState): void {
     if (state.backgroundTimer !== undefined) return
     state.backgroundDeadlineAt = timers.now() + BACKGROUND_WAIT_TIMEOUT_MS
@@ -369,14 +384,54 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     const delayMs = waitsSubagents && hasDescendant(rootId) ? TREE_SETTLE_MS : SETTLE_MS
     resetCandidate(state)
     state.phase = 'settling'
+    state.settleOrigin = 'initial'
     state.settleDeadlineAt = timers.now() + delayMs
     state.settleTimer = timers.setTimer(() => {
-      if (roots.get(rootId) !== state || state.phase !== 'settling') return
+      if (roots.get(rootId) !== state || state.phase !== 'settling' || state.settleOrigin !== 'initial') return
       expireSettle(rootId, state)
     }, delayMs)
   }
 
-  /** 等待期重判：两个等待条件并行检查，都不成立即发出；根重新运行由调用方取消。 */
+  /** 后稳定期：清掉稳定窗口与后台计时但保留已超时任务集合，固定等待 1200ms。 */
+  function armPostWaitSettle(rootId: string, state: RootState): void {
+    clearSettle(state)
+    clearBackground(state)
+    state.backgroundDeadlineAt = undefined
+    state.phase = 'settling'
+    state.settleOrigin = 'postWait'
+    state.waitingSubagents = false
+    state.waitingJobs = false
+    state.settleDeadlineAt = timers.now() + POST_WAIT_SETTLE_MS
+    state.settleTimer = timers.setTimer(() => {
+      if (roots.get(rootId) !== state || state.phase !== 'settling' || state.settleOrigin !== 'postWait') return
+      expirePostWait(rootId, state)
+    }, POST_WAIT_SETTLE_MS)
+  }
+
+  /** 后稳定期到期：按当前配置与当前活跃 jobId 集重判等待条件，均不成立才发一次。 */
+  function expirePostWait(rootId: string, state: RootState): void {
+    clearSettle(state)
+    if (state.phase !== 'settling' || state.settleOrigin !== 'postWait') return
+    if (state.rootRunning) {
+      resetCandidate(state)
+      return
+    }
+    const config = configOf()
+    const waitsSubagents = flagOf(config.waitForSubagents, CONFIG_DEFAULTS.waitForSubagents)
+    const waitsBackground = flagOf(config.waitForBackground, CONFIG_DEFAULTS.waitForBackground)
+    const waitingSubagents = waitsSubagents && descendantRunning(rootId)
+    const waitingJobs = waitsBackground && hasUntimedOutJobs(rootId, state)
+    if (!waitingSubagents && !waitingJobs) {
+      emitCompleted(rootId, state)
+      return
+    }
+    state.phase = 'waiting'
+    state.waitingSubagents = waitingSubagents
+    state.waitingJobs = waitingJobs
+    if (waitingJobs) armBackground(rootId, state)
+  }
+
+  /** 等待期重判：两个等待条件并行检查，最后一个清空即进入后稳定期；根重新运行由调用方取消。 */
   const reconcileWaiting = (rootId: string, state: RootState): void => {
     if (state.phase !== 'waiting') return
     if (state.rootRunning) {
@@ -387,11 +442,10 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     const waitsSubagents = flagOf(config.waitForSubagents, CONFIG_DEFAULTS.waitForSubagents)
     const waitsBackground = flagOf(config.waitForBackground, CONFIG_DEFAULTS.waitForBackground)
     state.waitingSubagents = waitsSubagents && descendantRunning(rootId)
-    const jobsActive = waitsBackground && rootJobs(rootId) > 0
-    state.waitingJobs = jobsActive && !state.jobsTimedOut
+    state.waitingJobs = waitsBackground && hasUntimedOutJobs(rootId, state)
     if (state.waitingJobs) armBackground(rootId, state)
     else dropBackground(state)
-    if (!state.waitingSubagents && !state.waitingJobs) emitCompleted(rootId, state)
+    if (!state.waitingSubagents && !state.waitingJobs) armPostWaitSettle(rootId, state)
   }
 
   const reconcileAll = (): void => {
@@ -400,13 +454,14 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
 
   const createRootState = (running: boolean): RootState => ({
     phase: 'idle',
+    settleOrigin: 'initial',
     armed: running,
     rootRunning: running,
     settleDeadlineAt: 0,
     waitingSubagents: false,
     waitingJobs: false,
     backgroundDeadlineAt: undefined,
-    jobsTimedOut: false,
+    timedOutJobIds: new Set<string>(),
     settleTimer: undefined,
     backgroundTimer: undefined,
   })
@@ -446,6 +501,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
 
   const ingestSnapshot = (signal: Extract<HostSignal, { type: 'snapshot' }>): void => {
     jobsAvailable = signal.jobsAvailable
+    if (!jobsAvailable) activeJobs.clear()
     for (const meta of signal.sessions) {
       upsertSession(meta.sessionId, meta.origin, meta.running, meta.parentId)
     }
@@ -481,9 +537,11 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
   const ingestJobs = (signal: Extract<HostSignal, { type: 'jobs' }>): void => {
     jobsAvailable = signal.available
     if (!signal.available) {
-      jobCounts.clear()
-    } else if (signal.sessionId !== undefined) {
-      jobCounts.set(signal.sessionId, Math.max(0, signal.activeCount))
+      activeJobs.clear()
+    } else if (signal.jobIds.length === 0) {
+      activeJobs.delete(signal.sessionId)
+    } else {
+      activeJobs.set(signal.sessionId, new Set(signal.jobIds))
     }
     reconcileAll()
   }
@@ -535,12 +593,12 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
       }
       for (const [rootId, state] of [...roots]) {
         if (state.phase === 'settling' && state.settleDeadlineAt <= now) {
-          expireSettle(rootId, state)
+          if (state.settleOrigin === 'postWait') expirePostWait(rootId, state)
+          else expireSettle(rootId, state)
           continue
         }
         if (
           state.phase === 'waiting' &&
-          !state.jobsTimedOut &&
           state.backgroundDeadlineAt !== undefined &&
           state.backgroundDeadlineAt <= now
         ) {
@@ -559,7 +617,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
       pendings.clear()
       roots.clear()
       sessions.clear()
-      jobCounts.clear()
+      activeJobs.clear()
     },
   }
 }

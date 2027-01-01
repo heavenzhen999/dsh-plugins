@@ -125,10 +125,10 @@ function readSessionCatalog(ctx: HostSignalSourceContext): readonly HostSessionM
 /** 建信号源：立即尝试订阅宿主事件，返回按需读取与释放的句柄。 */
 export function createHostSignalSource(ctx: HostSignalSourceContext): HostSignalSource {
   let disposed = false
-  let sessionEventsAvailable = false
+  let jobsAvailable = false
   const listeners = new Set<(signal: HostSignal) => void>()
   const questionKeys = new Set<string>()
-  const jobCounts = new Map<string, number>()
+  const activeJobs = new Map<string, Set<string>>()
   const disposers: Array<() => void> = []
 
   const warn = (message: string): void => {
@@ -139,15 +139,17 @@ export function createHostSignalSource(ctx: HostSignalSourceContext): HostSignal
     }
   }
 
+  const deliver = (listener: (signal: HostSignal) => void, signal: HostSignal): void => {
+    try {
+      listener(signal)
+    } catch (error) {
+      warn(`提醒信号监听器抛错：${String(error)}`)
+    }
+  }
+
   const publish = (signal: HostSignal): void => {
     if (disposed) return
-    for (const listener of [...listeners]) {
-      try {
-        listener(signal)
-      } catch (error) {
-        warn(`提醒信号监听器抛错：${String(error)}`)
-      }
-    }
+    for (const listener of [...listeners]) deliver(listener, signal)
   }
 
   const connect = (event: string, handler: (...args: unknown[]) => void): boolean => {
@@ -162,10 +164,21 @@ export function createHostSignalSource(ctx: HostSignalSourceContext): HostSignal
     }
   }
 
-  const applyJobDelta = (owner: string, delta: number): void => {
-    const next = Math.max(0, (jobCounts.get(owner) ?? 0) + delta)
-    jobCounts.set(owner, next)
-    publish({ type: 'jobs', sessionId: owner, activeCount: next, available: true })
+  const applyJob = (owner: string, jobId: string, registered: boolean): void => {
+    let active = activeJobs.get(owner)
+    if (active === undefined) {
+      if (!registered) {
+        publish({ type: 'jobs', sessionId: owner, jobIds: [], available: true })
+        return
+      }
+      active = new Set()
+      activeJobs.set(owner, active)
+    }
+    if (registered) active.add(jobId)
+    else active.delete(jobId)
+    const jobIds = [...active]
+    if (active.size === 0) activeJobs.delete(owner)
+    publish({ type: 'jobs', sessionId: owner, jobIds, available: true })
   }
 
   const onSessionEvent = (...args: unknown[]): void => {
@@ -207,11 +220,13 @@ export function createHostSignalSource(ctx: HostSignalSourceContext): HostSignal
         return
       }
       case 'job/registered':
-        applyJobDelta(textOf(data.owner) ?? identity.sessionId, 1)
+      case 'job/settled': {
+        const jobId = textOf(data.jobId)
+        if (jobId === undefined) return
+        const owner = textOf(data.owner) ?? identity.sessionId
+        applyJob(owner, jobId, type === 'job/registered')
         return
-      case 'job/settled':
-        applyJobDelta(textOf(data.owner) ?? identity.sessionId, -1)
-        return
+      }
       default:
         return
     }
@@ -233,24 +248,26 @@ export function createHostSignalSource(ctx: HostSignalSourceContext): HostSignal
     })
   }
 
-  sessionEventsAvailable = connect('session/event', onSessionEvent)
+  jobsAvailable = connect('session/event', onSessionEvent)
   connect('agent/status', onAgentStatus)
 
   return {
     subscribe(listener) {
       listeners.add(listener)
+      if (!jobsAvailable) deliver(listener, { type: 'jobs', available: false })
       return () => {
         listeners.delete(listener)
       }
     },
     async snapshot() {
       if (disposed) return { type: 'snapshot', sessions: [], jobsAvailable: false }
-      return { type: 'snapshot', sessions: readSessionCatalog(ctx), jobsAvailable: sessionEventsAvailable }
+      return { type: 'snapshot', sessions: readSessionCatalog(ctx), jobsAvailable }
     },
     dispose() {
       if (disposed) return
       disposed = true
       listeners.clear()
+      activeJobs.clear()
       for (const disposer of disposers.splice(0)) {
         try {
           disposer()

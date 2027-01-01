@@ -9,7 +9,7 @@
 
 判定是**宿主唯一真相源**：`src/host/behaviors/*` 消费宿主信号，产出提醒决定，再经事件流帧下发给客户端。客户端不再做状态差分或计时。
 
-- **共享线协议真源** `src/shared/reminder-types.ts`：`HostSignal`（首帧快照 / 会话运行态 / 回合结束 / 挂起请求 / 后台任务）、`ReminderDecision`、`ReminderFrame`（`play` / `notify`）、`SINK_ROLES = ['play', 'notify']`、`SETTLE_MS = 250`、`TREE_SETTLE_MS = 1200`、`BACKGROUND_WAIT_TIMEOUT_MS = 30_000`、`createOccurrenceId()`、`reminderEventsEndpoint(role)`、固定通知标题与正文。
+- **共享线协议真源** `src/shared/reminder-types.ts`：`HostSignal`（首帧快照 / 会话运行态 / 回合结束 / 挂起请求 / 后台任务 `jobIds`）、`ReminderDecision`、`ReminderFrame`（`play` / `notify`，`notify` 带可选 `sessionTitle`）、`SINK_ROLES = ['play', 'notify']`、`SETTLE_MS = 250`、`TREE_SETTLE_MS = 1200`、`POST_WAIT_SETTLE_MS = 1200`、`BACKGROUND_WAIT_TIMEOUT_MS = 30_000`、`createOccurrenceId()`、`reminderEventsEndpoint(role)`、`NOTIFICATION_TITLE` / `NOTIFICATION_BODIES` 与 `notificationBody(kind, sessionTitle?)`。
 - **事件与语种真源** `src/shared/sound.ts`：`eventKinds = ['completed', 'question', 'approval']`（schema、字段单表、语音路由 `kind` 白名单、事件表都从它投影）；`langs = ['zh', 'en']`（内置语音目录名、i18n 字典与语音路由 `lang` 白名单同源）。
 - **事件表**：
 
@@ -19,20 +19,21 @@
 | `question`  | 开       | agent 提问，等待你回答                   |
 | `approval`  | 开       | agent 请求授权                           |
 
-- **信号源** `src/host/behaviors/signal-source.ts`：唯一直接调 `ctx.on` / `ctx.get` 的 host 模块。订阅 `session/event`（`turn/end`、`approval/asked`、`approval/decided`、`tool/call` + `tool/result`（提问工具白名单 `ask_user_question`）、`job/registered` / `job/settled`）与 `agent/status`（`{ status, agent }`）；首帧快照读 `ctx.get('sessions').list()` 与 `ctx.get('agents').list()` 建立基线（已有运行 / 挂起不触发提醒）。每类信号带 `available` 标记，服务或事件缺失时置不可用、绝不抛错；`dispose()` 释放全部自建订阅。
+- **信号源** `src/host/behaviors/signal-source.ts`：唯一直接订阅宿主事件并读取会话/任务服务的 host 模块（标题读取由 `SessionTitleLookup` 独占）。订阅 `session/event`（`turn/end`、`approval/asked`、`approval/decided`、`tool/call` + `tool/result`（提问工具白名单 `ask_user_question`）、`job/registered` / `job/settled`）与 `agent/status`（`{ status, agent }`）；首帧快照读 `ctx.get('sessions').list()` 与 `ctx.get('agents').list()` 建立基线（已有运行 / 挂起不触发提醒）。后台任务按 `data.jobId` 归并：`job/registered` 加入、`job/settled` 移除，`data.owner` 归属会话（缺失时回退事件会话），每次变化发布该会话当前完整活跃 `jobIds` 集合；缺 `jobId` 的结构异常事件忽略、不伪造任务；`jobs` 不可用时发布 `available=false` 并清空集合。每类信号带 `available` 标记，服务或事件缺失时置不可用、绝不抛错；`dispose()` 释放全部自建订阅。
 - **会话来源归一**：`session.header.parentSession` 有值、或 `header.origin === 'subagent'`、或 `delegationDepth > 0` → `subagent`；会话头缺失 → `unknown`；其余 `main`。只有 `origin === 'main'` 的会话建立候选与挂起记录，子 Agent 与未知来源静默。
-- **完成提醒**（`reminder-engine.ts`）：主会话根按「子树内任一会话 `running` 即整树忙」聚合；由忙转闲且本段空闲跑过根自身才开稳定窗口（无后代或「等待子 Agent」关闭 → `SETTLE_MS`；有后代且开启 → `TREE_SETTLE_MS`），到期重新确认空闲才发出，同一段空闲最多一声，窗口内重新变忙即取消。「等待后台任务」开启且该根仍有后台任务时进入等待，`BACKGROUND_WAIT_TIMEOUT_MS` 到期强制发出一次；「等待子 Agent」开启且后代仍在运行时等待，后代结束后发出。等待期间任一会话重新运行即取消候选，下一次空闲重新判定。
+- **完成提醒**（`reminder-engine.ts`）：主会话根按「子树内任一会话 `running` 即整树忙」聚合；由忙转闲且本段空闲跑过根自身才开初始稳定窗口（无后代或「等待子 Agent」关闭 → `SETTLE_MS = 250`；有后代且开启 → `TREE_SETTLE_MS = 1200`），到期重新确认空闲：无等待条件即发出，有则进入等待，同一段空闲最多一声。「等待后台任务」开启且该根仍有未超时后台任务时进入等待，`BACKGROUND_WAIT_TIMEOUT_MS = 30_000` 从进入后台等待起算；「等待子 Agent」开启且后代仍在运行时等待；信息不可用按无对应任务处理，不额外等待。等待中最后一个等待条件清空（后代结束、无未超时后台任务、配置关闭等待条件）或后台超时后，不立即发出，改为进入固定 `POST_WAIT_SETTLE_MS = 1200` 的后稳定期（与初始窗口互不替代）：期内主会话根重新运行即取消本轮候选，后代开始运行或新后台任务不取消也不重置计时器；到期按当前配置与当前活跃 `jobIds` 重判，子 Agent 运行或有未超时后台任务则回等待（必要时重新布防 30 秒计时），都不成立才发出一次。后台超时时把该根当时全部活跃 `jobId` 记入 `timedOutJobIds`：这些任务之后即使仍活跃或反复上报 `jobs` 也不再触发等待、不重复提醒；超时后新注册/新进入活跃集合的 `jobId` 不在集合中，仍作为等待条件。超时发生时若仍有子 Agent 运行则保持等待，等其结束后再走 1200 毫秒后稳定期；`emitCompleted` 重置候选时清空集合，下一次主会话运行开启新候选。等待中或后稳定期内主会话根重新运行即取消候选，待再次空闲重新判定；同一段空闲不重复提醒。
 - **挂起提醒**：只为 `origin === 'main'` 的会话建立记录，同一请求标识（`kind` + `key`）只发一次初始提醒，新 key 替换旧 key 并重置计时；「未处理重复提醒」按 `repeatIntervalMinutes`（`0` 关闭 / `5` / `10` / `15` / `30` 分钟）从最近一次提醒时间起排期，请求被回答、拒绝、取消或回合中止即撤计时。完成事件不进入重复分支。
 - **统一出口门禁**：任何输出先过事件开关（`config[kind].enabled !== false`）、静音时段命中判定与系统提醒开关，被拦下即该次不发出且不补发；静音期间的重复到期同样不发。`ReminderDecision` 的 `sound` / `system` 已含门禁结果，`occurrenceId` 每次生成且全局唯一。
 - **判重**：引擎拒绝对同一请求重复首响；分派器（`dispatcher.ts`）按 `occurrenceId` 去重，记录上限 `DISPATCHED_OCCURRENCE_LIMIT = 256` 条，按插入序淘汰。
-- **计时**：稳定窗口、重复提醒与后台超时全部走注入的 `TimerPort`（`now` / `setTimer` / `clearTimer`），生产实现是组合根内的 `SYSTEM_TIMERS`（宿主时钟 + `unref`，不拖住宿主退出）；`dispose()` 清空全部计时器。
+- **计时**：初始稳定窗口、后稳定窗口、重复提醒与后台超时全部走注入的 `TimerPort`（`now` / `setTimer` / `clearTimer`），生产实现是组合根内的 `SYSTEM_TIMERS`（宿主时钟 + `unref`，不拖住宿主退出）；`dispose()` 清空全部计时器。
+- **系统通知标题与回落**：标题只在通知投递时生成，不进入 `ReminderDecision`，不参与声音判定与播放（当前查看的会话完成时照常响铃）。`SystemNotifier.notify` 按 `frame.sessionId` 调用注入的 `resolveSessionTitle` 一次（生产由 `SessionTitleLookup` 提供：`ctx.get('sessions').get(sessionId)` 取活会话，再用 `ctx.get('sessionTitle').get(session)` 取最新快照的 `title`；不缓存、不订阅、不写回）；任一服务缺失、会话不活跃、快照缺失、`title` 非字符串或读取抛错一律按无标题处理，绝不抛错。`normalizeNotificationTitle` 把控制字符（C0/C1 与双向嵌入/覆盖控制符 U+202A–U+202E、U+2066–U+2069）替换为空格，连续空白折叠为单个空格并去首尾空白；结果为空返回 `undefined`；超过 `MAX_NOTIFICATION_TITLE_CHARS = 120` 个 Unicode 码点时截为前 119 个码点加 `…`。通知标题位固定为 `NOTIFICATION_TITLE = 'DeepSeek Harness'`，正文由共享 `notificationBody(kind, sessionTitle?)` 生成：有标题时为 `会话「<title>」已完成` / `会话「<title>」正在等待你的回答` / `会话「<title>」正在等待你的授权`，`sessionTitle` 为 `undefined` 或空串时回落 `NOTIFICATION_BODIES[kind]` 的固定文案。发给客户端 sink 的 `notify` 帧附可选 `sessionTitle`，回退宿主原生时把同一标题传入 `NativeNotifierPort.notify`；客户端通知桥用同一 `notificationBody` 生成正文并固定标题位，旧帧/无标题帧回落固定文案，标题缺失不跳过通知。通知内容只含规范化会话标题与提醒类型文案，不携带消息正文、凭据或会话日志。
 - **静音时段数学** `src/shared/quiet-hours.ts`：`parseQuietHours`（每行 `HH:MM-HH:MM`，非法行忽略）、`serializeQuietHours`、`isValidQuietRange`（起止相等非法）、`isQuietAt`（按注入时间、支持跨 00:00、起含止不含）、`MAX_QUIET_HOURS_TEXT_LENGTH = 1024`。
 
 ## 2 `/host` 端点
 
 `/host` = **宿主侧调用机制**（host realm），**不是**斜杠命令；命令面专指宿主 `ctx.commands.register` / 客户端 `ctx.commandUi.register`，本包两条都未用，也未向模型暴露任何工具。
 
-host 半区 `src/host/index.ts` 是组合根：`inject = ['webServer']`，从模块根原样再导出 `Config` schema 供 Host 派生设置表单；根代理 `src/index.ts` 只做 `export * from './host/index.ts'`。`apply(ctx, config?)` 在一个 `ctx.effect` 内装配播放集线器、系统通知通道、分派器、判定引擎与信号源，再用注入的集线器注册路由；`webServer` 缺失或 `register` 不是函数时只跳过路由注册、不抛错。卸载按注册逆序释放：路由 → 信号订阅 → 信号源 → 引擎 → 分派器 → 通知通道 → 集线器（关长连接）。
+host 半区 `src/host/index.ts` 是组合根：`inject = ['webServer']`，从模块根原样再导出 `Config` schema 供 Host 派生设置表单；根代理 `src/index.ts` 只做 `export * from './host/index.ts'`。`apply(ctx, config?)` 在一个 `ctx.effect` 内装配播放集线器、标题查询、系统通知通道（注入 `resolveSessionTitle`）、分派器、判定引擎与信号源，再用注入的集线器注册路由；`webServer` 缺失或 `register` 不是函数时只跳过路由注册、不抛错。卸载按注册逆序释放：路由 → 信号订阅 → 信号源 → 引擎 → 分派器 → 通知通道 → 集线器（关长连接）。
 
 **集线器唯一实例**：`PlaybackHub`（`dispatcher.ts` 的 `createPlaybackHub()`）由组合根创建，分派器、系统通知通道与事件流路由共用。路由的集线器形参必填，缺失注入属装配错误（类型面拦下），不存在「路由自建集线器」的分支。
 
@@ -85,22 +86,22 @@ host 半区 `src/host/index.ts` 是组合根：`inject = ['webServer']`，从模
   4. locale 接线：`setActiveLocale(ctx.locale.getLocale().active === 'zh' ? 'zh' : 'en')` 并订阅 `ctx.locale.subscribe(sync)`。
   5. 事件流桥：在同一个 `ctx.effect` 内 `createPlaybackBridge()`（`role=play`）与 `createNotificationBridge({ openSession: sessionOpenerOf(ctx) })`（`role=notify`）各自 `start()`，卸载时 `dispose()` 关连接。
 - **播放桥** `src/client/behaviors/playback-bridge.ts`：连 `reminderEventsEndpoint('play')` 的 `EventSource`，收到 `play` 帧校验字段后调 `playKindSound(kind, { volume })`（`volume` 为 0–100 配置刻度，播放链归一为 0–1）；按 `occurrenceId` 在本次连接内去重；`EventSource` 缺失或构造失败静默。
-- **通知桥** `src/client/behaviors/notification-bridge.ts`：连 `reminderEventsEndpoint('notify')`，收到 `notify` 帧用 `NOTIFICATION_TITLE` / `NOTIFICATION_BODIES[kind]` 构造浏览器 / Electron 通知；只读 `Notification.permission` 不请求，未授权或构造失败静默；点击调注入的 `openSession`，返回 false、Promise 拒绝或会话不存在都忽略。
-- **会话打开入口**：`sessionOpenerOf(ctx)` 每次点击现取 `ctx.get('sessions')` 并调 `open?.()`，服务缺失即不跳转且不报错。
+- **通知桥** `src/client/behaviors/notification-bridge.ts`：连 `reminderEventsEndpoint('notify')`，收到 `notify` 帧以 `NOTIFICATION_TITLE` 为固定标题位、以 `notificationBody(frame.kind, frame.sessionTitle)` 为正文构造浏览器 / Electron 通知；无 `sessionTitle` 的旧帧/无标题帧回落 `NOTIFICATION_BODIES[kind]` 固定文案，标题缺失不跳过通知，桥不读取或推导标题。只读 `Notification.permission` 不请求，未授权或构造失败静默；点击调注入的 `openSession`，返回 false、Promise 拒绝或会话不存在都忽略；按 `occurrenceId` 在本次连接内去重。
+- **会话打开入口**：`sessionOpenerOf(ctx)` 每次点击现取 `ctx.get('uiWorkspace')` 并调 `openSession?.()`，服务缺失即不跳转且不报错。
 - **国际化** `src/client/i18n/index.ts`：`NS`、`KEY`（键字面量只写一遍，`NotificationsKey = (typeof KEY)[keyof typeof KEY]`、`zh` / `en` 字典均 `satisfies Record<NotificationsKey, string>`，`dictionaries` 再锁 `Record<Lang, Record<NotificationsKey, string>>`；框架壳文案键取共享 `SHELL_KEY` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN`（复位按钮用宿主词典「恢复默认」）；`fmt` 从共享包再导出。
 - **样式垫片**：`src/client/contracts/css-modules.d.ts` 提供 `*.module.css` / `*.css` 模块声明；样式在 `src/client/components/settings/*.module.css`。
 
 ## 5 源码与测试布局
 
 - **入口与共用面**：`packages/dsh-session-notification/src/host/index.ts`（宿主组合根，原样再导出 `Config`）、`src/index.ts`（根代理）、`src/client/index.ts`（browser 组装根）；`src/shared/config.ts`（`CONFIG_DEFAULTS` / `ENTRY_ID`）、`src/shared/config-runtime.ts`（`readConfigValues`）、`src/shared/fields.ts`（字段单表与下拉取值域 `REPEAT_INTERVAL_MINUTES`）、`src/shared/protocol.ts`（两条端点路径与帧版本）、`src/shared/quiet-hours.ts`、`src/shared/reminder-types.ts`、`src/shared/sound.ts`、`src/shared/types/`（`config.ts` 只留 `ConfigValues` / `Config`，`domain.ts` 含 `RepeatIntervalMinutes`）。
-- **host 行为与路由**：`src/host/behaviors/config.ts`（`Config` schema）、`signal-source.ts`（`createHostSignalSource`）、`reminder-engine.ts`（`createReminderEngine`、`TimerPort`）、`dispatcher.ts`（`createPlaybackHub` / `createReminderDispatcher` / `PlaybackSink`）、`system-notifier.ts`（`createSystemNotifier` / `createNativeNotifier` / `createSessionNavigation` / `NavigationPort`）、`event-stream.ts`（`openEventStream`）；`src/host/routes/index.ts`（`makeRoutes`）、`voice.ts`、`events.ts`。
+- **host 行为与路由**：`src/host/behaviors/config.ts`（`Config` schema）、`signal-source.ts`（`createHostSignalSource`）、`reminder-engine.ts`（`createReminderEngine`、`TimerPort`）、`session-title.ts`（`createSessionTitleLookup`、`normalizeNotificationTitle`、`MAX_NOTIFICATION_TITLE_CHARS`）、`dispatcher.ts`（`createPlaybackHub` / `createReminderDispatcher` / `PlaybackSink`）、`system-notifier.ts`（`createSystemNotifier` / `createNativeNotifier` / `createSessionNavigation` / `NavigationPort`）、`event-stream.ts`（`openEventStream`）；`src/host/routes/index.ts`（`makeRoutes`）、`voice.ts`、`events.ts`。
 - **client 行为、设置与契约**：`src/client/behaviors/playback-bridge.ts`、`notification-bridge.ts`、`sounds.ts`（`playKindSound`、`previewKindSound`、`setMasterVolume`、`setActiveLocale`、`unlockAudio`）、`voice-cache.ts`、`custom-audio.ts`；`src/client/components/settings/settings-card.tsx`、`quiet-hours-editor.tsx` 与对应 `*.module.css`；`src/client/i18n/index.ts`；`src/client/contracts/css-modules.d.ts`。
 
 | 目录 / 文件                    | 职责                                                                                     |
 | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | `src/host/index.ts`            | host 组合根：`inject = ['webServer']`，装配判定链与两条路由，`loader/volatile-update` 驱动引擎重算 |
 | `src/index.ts`                 | 根代理：只做 `export * from './host/index.ts'`                                            |
-| `src/host/behaviors/`          | `config.ts`、`signal-source.ts`、`reminder-engine.ts`、`dispatcher.ts`、`system-notifier.ts`、`event-stream.ts` |
+| `src/host/behaviors/`          | `config.ts`、`signal-source.ts`、`reminder-engine.ts`、`session-title.ts`、`dispatcher.ts`、`system-notifier.ts`、`event-stream.ts` |
 | `src/host/routes/`             | `index.ts`（路由面清单）、`voice.ts`、`events.ts`                                         |
 | `src/shared/`                  | `config.ts`、`config-runtime.ts`、`fields.ts`、`protocol.ts`、`quiet-hours.ts`、`reminder-types.ts`、`sound.ts`、`types/` |
 | `src/client/behaviors/`        | `playback-bridge.ts`、`notification-bridge.ts`、`sounds.ts`、`voice-cache.ts`、`custom-audio.ts` |
@@ -114,7 +115,7 @@ host 半区 `src/host/index.ts` 是组合根：`inject = ['webServer']`，从模
 ### 测试布局
 
 - **测试基座**：`packages/dsh-session-notification/vitest.config.ts`；测试命令 `pnpm -C packages/dsh-session-notification test` 恒跑全包（`-- <name>` 过滤不生效）；需要 DOM 的 spec 用文件头 `// @vitest-environment jsdom` 切换；替身在 `tests/stubs/`（`dsh-host-webserver.ts`、`fake-indexeddb.ts`、`ui-primitives.ts`）。
-- **宿主判定与通道**：`tests/host/behaviors/reminder-engine.spec.ts`（完成候选、等待策略、重复链、静音门禁、配置重算）、`signal-source.spec.ts`（宿主事件到归一化信号的映射、服务缺失降级、首帧快照、订阅清理）、`dispatcher.spec.ts`（集线器单播与分派双通道）、`system-notifier.spec.ts`（通道选择、回退、点击导航与会话导航端口）、`config.spec.ts`（schema 九字段与默认值单一真源）、`scaffold.spec.ts`。
-- **宿主路由与装配**：`tests/host/routes/host-entry.spec.ts`（组合根：一次装配的连通性、volatile 重算、重入、卸载释放、缺 `webServer` 降级）、`voice.spec.ts`（语音端点的方法 / 参数 / 路径穿越 / 读失败 / 响应头 / `HEAD`，以及真实 `apply(ctx)` 装配）、`events.spec.ts`（事件流按角色登记、单播、断开与错误注销、`400` / `403` / `405` / `HEAD`、心跳、注入集线器）。
-- **客户端**：`tests/client/behaviors/playback-bridge.spec.ts`、`notification-bridge.spec.ts`、`sounds.spec.ts`（播放链、音量与语言）、`custom-audio.spec.ts`（IndexedDB 单槽读写与校验）、`tests/client/components/settings/settings.spec.tsx`（按包配置槽注册、九字段顺序与默认值、试听 / 上传、静音时段行校验、只读部署）、`tests/client-inject.spec.ts`（inject 契约与两桥装配）、`tests/client/i18n/config-page-keys.spec.ts`、`copy-audit.spec.ts`。
+- **宿主判定与通道**：`tests/host/behaviors/reminder-engine.spec.ts`（完成候选、等待策略、后稳定期与按 `jobId` 超时、重复链、静音门禁、配置重算）、`signal-source.spec.ts`（宿主事件到归一化信号的映射、后台任务 `jobIds` 集合、服务缺失降级、首帧快照、订阅清理）、`session-title.spec.ts`（标题读取、规范化/截断与缺失回落）、`dispatcher.spec.ts`（集线器单播与分派双通道）、`system-notifier.spec.ts`（通道选择、回退、点击导航与会话导航端口、标题文案/回落/转义）、`config.spec.ts`（schema 九字段与默认值单一真源）、`scaffold.spec.ts`。
+- **宿主路由与装配**：`tests/host/routes/host-entry.spec.ts`（组合根：一次装配的连通性、标题能力注入与卸载、volatile 重算、重入、卸载释放、缺 `webServer` 降级）、`host-playback-notification.spec.ts`（判定到播放/通知通道的端到端连接：标题正文与当前会话声音独立、后稳定期与超时后新任务等待）、`voice.spec.ts`（语音端点的方法 / 参数 / 路径穿越 / 读失败 / 响应头 / `HEAD`，以及真实 `apply(ctx)` 装配）、`events.spec.ts`（事件流按角色登记、单播、断开与错误注销、`400` / `403` / `405` / `HEAD`、心跳、注入集线器）。
+- **客户端**：`tests/client/behaviors/playback-bridge.spec.ts`、`notification-bridge.spec.ts`（通知展示、标题正文与无标题回落、点击与去重）、`sounds.spec.ts`（播放链、音量与语言）、`custom-audio.spec.ts`（IndexedDB 单槽读写与校验）、`tests/client/components/settings/settings.spec.tsx`（按包配置槽注册、九字段顺序与默认值、试听 / 上传、静音时段行校验、只读部署）、`tests/client-inject.spec.ts`（inject 契约与两桥装配）、`tests/client/i18n/config-page-keys.spec.ts`、`copy-audit.spec.ts`。
 - **共用面与元数据**：`tests/shared/config.spec.ts`、`quiet-hours.spec.ts`、`reminder-types.spec.ts`、`tests/index.spec.ts`（命名空间类型面）、`tests/locale-meta.spec.ts`、`tests/package-assets.spec.ts`（`files` 含 `assets` 与 6 个语音资产存在非空）。
