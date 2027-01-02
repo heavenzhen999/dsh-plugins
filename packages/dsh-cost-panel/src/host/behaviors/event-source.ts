@@ -1,10 +1,10 @@
 /**
- * `session/event` → 用量样本：优先取 `data.usage`，否则取 `data.stream` 尾部的 usage chunk。
+ * 宿主会话事件的宽松形状与样本抽取辅助：统一读取 `data.usage` / stream 尾部 usage chunk，判定 `finish` chunk 并解析原始 usage 计数字段。
  *
  * @module dsh-cost-panel/host/behaviors/event-source
  */
 
-// 宿主事件的结构类型（刻意不 import 宿主 d.ts：不绑定 harness 版本）
+// 宿主事件与样本的结构类型（刻意不 import 宿主 d.ts：不绑定 harness 版本）
 
 /** 四桶 + 可选 reasoning；未上报 reasoning 时 `reasoningTokens` 键**不存在**。 */
 export interface BucketTotals {
@@ -12,6 +12,25 @@ export interface BucketTotals {
   cacheReadTokens: number
   cacheWriteTokens: number
   outputTokens: number
+  reasoningTokens?: number
+}
+
+/** 原始 usage 样本（宿主 `TokenUsage` 的宽松投影：字段可能缺失或非法，读取前交由 {@link usageCountsOf} 校验）。 */
+export interface UsageSampleLike {
+  inputTokens?: unknown
+  outputTokens?: unknown
+  cacheReadTokens?: unknown
+  cacheWriteTokens?: unknown
+  reasoningTokens?: unknown
+  [key: string]: unknown
+}
+
+/** 从原始 usage 样本读取并校验后的计数字段（cache 桶缺省为 `0`；reasoning 仅有限时出现）。 */
+export interface UsageSampleCounts {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
   reasoningTokens?: number
 }
 
@@ -27,10 +46,18 @@ export interface SessionMessageLike {
   source?: SessionSourceLike
 }
 
+/** `data.stream` 内单个 chunk 的宽松形状。 */
+export interface StreamChunkLike {
+  type?: string
+  usage?: unknown
+  text?: string
+  [key: string]: unknown
+}
+
 /** `data.stream` 的 compact record（官方 `AssistantStreamRecord` 的宽松投影）。 */
 export interface StreamRecordLike {
   type?: string
-  chunk?: { type?: string; usage?: unknown; text?: string } | null
+  chunk?: StreamChunkLike | null
 }
 
 /** `event.data`（只取本模块用到的字段）。 */
@@ -54,96 +81,81 @@ export interface SessionEventLike {
 /** `session/event` 的 listener（宿主 cordis `ctx.on` 的 handler 形参形状）。 */
 export type SessionEventHandler = (session: SessionLike, event: SessionEventLike) => void | Promise<void>
 
-/** `session` 参数（只取 id 与内存快照能力）。 */
+/** `session` 参数（只取 id）。 */
 export interface SessionLike {
   id: string
-  /** 官方 API：只读内存事件快照（已 deprecated；冷会话没有 Session 实例）。 */
-  snapshotEvents?(): SessionEventLike[]
 }
 
-const optNum = (value: unknown): number | undefined =>
+const finiteNumber = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
 
-/** 可选桶：缺失 → `0`（cache 桶语义明确，官方亦按 `?? 0` 处理）。 */
-const optBucket = (value: unknown): number => optNum(value) ?? 0
-
-/** `data.stream` 尾部 `usage` chunk 的原始 usage（无则 `undefined`）。 */
-function tailUsage(event: SessionEventLike): unknown {
-  const stream = event.data?.stream
+/** 从 `data.stream` 反向找最后一个 `chunk.type === type` 的 chunk（官方 `lastAssistantStreamChunk` 等价物）。 */
+function lastStreamChunk(
+  event: SessionEventLike | null | undefined,
+  type: 'usage' | 'finish',
+): StreamChunkLike | undefined {
+  const stream = event?.data?.stream
   if (!Array.isArray(stream)) return undefined
   for (let index = stream.length - 1; index >= 0; index -= 1) {
     const record = stream[index]
-    if (record?.type === 'chunk' && record.chunk?.type === 'usage') return record.chunk.usage
+    if (record?.type === 'chunk' && record.chunk?.type === type) return record.chunk
   }
   return undefined
 }
 
-/** 官方 `usageOf` 的等价物。 */
-export function usageOf(
-  event: SessionEventLike | null | undefined,
-): { buckets: BucketTotals; reported: boolean } | null {
-  if (!event || (event.type !== 'assistant/message' && event.type !== 'assistant/attempt')) return null
+const asSample = (value: unknown): UsageSampleLike | undefined =>
+  typeof value === 'object' && value !== null ? (value as UsageSampleLike) : undefined
 
-  const direct = event.type === 'assistant/message' ? event.data?.usage : undefined
-  const raw = direct !== undefined ? direct : tailUsage(event)
-  if (!raw || typeof raw !== 'object') return { buckets: zeroBuckets(), reported: false }
+/**
+ * 统一抽取 `assistant/message` 的 `data.usage` 与 `data.stream` 尾部 usage chunk。
+ * `assistant/message` 的 `data.usage` 已给出（含 `null`/非法值）时不回落 stream，与宿主 `usageOf` 一致。
+ */
+export function rawUsageOf(event: SessionEventLike | null | undefined): UsageSampleLike | undefined {
+  if (!event || (event.type !== 'assistant/message' && event.type !== 'assistant/attempt')) return undefined
+  if (event.type === 'assistant/message' && event.data?.usage !== undefined) return asSample(event.data.usage)
+  return asSample(lastStreamChunk(event, 'usage')?.usage)
+}
 
-  const usage = raw as Record<string, unknown>
-  const buckets: BucketTotals = {
-    uncachedInputTokens: optBucket(usage.inputTokens),
-    cacheReadTokens: optBucket(usage.cacheReadTokens),
-    cacheWriteTokens: optBucket(usage.cacheWriteTokens),
-    outputTokens: optBucket(usage.outputTokens),
+/** `event.data.stream` 中是否存在 `finish` chunk（不判定事件类型，调用方仅对 `assistant/attempt` 应用）。 */
+export function hasFinishChunk(event: SessionEventLike | null | undefined): boolean {
+  return lastStreamChunk(event, 'finish') !== undefined
+}
+
+/**
+ * 读取原始 usage 样本的计数字段：`inputTokens` / `outputTokens` 必填且有限，
+ * `cacheReadTokens` / `cacheWriteTokens` 缺失按 `0`，`reasoningTokens` 仅有限时出现；非法或非有限数字 → `undefined`。
+ */
+export function usageCountsOf(raw: unknown): UsageSampleCounts | undefined {
+  const sample = asSample(raw)
+  if (sample === undefined) return undefined
+
+  const inputTokens = finiteNumber(sample.inputTokens)
+  const outputTokens = finiteNumber(sample.outputTokens)
+  const cacheReadTokens =
+    sample.cacheReadTokens === undefined || sample.cacheReadTokens === null ? 0 : finiteNumber(sample.cacheReadTokens)
+  const cacheWriteTokens =
+    sample.cacheWriteTokens === undefined || sample.cacheWriteTokens === null
+      ? 0
+      : finiteNumber(sample.cacheWriteTokens)
+  if (
+    inputTokens === undefined ||
+    outputTokens === undefined ||
+    cacheReadTokens === undefined ||
+    cacheWriteTokens === undefined
+  ) {
+    return undefined
   }
-  const reasoning = optNum(usage.reasoningTokens)
-  if (reasoning !== undefined) buckets.reasoningTokens = reasoning
-  return { buckets, reported: true }
-}
 
-/** 全 0 四桶（无 `reasoningTokens` 键）。 */
-export function zeroBuckets(): BucketTotals {
-  return { uncachedInputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 }
-}
-
-/** 四桶全等（**不看** `reasoningTokens`：官方 `bucketsEqual` 等价物）。 */
-export function bucketsEqual(left: BucketTotals, right: BucketTotals): boolean {
-  return (
-    left.uncachedInputTokens === right.uncachedInputTokens &&
-    left.cacheReadTokens === right.cacheReadTokens &&
-    left.cacheWriteTokens === right.cacheWriteTokens &&
-    left.outputTokens === right.outputTokens
-  )
-}
-
-/** 四桶相加（**不**碰 `reasoningTokens`：它由调用方按同生共死规则单独处理）。 */
-export function addBuckets(target: BucketTotals, delta: BucketTotals): void {
-  target.uncachedInputTokens += delta.uncachedInputTokens
-  target.cacheReadTokens += delta.cacheReadTokens
-  target.cacheWriteTokens += delta.cacheWriteTokens
-  target.outputTokens += delta.outputTokens
-}
-
-/** 四桶相减（替换语义：总量 − 旧槽 + 新槽）。 */
-export function subtractBuckets(target: BucketTotals, delta: BucketTotals): void {
-  target.uncachedInputTokens -= delta.uncachedInputTokens
-  target.cacheReadTokens -= delta.cacheReadTokens
-  target.cacheWriteTokens -= delta.cacheWriteTokens
-  target.outputTokens -= delta.outputTokens
+  const counts: UsageSampleCounts = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
+  const reasoningTokens = finiteNumber(sample.reasoningTokens)
+  if (reasoningTokens !== undefined) counts.reasoningTokens = reasoningTokens
+  return counts
 }
 
 /** 事件 payload 的 `(turn, step)`；任一非有限 → `null`（幂等键不成立）。 */
 export function turnStepOf(event: SessionEventLike): { turn: number; step: number } | null {
-  const turn = optNum(event.data?.turn)
-  const step = optNum(event.data?.step)
+  const turn = finiteNumber(event.data?.turn)
+  const step = finiteNumber(event.data?.step)
   if (turn === undefined || step === undefined) return null
   return { turn, step }
-}
-
-/** 归因信息：`data.message.source.kind === 'model'` 时给 `{ provider, model }`。 */
-export function sourceOf(event: SessionEventLike): { provider: string; model: string } | null {
-  const source = event.data?.message?.source
-  if (source?.kind !== 'model') return null
-  const provider = typeof source.provider === 'string' && source.provider.length > 0 ? source.provider : 'unknown'
-  const model = typeof source.model === 'string' && source.model.length > 0 ? source.model : 'unknown'
-  return { provider, model }
 }

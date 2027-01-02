@@ -1,8 +1,8 @@
 /**
  * 客户端通知桥（browser 半区）：连上宿主通知事件流，收到通知帧就弹浏览器/Electron 通知。
  *
- * 通知标题位固定为共享应用名，正文由共享 `notificationBody` 按事件类型与可选会话标题生成，
- * 无标题帧回落共享固定文案；桥不读取也不推导会话标题。能力与权限只读不请求；不支持、被拒绝或构造失败一律静默返回。点击走注入的会话打开能力，
+ * 通知标题位固定为共享应用名，正文由共享 `notificationBody` 按事件类型、可选归一原因与会话标题生成；
+ * 标题、原因缺失或非法时回落对应固定文案。桥不读取也不推导会话标题。能力与权限只读不请求；不支持、被拒绝或构造失败一律静默返回。点击走注入的会话打开能力，
  * 返回 false、Promise 拒绝或会话不存在都忽略。通知帧按 occurrence 在本次连接内去重，卸载时
  * 关连接并清空去重。不读会话树、不判开关，也不 import host 文件。
  *
@@ -13,7 +13,9 @@ import {
   notificationBody,
   reminderEventsEndpoint,
   SINK_ROLES,
+  TURN_END_KINDS,
   type SinkRole,
+  type TurnEndKind,
 } from '../../shared/reminder-types.ts'
 import { eventKinds, type EventKind } from '../../shared/sound.ts'
 
@@ -56,6 +58,7 @@ interface NotifyFrame {
   readonly occurrenceId: string
   readonly sessionId: string
   readonly kind: EventKind
+  readonly reason?: TurnEndKind
   readonly sessionTitle?: string
 }
 
@@ -70,7 +73,12 @@ function isEventKind(value: unknown): value is EventKind {
   return typeof value === 'string' && (eventKinds as readonly string[]).includes(value)
 }
 
-/** 解析通知帧：类型不符、字段缺失或为空一律 null（静默丢弃，不猜测补齐）。 */
+/** 归一原因白名单：不在此列的取值只当作没有原因，不影响整帧的必需字段校验。 */
+function isTurnEndKind(value: unknown): value is TurnEndKind {
+  return typeof value === 'string' && (TURN_END_KINDS as readonly string[]).includes(value)
+}
+
+/** 解析通知帧：必需字段类型不符或为空一律 null；可选原因不是白名单成员时忽略该字段。 */
 function parseNotifyFrame(raw: unknown): NotifyFrame | null {
   if (typeof raw !== 'string') return null
   let value: unknown
@@ -86,10 +94,15 @@ function parseNotifyFrame(raw: unknown): NotifyFrame | null {
   if (typeof occurrenceId !== 'string' || occurrenceId === '') return null
   if (typeof sessionId !== 'string' || sessionId === '') return null
   if (!isEventKind(kind)) return null
+  const { reason } = frame
   const sessionTitle = typeof frame.sessionTitle === 'string' ? frame.sessionTitle : undefined
-  return sessionTitle === undefined
-    ? { occurrenceId, sessionId, kind }
-    : { occurrenceId, sessionId, kind, sessionTitle }
+  return {
+    occurrenceId,
+    sessionId,
+    kind,
+    ...(isTurnEndKind(reason) ? { reason } : {}),
+    ...(sessionTitle === undefined ? {} : { sessionTitle }),
+  }
 }
 
 /** 取全局通知构造面：缺失或不是构造器即视为不支持，返回 null 由调用方静默跳过。 */
@@ -141,7 +154,7 @@ export function createNotificationBridge(options: NotificationBridgeOptions = {}
     let notification: NotificationLike
     try {
       notification = createNotification(NOTIFICATION_TITLE, {
-        body: notificationBody(frame.kind, frame.sessionTitle),
+        body: notificationBody(frame.kind, frame.sessionTitle, frame.reason),
       })
     } catch {
       return // 构造失败静默：不支持或被拒绝的能力面不外抛

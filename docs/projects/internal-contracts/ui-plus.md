@@ -10,35 +10,24 @@
 现行实现是**静态 CSS Module**（`ui-plus.module.css` 随 client 构建打包，经 CSS Modules 生成局部类名），不创建运行期 `<style>` 标签；激活类名 `ARMED_CLASS` 挂在 `<html>` 元素上（`document.documentElement`），只有带该激活作用域的三组规则生效。开关由 client 入口在 apply
 期按初始 `enabled` 调用 `installUiPlusStyles` 挂载、卸载时摘除激活类名；设置卡保存后经 `setUiPlusStylesEnabled` 命令式同步。关闭时激活类名被摘掉，全部修正回退上游值；有 DOM 的测试固化 `document.querySelectorAll('style').length === 0`。
 
-选择器表（每条选择器前都有 `.armed` 激活作用域前缀；`.armed` 为 CSS Modules 生成的局部类名）：
+选择器表（选择器列逐字抄自 `ui-plus.module.css`，均带 `.armed` 激活作用域前缀；`.armed` 为 CSS Modules 生成的局部类名）：
 
-- **1**
-  - 目标：侧边栏 logo 行高度
-  - 选择器：`[class*="logoRow"]:not([class*="collapsed"] *)`
-  - 声明：`height: auto`
-- **2**
-  - 目标：侧边栏 logo 行下边距
-  - 选择器：同上
-  - 声明：`margin-bottom: 0`
-- **3**
-  - 目标：New Session 按钮高度
-  - 选择器：`button[class*="newSession"]:not([class*="collapsed"] *)`
-  - 声明：`height: 30px`（配套 `padding: 4px 16px`，30−8=22=行盒高）
-- **4**
-  - 目标：New Session 按钮外边距
-  - 选择器：同上
-  - 声明：`margin: 0 2px 0px`
-- **5**
-  - 目标：脚部动作槽排布（`sidebar.footer.action`）
-  - 选择器：`[class*="footArea"]:not([class*="collapsed"] *) > [class*="footerActions"]`
-  - 声明：`flex-direction: column` + `gap: 4px` —— 该槽是横向 flex 且每个 occupant 自带 `width:100%`，两个 occupant 会挤成半宽；改纵向后「一插件一排」，`gap` 再给上下两排之间留 4px 行距（单 occupant 时 `gap` 无效果；间距挂在 `.footerActions` 而非上一层
-    `.footArea`，避免连带推开 Settings 区）。**祖先锚点不是装饰**：全仓另一处 `.footerActions`（`ui-user-questions` 的横向按钮排）绝不能动；`.footArea` 全仓仅核心 `SidebarRoot` 使用，是该条规则唯一合法祖先锚点；折叠态排除是为保住 rail 图标的居中横排
+| 目标 | 选择器 | 迁移状态 | 声明 |
+| --- | --- | --- | --- |
+| 侧边栏 logo 行：高度与下边距 | `.armed [class*='logoRow']:not([class*='collapsed'] *)` | 未迁移（无可替代的槽锚点，仍依赖上游局部类名 `logoRow`） | `height: auto` + `margin-bottom: 0` |
+| New Session 按钮：高度、外边距与内边距 | `.armed button[class*='newSession']:not([class*='collapsed'] *)` | 未迁移（槽内占用者形态未证实，仍依赖上游局部类名 `newSession`） | `height: 30px` + `margin: 0 2px 0px` + `padding: 4px 16px`（30−8=22=行盒高） |
+| 脚部动作槽排布（`sidebar.footer.action`） | `.armed :has(> [data-slot='sidebar.footer.action']):not([class*='collapsed'] *)` | 已迁移（以宿主槽锚点定位） | `flex-direction: column` + `gap: 4px` |
 
-- **零 `!important`**：靠特异度（含 `.armed` 作用域前缀后，几何三条 (0,3,0)，槽排布一条 (0,4,0)）取胜；不使用 `!important` 还因为会同时压过核心 `.collapsed .logoRow` / `.collapsed .newSession` 变体，破坏折叠 rail 的几何（必须保持上游的 36px / 12px）。折叠态下选择器不匹配，
+脚部一行为什么必须是纵向：该槽自身是横向 flex，且每个 occupant 自带 `width:100%`，两个 occupant 并排会各挤半宽；`flex-direction: column` 让「一插件一排」，`gap: 4px` 给上下两排之间留 4px 行距（单 occupant 时 `gap` 无效果）。间距挂在被命中的容器上而非它的祖先节点，避免连带推开 Settings 区。
+
+脚部一行为什么从容器侧命中：`sidebar.footer.action` 槽锚点是被命中容器的**直接子元素**（不是容器自身），故由外向内用 `:has(> …)` 命中；提问框的横向按钮排不含该锚点，不会被连带命中，折叠态由 `:not()` 段排除。
+
+每一项依赖失效后的后果与人工识别方式见失效登记面 [dsh-ui-plus 已知限制](../../limits/ui-plus.md)，本文不重复抄录。
+
+- **零 `!important`**：靠特异度取胜，三条规则的复合特异度逐条为：logo 行 (0,3,0)（`.armed` + `[class*='logoRow']` + `:not()` 段内的属性选择器）、New Session (0,3,1)（同上再加命中段的 `button` 元素选择器，第三位 +1）、脚部槽排布 (0,3,0)（`.armed` + `:has()` 取其括号内 `[data-slot='sidebar.footer.action']` 参数的特异度 + `:not()` 段内的属性选择器）。不使用 `!important` 还因为会同时压过核心 `.collapsed .logoRow` / `.collapsed .newSession` 变体，破坏折叠 rail 的几何（必须保持上游的 36px / 12px）。折叠态下选择器不匹配，
   核心 `.collapsed` 变体原样生效。
 - **零硬编码 hash**：只用 `[class*=...]` 后缀匹配命中核心 DOM（hash 由上游源文件绝对路径决定，升级可能变化）。
 - **总控**：样式修正只有设置卡的 `enabled` 总开关（默认开），没有逐项开关（取值硬编码在 `ui-plus.module.css`）；关闭时全部修正如数回退上游值。
-
 
 ## 2 配置内部契约
 

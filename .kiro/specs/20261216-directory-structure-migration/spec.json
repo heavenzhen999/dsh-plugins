@@ -31,5 +31,10 @@
     "task-back/complete-assertion.md",
     "task-back/verify-full.md",
     "task-back/evidence-manifest.md"
-  ]
+  ],
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-18",
+    "final_closeout": "task-back/complete-assertion.md"
+  }
 }

@@ -16,11 +16,11 @@
 }
 
 /**
- * 为什么限定 .footArea > 后代：全仓有两处 .footerActions，
- * 另一处是 ui-user-questions 的QuestionComposer（横向按钮排，绝不能动）；.footArea 则全仓仅 SidebarRoot 使用，
- * 是这条规则唯一的合法祖先锚点。
+ * 为什么以槽锚点定位：`sidebar.footer.action` 槽锚点是按钮排容器的直接子元素，
+ * 故用 `:has(>` 从容器侧命中它。只命中直接含该槽锚点的容器，提问框里的横向按钮排
+ * 不含该锚点，不受影响；宿主未渲染该锚点时规则静默不生效，折叠态由 `:not()` 段排除。
  */
-.armed [class*='footArea']:not([class*='collapsed'] *) > [class*='footerActions'] {
+.armed :has(> [data-slot='sidebar.footer.action']):not([class*='collapsed'] *) {
   flex-direction: column;
   gap: 4px;
 }

@@ -123,6 +123,12 @@ const SLIDER_SPEC: ConfigFieldSpec = {
   unit: '%',
 }
 
+/** 带提示文案的覆盖规格：提示位判据只看最终文案是否为空，四个自绘形态各要一份有文案的样本。 */
+const BOOLEAN_HINT_SPEC: ConfigFieldSpec = { ...BOOLEAN_SPEC, hintKey: 'settings.greetingHint' }
+const SELECT_HINT_SPEC: ConfigFieldSpec = { ...SELECT_SPEC, hintKey: 'settings.greetingHint' }
+const SLIDER_HINT_SPEC: ConfigFieldSpec = { ...SLIDER_SPEC, hintKey: 'settings.greetingHint' }
+const MULTILINE_HINT_SPEC: ConfigFieldSpec = { ...MULTILINE_SPEC, hintKey: 'settings.greetingHint' }
+
 const READONLY_SPEC: ConfigFieldSpec = { kind: 'readonly', labelKey: 'settings.currentState' }
 
 const READONLY_SECRET_SPEC: ConfigFieldSpec = {
@@ -485,7 +491,7 @@ describe('SettingsFieldRow 取词键 · 渲染期取词', () => {
     expect(options).toEqual(['en:settings.limitModeSoft', 'en:settings.limitModeHard'])
   })
 
-  it('键在字典里查不到时不上屏键名（说明位与标签都退化为空，不泄键名）', () => {
+  it('键在字典里查不到时不上屏键名（不建提示位、标签为空，不泄键名）', () => {
     const unmapped: ConfigFieldSpec = {
       kind: 'boolean',
       field: 'enabled',
@@ -495,8 +501,9 @@ describe('SettingsFieldRow 取词键 · 渲染期取词', () => {
     }
     mountRow(rowOf(unmapped, { value: false }))
 
+    // 缺键与「没登记 hintKey」走同一条判据：文案为空即不建节点，键名既不上说明位，也不再留一个空节点。
+    expect(host.querySelector('[data-settings-field-hint]')).toBeNull()
     expect(mustQuery('[data-settings-field-label]').textContent).toBe('')
-    expect(mustQuery('[data-settings-field-hint]').textContent).toBe('')
     expect(host.textContent).not.toContain('notInDictionary')
   })
 
@@ -914,6 +921,77 @@ const HOST_SHEET_CSS = `
 .zzz_invalid { color: currentColor; }
 `
 
+/** 提示位存在判据：节点存在 ⇔ 最终文案非空。带文案的规格用于证明「有文案仍渲染」。 */
+describe('SettingsFieldRow 提示位存在判据', () => {
+  let hostSheet: HTMLStyleElement
+
+  beforeEach(() => {
+    hostSheet = document.createElement('style')
+    hostSheet.textContent = HOST_SHEET_CSS
+    document.head.append(hostSheet)
+  })
+
+  afterEach(() => {
+    hostSheet.remove()
+  })
+
+  it('无提示文案的自绘形态不建提示位节点：壳内只剩标签与控件', () => {
+    mountRows([
+      rowOf(BOOLEAN_SPEC, { value: false }),
+      rowOf(SELECT_SPEC, { value: 'soft' }),
+      rowOf(SLIDER_SPEC, { value: 80 }),
+      rowOf(MULTILINE_SPEC, { value: '原文' }),
+    ])
+
+    expect(host.querySelectorAll('[data-settings-field-shell]')).toHaveLength(4)
+    expect(host.querySelector('[data-settings-field-hint]')).toBeNull()
+    // 节点不存在不等于标签也丢了：四行标签都还在（布尔行的标签在头行内）。
+    expect(host.querySelectorAll('[data-settings-field-label]')).toHaveLength(4)
+    const shells = [...host.querySelectorAll('[data-settings-field-shell]')]
+    expect(shells[0]?.children, '布尔壳里多出节点').toHaveLength(1)
+    for (const shell of shells.slice(1)) {
+      expect(shell.children, '非布尔壳里多余节点（标签 + 控件之外还有东西）').toHaveLength(2)
+    }
+  })
+
+  it('有提示文案的自绘形态仍渲染提示位：文案照取，类为宿主 hint 角色', () => {
+    mountRows([
+      rowOf(BOOLEAN_HINT_SPEC, { value: false }),
+      rowOf(SELECT_HINT_SPEC, { value: 'soft' }),
+      rowOf(SLIDER_HINT_SPEC, { value: 80 }),
+      rowOf(MULTILINE_HINT_SPEC, { value: '原文' }),
+    ])
+
+    const hints = [...host.querySelectorAll('[data-settings-field-hint]')]
+    expect(hints, '有文案却没建提示位').toHaveLength(4)
+    for (const hint of hints) {
+      expect(hint.textContent).toBe('一句问候')
+      expect(hint.className).toBe('zzz_hint')
+      expect(hint.getAttribute('data-invalid')).toBe('false')
+    }
+    // 布尔形态的另一处措辞入口与提示位同源：文案非空才挂 `title`。
+    expect(mustQuery('[data-host-switch]').getAttribute('title')).toBe('一句问候')
+  })
+
+  it('非法态必带文案：规格没有提示文案也建提示位，类切到宿主非法态角色', () => {
+    expect(LABELS.invalid.trim(), '非法态文案为空时判据会把原因吞掉').not.toBe('')
+    mountRows([
+      rowOf(BOOLEAN_SPEC, { value: false, invalid: true }),
+      rowOf(SELECT_SPEC, { value: 'soft', invalid: true }),
+      rowOf(SLIDER_SPEC, { value: 80, invalid: true }),
+      rowOf(MULTILINE_SPEC, { value: '原文', invalid: true }),
+    ])
+
+    const hints = [...host.querySelectorAll('[data-settings-field-hint]')]
+    expect(hints, '非法态没有建提示位').toHaveLength(4)
+    for (const hint of hints) {
+      expect(hint.textContent).toBe(LABELS.invalid)
+      expect(hint.className).toBe('zzz_invalid')
+      expect(hint.getAttribute('data-invalid')).toBe('true')
+    }
+  })
+})
+
 describe('SettingsFieldRow 宿主字段类借用（A-09）', () => {
   let hostSheet: HTMLStyleElement
 
@@ -928,7 +1006,11 @@ describe('SettingsFieldRow 宿主字段类借用（A-09）', () => {
   })
 
   it('三种自绘形态：字段壳 / 标签 / 控件 / 说明都挂宿主字段类', () => {
-    mountRows([rowOf(BOOLEAN_SPEC), rowOf(SELECT_SPEC, { value: 'soft' }), rowOf(MULTILINE_SPEC, { value: '原文' })])
+    mountRows([
+      rowOf(BOOLEAN_HINT_SPEC),
+      rowOf(SELECT_HINT_SPEC, { value: 'soft' }),
+      rowOf(MULTILINE_HINT_SPEC, { value: '原文' }),
+    ])
 
     for (const shell of host.querySelectorAll('[data-settings-field-shell]')) {
       expect(shell.className).toBe('zzz_field')
@@ -938,7 +1020,10 @@ describe('SettingsFieldRow 宿主字段类借用（A-09）', () => {
     }
     expect(mustQuery('[data-settings-select]').className).toBe('zzz_input')
     expect(mustQuery('[data-settings-textarea]').className).toBe('zzz_input')
-    for (const hint of host.querySelectorAll('[data-settings-field-hint]')) {
+    const hints = [...host.querySelectorAll('[data-settings-field-hint]')]
+    // 无固定文案的规格根本不建提示位：先钉节点数，下面的类断言才不会落进空集合里恒真。
+    expect(hints, '三行的提示位没有全部建出来').toHaveLength(3)
+    for (const hint of hints) {
       expect(hint.className).toBe('zzz_hint')
     }
   })
@@ -950,14 +1035,25 @@ describe('SettingsFieldRow 宿主字段类借用（A-09）', () => {
   })
 
   it('滑块形态：字段壳 / 标签 / 说明仍挂宿主字段类，范围输入与读数不挂宿主输入类', () => {
-    mountRow(rowOf(SLIDER_SPEC, { value: 80 }))
+    mountRow(rowOf(SLIDER_HINT_SPEC, { value: 80 }))
 
     expect(mustQuery('[data-settings-field-shell]').className).toBe('zzz_field')
     expect(mustQuery('[data-settings-field-label]').className).toBe('zzz_label')
+    // 说明位的类断言必须落在真有提示文案的规格上：无文案的规格不建节点，断言会空转。
     expect(mustQuery('[data-settings-field-hint]').className).toBe('zzz_hint')
     expect(mustQuery('input[type="range"]').className).toBe(css.slider)
     expect(mustQuery('input[type="range"]').className).not.toBe('zzz_input')
     expect(mustQuery('[data-settings-slider-value]').className).toBe(css.sliderValue)
+  })
+
+  it('开关形态：控件只挂共享定位类，不挂宿主字段类（开关样式来自宿主组件本身）', () => {
+    mountRow(rowOf(BOOLEAN_HINT_SPEC, { value: true }))
+
+    const toggle = mustQuery('[data-host-switch]')
+    expect(toggle.className, '开关没挂共享定位类').toBe(css.switchEnd)
+    expect(toggle.className, '开关挂了宿主输入类').not.toContain('zzz_input')
+    // 开关所在字段壳仍借用宿主字段类：控件与壳的类来源不同，两条证据各记一处。
+    expect(mustQuery('[data-settings-field-shell]').className).toBe('zzz_field')
   })
 })
 

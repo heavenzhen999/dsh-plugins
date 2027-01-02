@@ -1,22 +1,15 @@
 // @vitest-environment jsdom
-/** clip-action.spec.tsx — 剪藏建档与反馈。 */
+/** clip-action.spec.tsx — 剪藏建档引擎：打包、来源、保存反馈与提示渲染。 */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ERROR_KEY_BY_CODE, KEY, zh } from '../../../../src/client/i18n/index.ts'
 import {
-  CLIP_ACTION_TEST_ID,
-  type ClipSourceRole,
-  type ClipSelectionState,
-} from '../../../../src/client/components/panels/clip-action.ts'
-import {
   CLIP_BODY_MAX_LENGTH,
   buildClipCapture,
   buildClipDraft,
   createClipCapture,
-  mountClipAction,
-  type ClipActionMount,
-  type ClipActionMountShares,
+  type ClipCaptureShares,
   type ClipNotice,
   type ClipTextSelection,
 } from '../../../../src/client/components/panels/clip-action-capture.ts'
@@ -25,7 +18,6 @@ import type { PromptHubApiResult } from '../../../../src/client/behaviors/api.ts
 import { createClientShares } from '../../../../src/client/behaviors/shares.ts'
 import { PROMPT_DISPLAY_TITLE_LENGTH, type PromptEntry } from '../../../../src/shared/prompt-entry.ts'
 import type { CreatePromptRequest } from '../../../../src/shared/protocol.ts'
-import type { ClipAnchorDirection } from '../../../../src/shared/types/index.ts'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -42,80 +34,39 @@ const ENTRY: PromptEntry = {
   updatedAt: CAPTURED_AT,
 }
 
-interface ComposerSurfaces {
-  readonly setDraft: ReturnType<typeof vi.fn>
-  readonly openPanel: ReturnType<typeof vi.fn>
+const SELECTED_TEXT = '选中的聊天原文'
+
+function selectionOf(text: string, role: ClipTextSelection['role'] = null): ClipTextSelection {
+  return { text, role }
 }
 
-/** 本用例装配的剪藏实例，逐例回收，避免监听跨例泄漏。 */
-const live: ClipActionMount[] = []
-
-function badge(): HTMLElement | null {
-  return document.body.querySelector<HTMLElement>(`[data-testid="${CLIP_ACTION_TEST_ID}"]`)
-}
-
-function makeConversation(text = '选中的聊天原文  '): { root: HTMLElement; paragraph: HTMLElement } {
-  const root = document.createElement('div')
-  root.setAttribute('data-conversation-scroll', '')
+/** 造一份静态选区：引擎若仍自行清选区，这里会观察到 range 被清空。 */
+function seedSelection(): Text {
   const paragraph = document.createElement('p')
-  paragraph.textContent = text
-  root.append(paragraph)
-  document.body.append(root)
-  return { root, paragraph }
-}
-
-/** 把元素矩形钉成给定值（jsdom 的实测矩形恒为零，浮标定位需要可控输入）。 */
-function stubRect(element: Element, left: number, top: number, width: number, height: number): void {
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      left,
-      top,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
-      x: left,
-      y: top,
-      toJSON: () => ({}),
-    }),
-  })
-}
-
-function selectText(node: Text, start = 0, end = node.data.length): void {
+  const text = document.createTextNode(SELECTED_TEXT)
+  paragraph.append(text)
+  document.body.append(paragraph)
   const selection = document.getSelection()
   if (selection === null) throw new Error('jsdom 未提供 selection')
   selection.removeAllRanges()
   const range = document.createRange()
-  range.setStart(node, start)
-  range.setEnd(node, end)
+  range.selectNodeContents(paragraph)
   selection.addRange(range)
-  document.dispatchEvent(new Event('selectionchange'))
+  return text
 }
 
-function clickBadge(): void {
-  const element = badge()
-  if (element === null) throw new Error('浮标不在 DOM 里，点不到')
-  element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-}
-
-const RECT = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
-
-function selectionOf(text: string, role: ClipSourceRole = null): ClipSelectionState {
-  return { rect: RECT, text, role }
-}
-
-function mountClip(extras: Record<string, unknown> = {}): {
-  readonly mount: ClipActionMount
+interface CaptureSetup {
   readonly created: CreatePromptRequest[]
   readonly notices: ClipNotice[]
-  readonly surfaces: ComposerSurfaces
-} {
+  readonly onSaved: ReturnType<typeof vi.fn>
+  readonly capture: ReturnType<typeof createClipCapture>
+}
+
+function setupCapture(extras: Partial<ClipCaptureShares> = {}): CaptureSetup {
   const created: CreatePromptRequest[] = []
   const notices: ClipNotice[] = []
-  const surfaces: ComposerSurfaces = { setDraft: vi.fn(), openPanel: vi.fn() }
-  const shares = {
-    t: translate,
+  const onSaved = vi.fn()
+  const capture = createClipCapture({
     create: async (input: CreatePromptRequest): Promise<PromptHubApiResult<PromptEntry>> => {
       created.push(input)
       return { ok: true, value: ENTRY }
@@ -123,12 +74,11 @@ function mountClip(extras: Record<string, unknown> = {}): {
     notify: (notice: ClipNotice): void => {
       notices.push(notice)
     },
-    ...surfaces,
+    t: translate,
+    onSaved,
     ...extras,
-  }
-  const mount = mountClipAction(shares as unknown as ClipActionMountShares)
-  live.push(mount)
-  return { mount, created, notices, surfaces }
+  })
+  return { created, notices, onSaved, capture }
 }
 
 let container: HTMLDivElement
@@ -141,7 +91,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  while (live.length > 0) live.pop()?.dispose()
   act(() => {
     root?.unmount()
   })
@@ -217,91 +166,73 @@ describe('剪藏建档 · 来源标记', () => {
   it('空白选区不产出载荷（不建空条目）', () => {
     expect(buildClipCapture(selectionOf('   \n\t ', null), () => new Date(CAPTURED_AT))).toBeNull()
   })
-
-  it('buildClipCapture 接受文本与角色入参（无矩形）并保留角色与采集时间', () => {
-    const selection: ClipTextSelection = { text: '一句话', role: 'assistant' }
-    const composed = buildClipCapture(selection, () => new Date(CAPTURED_AT))
-    expect(composed?.payload.title).toBe('一句话')
-    expect(composed?.payload.body).toBe('一句话')
-    expect(composed?.payload.source).toEqual({ role: 'assistant', capturedAt: CAPTURED_AT })
-  })
 })
 
 describe('剪藏建档 · 保存与反馈', () => {
-  it('点浮标即建档：载荷含来源、给成功提示、清选区、关浮标，且不开面板不改草稿', async () => {
-    const { created, notices, surfaces } = mountClip({ now: () => new Date(CAPTURED_AT) })
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
-    expect(badge()).not.toBeNull()
-    expect(document.getSelection()?.rangeCount).toBe(1)
+  it('成功：载荷含来源与采集时间、给成功提示、刷新词库，且不自行清选区', async () => {
+    const { created, notices, onSaved, capture } = setupCapture({ now: () => new Date(CAPTURED_AT) })
+    seedSelection()
 
-    clickBadge()
-    await vi.waitFor(() => {
-      expect(notices).toHaveLength(1)
-    })
+    const outcome = await capture.save(selectionOf(`  ${SELECTED_TEXT}\n第二行  `, 'user'))
 
+    expect(outcome).toEqual({ ok: true, entry: ENTRY, truncated: false })
     expect(created).toHaveLength(1)
-    expect(created[0]?.body).toBe('选中的聊天原文')
-    expect(created[0]?.title).toBe('选中的聊天原文')
-    expect(created[0]?.source?.capturedAt).toBe(CAPTURED_AT)
+    expect(created[0]?.title).toBe(SELECTED_TEXT)
+    expect(created[0]?.body).toBe(`${SELECTED_TEXT}\n第二行`)
+    expect(created[0]?.source).toEqual({ role: 'user', capturedAt: CAPTURED_AT })
+    expect(notices).toEqual([{ tone: 'success', message: zh[KEY.clipSaved] }])
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onSaved).toHaveBeenCalledWith(ENTRY)
 
-    expect(notices[0]?.tone).toBe('success')
-    expect(notices[0]?.message).toBe(zh[KEY.clipSaved])
-    expect(notices[0]?.hint).toBeUndefined()
-
-    expect(document.getSelection()?.rangeCount).toBe(0)
-    expect(badge()).toBeNull()
-
-    expect(surfaces.openPanel).not.toHaveBeenCalled()
-    expect(surfaces.setDraft).not.toHaveBeenCalled()
+    // 收尾归动作组件（宿主 clearSelection/dismiss），引擎保留选区与入口。
+    expect(document.getSelection()?.rangeCount).toBe(1)
+    expect(document.getSelection()?.toString()).toBe(SELECTED_TEXT)
   })
 
   it('超 8000 码点：只存前 8000，并在提示里带上截断说明', async () => {
-    const { created, notices } = mountClip()
+    const { created, notices, capture } = setupCapture({ now: () => new Date(CAPTURED_AT) })
     const long = '长'.repeat(CLIP_BODY_MAX_LENGTH + 5)
-    const { paragraph } = makeConversation(long)
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
 
-    clickBadge()
-    await vi.waitFor(() => {
-      expect(notices).toHaveLength(1)
-    })
+    const outcome = await capture.save(selectionOf(long, 'assistant'))
 
     expect(Array.from(created[0]?.body ?? '')).toHaveLength(CLIP_BODY_MAX_LENGTH)
     expect(created[0]?.title).toBe('长'.repeat(PROMPT_DISPLAY_TITLE_LENGTH))
-    expect(notices[0]?.tone).toBe('success')
-    expect(notices[0]?.message).toBe(zh[KEY.clipSaved])
-    expect(notices[0]?.hint).toBe(zh[KEY.clipTruncated])
+    expect(notices).toEqual([{ tone: 'success', message: zh[KEY.clipSaved], hint: zh[KEY.clipTruncated] }])
+    expect(outcome).toEqual({ ok: true, entry: ENTRY, truncated: true })
   })
 
-  it('保存失败：不关浮标、不清选区，给可读错误文案', async () => {
+  it('失败：给可读错误文案、返回 error 键，保留选区且不建条目', async () => {
     const failure: PromptHubApiResult<PromptEntry> = {
       ok: false,
       error: { kind: 'write-failed', code: 'store-write-failed', key: ERROR_KEY_BY_CODE['store-write-failed'] },
     }
-    const { notices } = mountClip({ create: async () => failure })
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
+    const { created, notices, onSaved, capture } = setupCapture({ create: async () => failure })
+    seedSelection()
 
-    clickBadge()
-    await vi.waitFor(() => {
-      expect(notices).toHaveLength(1)
-    })
+    const outcome = await capture.save(selectionOf(SELECTED_TEXT, null))
 
-    expect(notices[0]?.tone).toBe('error')
-    expect(notices[0]?.message).toBe(zh[ERROR_KEY_BY_CODE['store-write-failed']])
-
-    expect(badge()).not.toBeNull()
+    expect(outcome).toEqual({ ok: false, error: { key: ERROR_KEY_BY_CODE['store-write-failed'] } })
+    expect(created).toEqual([])
+    expect(notices).toEqual([{ tone: 'error', message: zh[ERROR_KEY_BY_CODE['store-write-failed']] }])
+    expect(onSaved).not.toHaveBeenCalled()
     expect(document.getSelection()?.rangeCount).toBe(1)
   })
 
-  it('同一选区在飞期间连点两次只建一条', async () => {
+  it('空白文本：只给警告提示，不建条目、不刷新', async () => {
+    const { created, notices, onSaved, capture } = setupCapture()
+
+    const outcome = await capture.save(selectionOf('   \n\t ', null))
+
+    expect(outcome.ok).toBe(false)
+    expect(created).toEqual([])
+    expect(notices).toEqual([{ tone: 'warning', message: zh[KEY.clipNoSelection] }])
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('在飞期间连点两次只建一条（共用同一次请求）', async () => {
     const created: CreatePromptRequest[] = []
     let release: ((value: PromptHubApiResult<PromptEntry>) => void) | undefined
-    const { notices } = mountClip({
+    const { notices, capture } = setupCapture({
       create: (input: CreatePromptRequest) => {
         created.push(input)
         return new Promise<PromptHubApiResult<PromptEntry>>((resolve) => {
@@ -309,120 +240,28 @@ describe('剪藏建档 · 保存与反馈', () => {
         })
       },
     })
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
 
-    clickBadge()
-    clickBadge()
+    const first = capture.save(selectionOf(SELECTED_TEXT, null))
+    const second = capture.save(selectionOf(SELECTED_TEXT, null))
     await vi.waitFor(() => {
       expect(created).toHaveLength(1)
     })
-    expect(created).toHaveLength(1)
+    expect(second).toBe(first)
 
     release?.({ ok: true, value: ENTRY })
-    await vi.waitFor(() => {
-      expect(badge()).toBeNull()
-    })
+    await expect(first).resolves.toEqual({ ok: true, entry: ENTRY, truncated: false })
+    expect(created).toHaveLength(1)
     expect(notices).toHaveLength(1)
   })
 
   it('时钟缺省时取真实时间（不是写死常量）', async () => {
-    const { created, notices } = mountClip()
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
+    const { created, capture } = setupCapture()
 
-    clickBadge()
-    await vi.waitFor(() => {
-      expect(notices).toHaveLength(1)
-    })
+    await capture.save(selectionOf(SELECTED_TEXT, null))
 
     const capturedAt = created[0]?.source?.capturedAt ?? ''
     expect(capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
     expect(Math.abs(Date.now() - new Date(capturedAt).getTime())).toBeLessThan(60_000)
-  })
-})
-
-describe('剪藏建档 · ClipTextSelection 公共入参', () => {
-  it('createClipCapture.save 以文本与角色入参建档：成功提示、清选区、关浮标与刷新', async () => {
-    const created: CreatePromptRequest[] = []
-    const notices: ClipNotice[] = []
-    const onSaved = vi.fn()
-    const clearSelection = vi.fn()
-    const dismiss = vi.fn()
-    const capture = createClipCapture({
-      create: async (input: CreatePromptRequest): Promise<PromptHubApiResult<PromptEntry>> => {
-        created.push(input)
-        return { ok: true, value: ENTRY }
-      },
-      notify: (notice: ClipNotice): void => {
-        notices.push(notice)
-      },
-      t: translate,
-      now: () => new Date(CAPTURED_AT),
-      clearSelection,
-      dismiss,
-      onSaved,
-    })
-    const selection: ClipTextSelection = { text: '  一句话\n第二行  ', role: 'user' }
-    const outcome = await capture.save(selection)
-
-    expect(outcome).toEqual({ ok: true, entry: ENTRY, truncated: false })
-    expect(created).toHaveLength(1)
-    expect(created[0]?.title).toBe('一句话')
-    expect(created[0]?.body).toBe('一句话\n第二行')
-    expect(created[0]?.source).toEqual({ role: 'user', capturedAt: CAPTURED_AT })
-    expect(notices).toEqual([{ tone: 'success', message: zh[KEY.clipSaved] }])
-    expect(clearSelection).toHaveBeenCalledTimes(1)
-    expect(dismiss).toHaveBeenCalledTimes(1)
-    expect(onSaved).toHaveBeenCalledWith(ENTRY)
-  })
-})
-
-describe('剪藏浮标 · 手势', () => {
-  it('mousedown 阶段 preventDefault（真浏览器里 mousedown 会先折叠选区）', () => {
-    mountClip()
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectText(paragraph.firstChild as Text)
-
-    const element = badge()
-    expect(element).not.toBeNull()
-    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-    element?.dispatchEvent(down)
-
-    expect(down.defaultPrevented).toBe(true)
-    expect(badge()).not.toBeNull()
-  })
-})
-
-describe('剪藏浮标 · 网页挂载方向读取', () => {
-  it('未提供 getDirection 时网页浮标按默认方向 down 定位', () => {
-    mountClip()
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 40, 300, 120, 18)
-    selectText(paragraph.firstChild as Text)
-
-    const element = badge()
-    expect(element).not.toBeNull()
-    expect((element as HTMLElement).style.left).toBe('40px')
-    expect((element as HTMLElement).style.top).toBe('326px')
-  })
-
-  it('mountClipAction 把 getDirection 贯穿到浮标，方向切换后 recompute 按新方向重排', () => {
-    let direction: ClipAnchorDirection = 'down'
-    const { mount } = mountClip({ getDirection: () => direction })
-    const { paragraph } = makeConversation()
-    stubRect(paragraph, 200, 300, 120, 18)
-    selectText(paragraph.firstChild as Text)
-    expect(badge()?.style.left).toBe('200px')
-    expect(badge()?.style.top).toBe('326px')
-
-    direction = 'up'
-    mount.action.recompute()
-    expect(badge()?.style.left).toBe('200px')
-    expect(badge()?.style.top).toBe('264px')
   })
 })
 
@@ -454,8 +293,8 @@ describe('剪藏提示 · 渲染', () => {
   })
 })
 
-describe('建档成功的收尾不碰面板与草稿（8.2 评审 F-3：接真实通道后的鉴别力）', () => {
-  it('同一面板状态与同一数据适配器上：保存成功后未打开面板、未开表单、未改筛选，只刷新了词库', async () => {
+describe('建档成功的收尾不碰面板与草稿', () => {
+  it('接真实通道后：保存成功未打开面板、未开表单、未改筛选，只刷新了词库', async () => {
     const calls: Array<{ readonly url: string; readonly method: string }> = []
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : String(input)
@@ -478,7 +317,7 @@ describe('建档成功的收尾不碰面板与草稿（8.2 评审 F-3：接真�
 
     const shares = createClientShares()
     const notices: ClipNotice[] = []
-    const mount = mountClipAction({
+    const capture = createClipCapture({
       create: (input) => shares.api.create(input),
       notify: (notice) => notices.push(notice),
       t: translate,
@@ -487,11 +326,7 @@ describe('建档成功的收尾不碰面板与草稿（8.2 评审 F-3：接真�
       },
     })
 
-    const outcome = await mount.capture.save({
-      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
-      text: '选中的聊天原文',
-      role: null,
-    })
+    const outcome = await capture.save(selectionOf(SELECTED_TEXT, null))
 
     expect(outcome.ok).toBe(true)
     // `onSaved` 触发的刷新是异步的：等它落定再断言状态（否则断的是刷新之前那一帧）。
@@ -505,7 +340,6 @@ describe('建档成功的收尾不碰面板与草稿（8.2 评审 F-3：接真�
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
     expect(calls.some((call) => call.url.includes('/polish'))).toBe(false)
 
-    mount.dispose()
     vi.unstubAllGlobals()
   })
 })

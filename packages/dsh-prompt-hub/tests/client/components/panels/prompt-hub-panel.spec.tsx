@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
-/** prompt-hub-panel.spec.tsx — 浮层外壳的 portal 出口、几何、对话框语义与焦点/关闭语义。 */
+/** prompt-hub-panel.spec.tsx — 浮层外壳的槽内渲染、高度收口、对话框语义与焦点/关闭语义。 */
 import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PanelAnchorApi, PanelAnchorRect } from '../../../../src/client/behaviors/panel-anchor.ts'
+// 控件的读取口直接来自替身文件：宿主 package specifier 在 vitest 里被别名到同一模块，两侧因此是同一份状态。
+import {
+  anchoredMaxHeightCallsSnapshot,
+  resetAnchoredMaxHeight,
+  setAnchoredMaxHeight,
+} from '../../../stubs/ui-primitives.ts'
 import { createPanelState, type PanelStateApi } from '../../../../src/client/behaviors/panel-state.ts'
 import {
-  PANEL_GAP,
-  PANEL_MIN_HEIGHT,
-  VIEWPORT_EDGE,
+  PANEL_MAX_HEIGHT,
   PromptHubPanel,
   type PromptDraftActions,
   type PromptHubPanelProps,
@@ -26,43 +29,16 @@ interface ActEnv {
 }
 ;(globalThis as unknown as ActEnv).IS_REACT_ACT_ENVIRONMENT = true
 
-/** 实测态锚点：卡片左边缘 120、宽 640、上边缘 300（与 jsdom 的零值区分开）。 */
-const ANCHOR: PanelAnchorRect = { left: 120, width: 640, top: 300 }
-
-// 几何常量与生产同源（由 `packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-panel.tsx` 导出）：用例不复制数值，实现改口径后
-// 期望值不会悄悄漂移。
-
-interface AnchorHandle {
-  readonly api: PanelAnchorApi
-  push(rect: PanelAnchorRect | null): void
-  listenerCount(): number
-}
-
-function makeAnchor(initial: PanelAnchorRect | null): AnchorHandle {
-  let current = initial
-  const listeners = new Set<(rect: PanelAnchorRect | null) => void>()
-  return {
-    api: {
-      measure: () => current,
-      subscribe: (listener) => {
-        listeners.add(listener)
-        return () => {
-          listeners.delete(listener)
-        }
-      },
-    },
-    push(rect) {
-      current = rect
-      for (const listener of [...listeners]) listener(rect)
-    },
-    listenerCount: () => listeners.size,
-  }
+/** jsdom 没有布局：所有元素量到的矩形都是零值，面板必须照常渲染（需求 1.2）。 */
+function zeroRect(): DOMRect {
+  return { x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, toJSON: () => ({}) }
 }
 
 let container: HTMLDivElement
 let root: Root | undefined
 
 beforeEach(() => {
+  resetAnchoredMaxHeight()
   document.body.innerHTML = ''
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -163,7 +139,6 @@ function makeEntry(id: string, title: string, body: string, tags: readonly strin
 
 function mountPanelWith(
   options: {
-    readonly anchor?: AnchorHandle
     readonly state?: PanelStateApi
     readonly entries?: readonly PromptEntry[]
     readonly composer?: FakeComposer
@@ -178,13 +153,11 @@ function mountPanelWith(
   composer: FakeComposer
   rerenderEntries: (entries: readonly PromptEntry[]) => void
 } {
-  const anchor = options.anchor ?? makeAnchor(ANCHOR)
   const state = options.state ?? createPanelState()
   const composer = options.composer ?? makeComposer()
   state.setOpen(true)
   const renderPanel = (entries: readonly PromptEntry[]): ReactElement => (
     <PromptHubPanel
-      anchor={anchor.api}
       state={state}
       entries={entries}
       degraded={options.degraded ?? null}
@@ -208,13 +181,12 @@ function mountPanelWith(
   }
 }
 
-function mountPanel(anchor: AnchorHandle, open = true): PanelStateApi {
+function mountPanel(open = true): PanelStateApi {
   const state = createPanelState()
   if (open) state.setOpen(true)
   const composer = makeComposer()
   mount(
     <PromptHubPanel
-      anchor={anchor.api}
       state={state}
       entries={[]}
       inputActions={composer.actions}
@@ -223,13 +195,6 @@ function mountPanel(anchor: AnchorHandle, open = true): PanelStateApi {
     />,
   )
   return state
-}
-
-/** 挂载一份实测态面板（每个用例的默认起点）。 */
-function mountAnchored(rect: PanelAnchorRect | null = ANCHOR): AnchorHandle {
-  const anchor = makeAnchor(rect)
-  mountPanel(anchor)
-  return anchor
 }
 
 function dialogEl(): HTMLElement | null {
@@ -255,18 +220,29 @@ function typeInto(input: HTMLInputElement, value: string): void {
   })
 }
 
-describe('portal 出口与对话框语义', () => {
-  it('portal 到 body：浮层是 body 的直接子节点，挂载容器里没有它', () => {
-    mountAnchored()
+describe('槽内渲染与对话框语义', () => {
+  it('面板就地渲染，不经 portal 到 body：节点留在槽容器里', () => {
+    mountPanel()
 
     const dialog = mustDialog()
-    expect(dialog.parentElement).toBe(document.body)
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(dialog.parentElement).toBe(container)
+    expect(container.querySelector('[role="dialog"]')).toBe(dialog)
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     expect(dialog.dataset.testid).toBe('prompt-hub-panel')
   })
 
+  it('不再写定位形态与表面标记：无 data-panel-placement、无 data-prompt-hub-surface', () => {
+    mountPanel()
+
+    const dialog = mustDialog()
+    expect(dialog.getAttribute('data-panel-placement')).toBeNull()
+    expect(dialog.getAttribute('data-prompt-hub-surface')).toBeNull()
+    expect(document.querySelector('[data-panel-placement]')).toBeNull()
+    expect(document.querySelector('[data-prompt-hub-surface]')).toBeNull()
+  })
+
   it('标记为对话框语义：role="dialog"、aria-modal="false"，可读名取字典的面板标题', () => {
-    mountAnchored()
+    mountPanel()
 
     const dialog = mustDialog()
     expect(dialog.getAttribute('role')).toBe('dialog')
@@ -275,13 +251,11 @@ describe('portal 出口与对话框语义', () => {
   })
 
   it('可读名跟随传入的 t，而不是写死文案', () => {
-    const anchor = makeAnchor(ANCHOR)
     const state = createPanelState()
     state.setOpen(true)
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={anchor.api}
         state={state}
         entries={[]}
         inputActions={composer.actions}
@@ -297,7 +271,7 @@ describe('portal 出口与对话框语义', () => {
 
 describe('开合', () => {
   it('关闭态不渲染浮层，开启后出现、再关闭即消失', () => {
-    const state = mountPanel(makeAnchor(ANCHOR), false)
+    const state = mountPanel(false)
     expect(dialogEl()).toBeNull()
 
     act(() => {
@@ -312,116 +286,63 @@ describe('开合', () => {
   })
 })
 
-describe('几何：贴卡片上边缘、同宽、水平对齐', () => {
-  it('下边缘贴在卡片上边缘上方 8px，不遮挡输入框', () => {
-    mountAnchored()
+describe('高度收口：交给宿主 useAnchoredMaxHeight', () => {
+  it('把 hook 返回的高度写到根节点行内 maxHeight', () => {
+    setAnchoredMaxHeight(320)
+    mountPanel()
 
-    const dialog = mustDialog()
-    expect(dialog.dataset.panelPlacement).toBe('anchor')
-    const bottomEdge = window.innerHeight - px(dialog.style.bottom)
-    expect(bottomEdge).toBe(ANCHOR.top - PANEL_GAP)
+    expect(mustDialog().style.maxHeight).toBe('320px')
   })
 
-  it('高度上限收在视口内：内容超高走内部滚动，外壳不越出视口顶部', () => {
-    mountAnchored()
+  it('hook 不给受控值时不另设上限：cap 占位等于 PANEL_MAX_HEIGHT', () => {
+    mountPanel()
 
-    const dialog = mustDialog()
-    const maxHeight = px(dialog.style.maxHeight)
-    const bottomEdge = window.innerHeight - px(dialog.style.bottom)
-    expect(maxHeight).toBe(ANCHOR.top - PANEL_GAP - PANEL_GAP)
-    expect(maxHeight + px(dialog.style.bottom) + PANEL_GAP).toBeLessThanOrEqual(window.innerHeight)
-    expect(bottomEdge - maxHeight).toBeGreaterThan(0)
-    expect(dialog.querySelector('[data-testid="prompt-hub-panel-content"]')).not.toBeNull()
+    expect(PANEL_MAX_HEIGHT).toBe(10000)
+    expect(px(mustDialog().style.maxHeight)).toBe(PANEL_MAX_HEIGHT)
   })
 
-  it('宽度取自锚定实测宽度（误差 ≤2px），左边缘与锚点水平对齐', () => {
-    mountAnchored()
-
-    const dialog = mustDialog()
-    expect(Math.abs(px(dialog.style.width) - ANCHOR.width)).toBeLessThanOrEqual(2)
-    expect(px(dialog.style.left)).toBe(ANCHOR.left)
-    expect(dialog.style.top).toBe('')
-  })
-
-  it('锚点推来新矩形后宽度与位置跟随，卸载时退订', () => {
-    const anchor = mountAnchored()
-
-    act(() => {
-      anchor.push({ left: 40, width: 512, top: 420 })
-    })
-
-    const dialog = mustDialog()
-    expect(Math.abs(px(dialog.style.width) - 512)).toBeLessThanOrEqual(2)
-    expect(px(dialog.style.left)).toBe(40)
-    expect(window.innerHeight - px(dialog.style.bottom)).toBe(420 - PANEL_GAP)
-    expect(anchor.listenerCount()).toBe(1)
-
-    unmount()
-    expect(anchor.listenerCount()).toBe(0)
-  })
-})
-
-describe('几何：无有效几何不渲染、极端矩形收口', () => {
-  it('锚点返回 null 时不渲染浮层，也不抛错', () => {
-    const anchor = mountAnchored(null)
-
-    expect(dialogEl()).toBeNull()
-    expect(document.body.querySelector('[data-panel-placement]')).toBeNull()
-    // 订阅照旧：几何一旦恢复就靠它重绘，不是「没几何就退订」。
-    expect(anchor.listenerCount()).toBe(1)
-  })
-
-  it('先无几何、后有有效矩形：取得几何后按锚点位置渲染并落焦搜索框', () => {
-    const anchor = makeAnchor(null)
-    mountPanel(anchor)
+  it('hook 拿到 cap 与打开态作信号：关闭时信号为 false 且不渲染面板', () => {
+    const state = mountPanel(false)
+    const closedCalls = anchoredMaxHeightCallsSnapshot()
+    expect(closedCalls[closedCalls.length - 1]?.cap).toBe(PANEL_MAX_HEIGHT)
+    expect(closedCalls[closedCalls.length - 1]?.signal).toBe(false)
     expect(dialogEl()).toBeNull()
 
     act(() => {
-      anchor.push(ANCHOR)
+      state.setOpen(true)
     })
+    const openCalls = anchoredMaxHeightCallsSnapshot()
+    expect(openCalls[openCalls.length - 1]?.signal).toBe(true)
+  })
 
-    const dialog = mustDialog()
-    expect(dialog.dataset.panelPlacement).toBe('anchor')
-    expect(Math.abs(px(dialog.style.width) - ANCHOR.width)).toBeLessThanOrEqual(2)
-    expect(px(dialog.style.left)).toBe(ANCHOR.left)
-    expect(window.innerHeight - px(dialog.style.bottom)).toBe(ANCHOR.top - PANEL_GAP)
+  it('高度跟随 hook 值变化：状态变更引起重渲染后读到新值', () => {
+    setAnchoredMaxHeight(500)
+    const { state } = mountPanelWith()
+    expect(px(mustDialog().style.maxHeight)).toBe(500)
+
+    setAnchoredMaxHeight(180)
+    act(() => {
+      state.setQuery('索引')
+    })
+    expect(px(mustDialog().style.maxHeight)).toBe(180)
+  })
+
+  it('没有几何对象时照常渲染：所有元素矩形都是零值', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(zeroRect())
+    mountPanel()
+
+    expect(dialogEl()).not.toBeNull()
+    expect(px(mustDialog().style.maxHeight)).toBe(PANEL_MAX_HEIGHT)
     expect(document.activeElement?.getAttribute('data-testid')).toBe('prompt-hub-search')
   })
 
-  it('卡片实测矩形滚出视口时仍走锚定形态：left 与 width 可用', () => {
-    // 卡片滚到视口下方：`top` 大于视口高，几何仍然有效。
-    mountAnchored({ left: 96, width: 520, top: window.innerHeight + 200 })
+  it('位置与宽度交给样式表：根节点不再写行内 left/width/bottom', () => {
+    mountPanel()
 
     const dialog = mustDialog()
-    expect(dialog.dataset.panelPlacement).toBe('anchor')
-    expect(px(dialog.style.width)).toBe(520)
-    expect(px(dialog.style.left)).toBe(96)
-  })
-
-  it('实测宽度超过可用宽度时先收宽度，不越出视口左右边缘', () => {
-    mountAnchored({ left: 0, width: window.innerWidth + 600, top: 300 })
-
-    const dialog = mustDialog()
-    expect(px(dialog.style.width)).toBe(window.innerWidth - VIEWPORT_EDGE * 2)
-  })
-
-  it('卡片左缘超出可用区时把 left 夹回视口内，右缘不越界', () => {
-    mountAnchored({ left: window.innerWidth - 100, width: 640, top: 300 })
-
-    const dialog = mustDialog()
-    const width = px(dialog.style.width)
-    const left = px(dialog.style.left)
-    expect(width).toBe(640)
-    expect(left).toBe(window.innerWidth - width - VIEWPORT_EDGE)
-    expect(left + width + VIEWPORT_EDGE).toBeLessThanOrEqual(window.innerWidth)
-  })
-
-  it('卡片上边缘贴近视口顶时仍给可见高度下限，maxHeight 不被压成零', () => {
-    mountAnchored({ left: 120, width: 640, top: VIEWPORT_EDGE * 2 })
-
-    const dialog = mustDialog()
-    expect(px(dialog.style.maxHeight)).toBe(PANEL_MIN_HEIGHT)
-    expect(px(dialog.style.maxHeight)).toBeGreaterThan(0)
+    expect(dialog.style.left).toBe('')
+    expect(dialog.style.width).toBe('')
+    expect(dialog.style.bottom).toBe('')
   })
 })
 
@@ -431,7 +352,7 @@ describe('筛选接线：搜索框与筛选状态同源', () => {
   }
 
   it('搜索框受控：输入写入筛选条件，清空筛选后输入框跟随清空', () => {
-    const state = mountPanel(makeAnchor(ANCHOR))
+    const state = mountPanel()
     const search = searchEl()
 
     typeInto(search, 'hello')
@@ -446,14 +367,12 @@ describe('筛选接线：搜索框与筛选状态同源', () => {
   })
 
   it('搜索框初值取当前筛选条件：重开面板后仍显示上次的关键词', () => {
-    const anchor = makeAnchor(ANCHOR)
     const state = createPanelState()
     state.setOpen(true)
     state.setQuery('索引')
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={anchor.api}
         state={state}
         entries={[]}
         inputActions={composer.actions}
@@ -503,7 +422,6 @@ describe('焦点与关闭语义', () => {
     const composer = makeComposer(draft.value)
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         entries={[]}
         inputActions={composer.actions}
@@ -1344,7 +1262,6 @@ describe('条目维护表单：面板内的新增 / 编辑入口（9.1 的挂载
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         inputActions={composer.actions}
         readDraft={composer.draft}
@@ -1380,7 +1297,6 @@ describe('条目维护表单：面板内的新增 / 编辑入口（9.1 的挂载
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         entries={entries}
         inputActions={composer.actions}
@@ -1413,7 +1329,6 @@ describe('条目维护表单：面板内的新增 / 编辑入口（9.1 的挂载
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         entries={[entry]}
         inputActions={composer.actions}
@@ -1444,7 +1359,6 @@ describe('条目维护表单：面板内的新增 / 编辑入口（9.1 的挂载
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         entries={[entry]}
         inputActions={composer.actions}
@@ -1474,7 +1388,6 @@ describe('条目维护表单：面板内的新增 / 编辑入口（9.1 的挂载
     const composer = makeComposer()
     mount(
       <PromptHubPanel
-        anchor={makeAnchor(ANCHOR).api}
         state={state}
         entries={[makeEntry('a', 'A', 'A 正文')]}
         inputActions={composer.actions}

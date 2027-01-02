@@ -460,7 +460,7 @@ describe('sidebar-strip-panel · 点列可访问名（承接 7.1 遗留）', () 
 /**
  * 详情弹层的**宿主弹窗节点**（`role="dialog"` + `aria-modal="true"`；未渲染即抛）。
  *
- * 任务 2.3 起详情由宿主 `Modal` 承载，故这里按宿主弹窗的可观察面取节点；包内自绘的
+ * 详情由宿主 `Modal` 承载，故这里按宿主弹窗的可观察面取节点；包内自绘的
  * 遮罩 / sheet 标记（`data-instance-dialog`）已随自绘实现退场，不再作为取节点的依据。
  */
 function dialogModalOf(): HTMLElement {
@@ -537,7 +537,7 @@ describe('sidebar-strip-panel · 详情是唯一入口（需求 5.5 / 8.2）', (
   })
 
   it('D4 层级：两处弹窗的层级交给宿主 `Modal`，本包样式表不再自造遮罩层', () => {
-    // 任务 2.3：自绘遮罩退场，层叠顺序由宿主弹窗根（`--dsh-frame-*` 口径的固定层）决定。
+    // 自绘遮罩退场，层叠顺序由宿主弹窗根（`--dsh-frame-*` 口径的固定层）决定。
     // 本包再声明一份 z-index 就会与宿主抢层，故两处弹窗样式表都必须没有 `.overlay` 与 `z-index`。
     for (const file of [
       'components/panels/instance-dialog.module.css',

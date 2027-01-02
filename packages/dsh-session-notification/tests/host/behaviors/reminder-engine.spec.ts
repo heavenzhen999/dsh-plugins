@@ -8,7 +8,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
-import type { HostSessionMeta, HostSignal, ReminderDecision } from '../../../src/shared/reminder-types.ts'
+import {
+  POST_WAIT_SETTLE_MS,
+  type HostSessionMeta,
+  type HostSignal,
+  type ReminderDecision,
+} from '../../../src/shared/reminder-types.ts'
 import type { ConfigValues } from '../../../src/shared/types/config.ts'
 import {
   type ReminderEngine,
@@ -157,7 +162,7 @@ function pending(sessionId: string, kind: 'question' | 'approval', key: string, 
 }
 
 /** 回合结束信号：`aborted` 的回合可能没有对应的 `tool/result`。 */
-function turnEnd(sessionId: string, reason: 'completed' | 'error' | 'aborted' | 'unknown'): HostSignal {
+function turnEnd(sessionId: string, reason: 'completed' | 'error' | 'aborted' | 'blocked' | 'unknown'): HostSignal {
   return { type: 'turnEnd', sessionId, reason }
 }
 
@@ -177,7 +182,7 @@ describe('提醒引擎：稳定窗口', () => {
 
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
   })
 
   it('存在后代且开启等待子 Agent 时稳定窗口为 1200ms', () => {
@@ -252,7 +257,7 @@ describe('提醒引擎：稳定窗口', () => {
     expect(harness.decisions).toHaveLength(1)
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(2)
-    expect(harness.decisions[1]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[1]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
   })
 })
 
@@ -273,7 +278,7 @@ describe('提醒引擎：等待子 Agent', () => {
     expect(harness.decisions).toHaveLength(0)
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
 
     harness.clock.advance(60_000)
     expect(harness.decisions).toHaveLength(1)
@@ -466,7 +471,7 @@ describe('提醒引擎：整树完成与多根', () => {
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(1200)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
 
     harness.clock.advance(60_000)
     expect(harness.decisions).toHaveLength(1)
@@ -482,7 +487,7 @@ describe('提醒引擎：整树完成与多根', () => {
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(1200)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
   })
 
   it('两棵主会话树各自转闲各提醒一次，互不吞掉', () => {
@@ -1160,7 +1165,7 @@ describe('提醒引擎：配置热更新', () => {
     expect(harness.decisions).toHaveLength(0)
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
     expect(harness.clock.pending()).toBe(0)
 
     harness.clock.advance(20_000)
@@ -1181,7 +1186,7 @@ describe('提醒引擎：配置热更新', () => {
     expect(harness.decisions).toHaveLength(0)
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
 
     harness.engine.ingest(activity(childMeta(false)))
     harness.clock.advance(1200)
@@ -1227,7 +1232,7 @@ describe('提醒引擎：配置热更新', () => {
 
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
-    expect(harness.decisions[0]).toMatchObject({ kind: 'completed' })
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', reason: 'unknown' })
   })
 
   it('重复提醒中把间隔改小到已过期时立即到期并按新节拍继续', () => {
@@ -1357,6 +1362,257 @@ describe('提醒引擎：配置热更新', () => {
   })
 })
 
+describe('提醒引擎：回合结束原因', () => {
+  it('成功原因在停稳时发出一次带成功原因的完成提醒', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'completed'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'completed' })
+  })
+
+  it('出错原因在停稳时发出一次带出错原因的完成提醒', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({
+      kind: 'completed',
+      sessionId: MAIN,
+      reason: 'error',
+      sound: true,
+      system: true,
+    })
+  })
+
+  it('阻塞原因在停稳时发出一次带阻塞原因的完成提醒', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'blocked'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'blocked' })
+  })
+
+  it('其他原因在停稳时保持既有完成提醒并携带其他原因', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'unknown'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
+  })
+
+  it('中止原因在停稳时不发完成提醒也不补发', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'aborted'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(0)
+
+    harness.clock.advance(60 * 60_000)
+    harness.engine.tick()
+    expect(harness.decisions).toHaveLength(0)
+  })
+
+  it('同一段空闲前收到多次结束原因时按最近一次归类', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(turnEnd(MAIN, 'blocked'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'blocked' })
+  })
+
+  it('根重新进入运行态后清空上一段原因，下段停稳不继承', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.engine.ingest(activity(mainMeta(true)))
+    harness.clock.advance(250)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
+  })
+
+  it('子 Agent 的结束原因不作为主会话根的归类', () => {
+    const harness = makeHarness({ waitForSubagents: false })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(turnEnd(CHILD, 'aborted'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
+  })
+
+  it('子 Agent 的终态原因不清理主会话的挂起请求', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'approval', 'a-1'))
+    harness.engine.ingest(turnEnd(CHILD, 'aborted'))
+    harness.clock.advance(10 * 60_000)
+
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('中止原因到达时收敛该会话的挂起请求并停止重复', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'approval', 'a-1'))
+    harness.clock.advance(10 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+
+    harness.engine.ingest(turnEnd(MAIN, 'aborted'))
+    expect(harness.clock.pending()).toBe(0)
+    harness.clock.advance(60 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('出错原因到达时收敛该会话的挂起请求并停止重复', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'question', 'q-1'))
+    harness.clock.advance(10 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    expect(harness.clock.pending()).toBe(0)
+    harness.clock.advance(60 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('阻塞原因到达时收敛该会话的挂起请求并停止重复', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'question', 'q-1'))
+    harness.clock.advance(10 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+
+    harness.engine.ingest(turnEnd(MAIN, 'blocked'))
+    expect(harness.clock.pending()).toBe(0)
+    harness.clock.advance(60 * 60_000)
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('成功原因不清除仍然有效的挂起请求', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'question', 'q-1'))
+    harness.engine.ingest(turnEnd(MAIN, 'completed'))
+    harness.clock.advance(10 * 60_000)
+
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('其他原因不清除仍然有效的挂起请求', () => {
+    const harness = makeHarness({ repeatIntervalMinutes: 10 })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'approval', 'a-1'))
+    harness.engine.ingest(turnEnd(MAIN, 'unknown'))
+    harness.clock.advance(10 * 60_000)
+
+    expect(harness.decisions).toHaveLength(2)
+  })
+
+  it('等待子 Agent 结束时发出的完成提醒携带原因', () => {
+    const harness = makeHarness({ waitForSubagents: true })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1200)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(POST_WAIT_SETTLE_MS)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'error' })
+  })
+
+  it('后台任务超时发出的完成提醒携带原因', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(turnEnd(MAIN, 'blocked'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(30_000)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(POST_WAIT_SETTLE_MS)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'blocked' })
+  })
+
+  it('完成事件开关关闭时出错原因不发完成提醒', () => {
+    const harness = makeHarness({ completed: { enabled: false } })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(0)
+  })
+
+  it('静音时段内阻塞原因不发完成提醒也不补发', () => {
+    const harness = makeHarness({ quietHours: '23:00-08:00' }, localAt(23, 30))
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'blocked'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(60 * 60_000)
+    expect(harness.decisions).toHaveLength(0)
+  })
+
+  it('系统提醒关闭时出错原因只走声音通道', () => {
+    const harness = makeHarness({ systemNotification: false })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(turnEnd(MAIN, 'error'))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', reason: 'error', sound: true, system: false })
+  })
+
+  it('提问与授权决定不携带原因', () => {
+    const harness = makeHarness()
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(pending(MAIN, 'question', 'q-1'))
+    harness.engine.ingest(pending(MAIN, 'approval', 'a-1'))
+
+    expect(harness.decisions).toHaveLength(2)
+    for (const decision of harness.decisions) expect(decision).not.toHaveProperty('reason')
+  })
+})
+
 describe('提醒引擎：降级不抛错', () => {
   it('配置读取抛错时按默认值提醒且不外抛', () => {
     const clock = makeClock()
@@ -1375,7 +1631,7 @@ describe('提醒引擎：降级不抛错', () => {
     clock.advance(250)
 
     expect(decisions).toHaveLength(1)
-    expect(decisions[0]).toMatchObject({ kind: 'completed' })
+    expect(decisions[0]).toMatchObject({ kind: 'completed', reason: 'unknown' })
     engine.dispose()
   })
 

@@ -6,12 +6,12 @@
 
 ## 依赖的非公开契约
 
-- **上游官方槽名（十二条）**
-  - 字面量：`PLUGINS_BUNDLE_CONFIG_SLOT` / `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` /
+- **上游官方槽名（十三条）**
+  - 字面量：`PLUGINS_BUNDLE_CONFIG_SLOT` / `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT` /
     `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` / `CONVERSATION_INPUT_OVERLAY_SLOT` /
     `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT`（载体同为 `src/client/contracts/slot-names.ts`，声明者是上游 `ui-plugin-manager` / `ui-conversation` / `ui-layout` / `ui-context-menu`）
-  - 失效后果：上游槽改名 / 删槽 → `slots.inject(槽名)` **永不回调** → 消费包对应入口**静默失效**（按包配置页、徽章、用量视图、余额入口、上下文菜单图标、输入框按钮、输入区浮层、hero 选项区、根级浮层、剪藏入口），无报错；其中 `CONVERSATION_CHAT_NODE_SLOT` /
-    `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_VIEW_SLOT` 本仓当前**零消费方**（常量与 `tests/client/contracts/slot-names.spec.ts` 的十二条钉值保留，仅存声明面）。守卫边界：钉值只保证本仓常量与表一致，**不保证**上游仍用这些名字
+  - 失效后果：上游槽改名 / 删槽 → `slots.inject(槽名)` **永不回调** → 消费包对应入口**静默失效**（按包配置页、徽章、用量视图、余额入口、上下文菜单图标、输入框按钮、输入区浮层、hero 选项区、根级浮层、剪藏入口），无报错；其中仅 `CONVERSATION_CHAT_NODE_SLOT` /
+    `CONVERSATION_VIEW_SLOT` 本仓当前**零消费方**（常量与 `tests/client/contracts/slot-names.spec.ts` 的十三条钉值保留）；`CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` 由 `dsh-prompt-hub` 的桌面文本交互与 keyed surface 消费，`CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT` 由 `dsh-prompt-hub` 的网页引用胶囊动作消费。守卫边界：钉值只保证本仓常量与表一致，**不保证**上游仍用这些名字
 - **官方设计 token 名**
   - 字面量：`src/client/components/base/setting-row.module.css` 引用的 `--dsw-alias-*` 系列（`border-l2` / `label-primary` / `label-tertiary` / `state-error-primary`）
   - 失效后果：官方 token 改名 / 语义变化 → 共享行 chrome **视觉回退**（分隔线 / 文字色失效），无报错
@@ -49,12 +49,13 @@
 - **消费包不必再自带那段 CSS**：行视觉已由共享组件自身的 `setting-row.module.css` 承担，消费包只需 import `SettingRow` 或 `classes` 即可拿到完整视觉；消费包若仍在自身 `.module.css` 里复制 `:global(.dsh-plugin-shared-*)`，即按复制块判据判为违规。曾经的「tagId 在多包间重复注入」
   理由已实测证伪：虚 id 取 `<包名>/<css 文件名>`，跨包天然不冲突。
 - **`Switch` 不导出**：需要 `Switch` 的消费包直接用官方 `@deepseek-ai/dsh-client-ui-primitives`。后果：本库无法统一 `Switch` 的视觉。
+- **不提供行槽注册分支与 `SettingsFieldRow.idPrefix`（N-11，2027-01-01 登记）**：`plugins.row.config` 单行配置槽在本仓没有消费方——共享注册器 `registerBundleConfigPage` 只服务整包槽 `plugins.bundle.config`（`src/client/contracts/slot-names.ts` 只导出 `PLUGINS_BUNDLE_CONFIG_SLOT`），`SettingsFieldRow` 也不提供字段 id 前缀能力（DOM id 直接取字段名）。不修的理由：当前无单行配置需求，标准 `R-CONFIG-SLOT-BUNDLE` 已把行槽、行槽注册器与 `idPrefix` 收窄为「存在单行配置需求时适用」，缺这两项不构成违规，也不判现存整包配置页违规。准入门槛：出现首个单行配置需求时，须先补齐行槽注册（key 取 `<包名>#<行 id>`）与字段 id 唯一性能力并验证通过，才允许在该实现中注册单行配置页；补齐前不得宣称已支持单行配置。
 - **`exports` 仅 `.` 与 `./client` 两条**：不提供 `./src/*` 深链，消费方无法按文件粒度引用。不修的理由：深链会让内部文件变成对外契约，重构时无法收敛。
 - **字段类靠运行期借用宿主（A-09，2026-12-08 已落）**：布尔 / 下拉 / 滑块 / 多行四种形态宿主没有字段组件，`SettingsFieldRow` 自绘容器、标签、说明并用宿主 `Switch` / 原生 `select` / `input[type="range"]` / `textarea`（滑块控件与读数走共享样式，不借用宿主输入类），字段壳 / 标签 / 说明 /
   输入控件的类由 `src/client/components/settings/host-field-classes.ts` 在运行期向宿主字段模块借用（六个角色同组才借）。会坏在哪：宿主改类名排布（`_<local>_<hash>_<行号>` 与 `<hash>_<local>` 两种都认）或删掉 `labelGroup` 角色时借不到，于是逐角色退回包内兜底——字段壳
   `.fieldFallback`
   与借用前同值，标签回到继承的 16px / 400、下拉 / 多行控件回 UA 原样，滑块控件与读数仍走共享样式，形状不崩但偏离设计稿标准的取值；`host-field-classes.spec.ts` 与「六角色齐备才借」的判据守这个面。宿主导出字段类（比后缀猜测干净）到位后应撤掉借用。实测（3083 隔离实例、1200 宽）：标签 13px / 500 / 19.5、说明 12px /
-  18、`select` 34 / 12 / 13、`textarea` 按内容 78 / 圆角 12 / 字号 13，与宿主 `.label` / `.hint` / `.input` 逐项同值；多行按已定口径只覆盖 `height` 与纵向内衬。
+  18、`select` 34 / 12 / 13、`textarea` 按内容 78 / 圆角 12 / 字号 13，与宿主 `.label` / `.hint` / `.input` 逐项同值；多行按已定口径只覆盖 `height` 与纵向内衬；开关控件样式来自宿主组件本身，不借用字段类，故无对应读数。
 
 ## 共存与冲突结论
 

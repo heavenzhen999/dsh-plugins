@@ -537,9 +537,13 @@ describe('3.3 / 3.5 · 测试先读最新安装信息，再以最新配置格式
 
     fireEvent.click(testButton())
 
-    await waitFor(() => expect(description().textContent).toContain(zh[KEY.testStageConnect]))
+    const failedSentence = fill(zh[KEY.testFailedSentence], {
+      stage: zh[KEY.testStageConnect],
+      message: FAILED_PROBE.message,
+    })
+    await waitFor(() => expect(description().textContent).toContain(failedSentence))
     expect(description().textContent).toContain(FAILED_PROBE.message)
-    expect(description().textContent).toContain(fill(zh[KEY.testFailedBody], { message: FAILED_PROBE.message }))
+    expect(description().textContent).not.toContain('等待超时')
     expect(descriptionDotState()).toBe('error')
     expect(description().textContent).not.toContain('/usr/local/bin/od-helper')
     expect(actions.save).not.toHaveBeenCalled()
@@ -669,7 +673,7 @@ describe('2.6 · 文案全经 t 取词', () => {
     )
 
     expect(await screen.findByText(`⟨${KEY.labelEnabled}⟩`)).toBeDefined()
-    expect(screen.getByText(`⟨${KEY.hintEnabled}⟩`)).toBeDefined()
+    expect(screen.getByText(`⟨${KEY.hintEnabledOff}⟩`)).toBeDefined()
     expect(screen.getByText(`⟨${KEY.verifyTitle}⟩`)).toBeDefined()
     expect(screen.getByRole('button', { name: `⟨${KEY.buttonTest}⟩` })).toBeDefined()
     expect(screen.getAllByRole('button', { name: `⟨${KEY.buttonReset}⟩` })).toHaveLength(1)

@@ -26,5 +26,10 @@
       "approved": true
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": true,
+  "validation": {
+    "final_verdict": "NO-GO",
+    "final_closed_at": "2026-12-31",
+    "final_closeout": "task-back/closeout-20261231.md"
+  }
 }

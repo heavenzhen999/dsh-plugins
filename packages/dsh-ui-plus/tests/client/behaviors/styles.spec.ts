@@ -9,7 +9,10 @@ import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
 
 const LOGO_ROW_SELECTOR = "[class*='logoRow']:not([class*='collapsed'] *)"
 const NEW_SESSION_SELECTOR = "button[class*='newSession']:not([class*='collapsed'] *)"
-const FOOTER_ACTIONS_SELECTOR = "[class*='footArea']:not([class*='collapsed'] *) > [class*='footerActions']"
+/** 样式表里的脚部规则选择器（不含 `.armed ` 前缀）：文本断言按完整字符串比对。 */
+const FOOTER_SLOT_SELECTOR = ":has(> [data-slot='sidebar.footer.action']):not([class*='collapsed'] *)"
+/** 脚部规则的 jsdom 可解析等价形态：按后代含槽锚点命中容器，`>`（直接子元素）语义由探针单独断言。 */
+const FOOTER_EQUIVALENT_SELECTOR = "div:has([data-slot='sidebar.footer.action'])"
 
 function normalizeQuotes(source: string): string {
   return source.replace(/"([^"\n]*)"/g, (_match, inner: string) => `'${inner}'`)
@@ -51,10 +54,10 @@ function supportsSelector(selector: string): boolean {
   }
 }
 
-const COMPLEX_NOT_SUPPORTED =
-  !supportsSelector(LOGO_ROW_SELECTOR) ||
-  !supportsSelector(NEW_SESSION_SELECTOR) ||
-  !supportsSelector(FOOTER_ACTIONS_SELECTOR)
+const COMPLEX_NOT_SUPPORTED = !supportsSelector(LOGO_ROW_SELECTOR) || !supportsSelector(NEW_SESSION_SELECTOR)
+
+/** 单独探测：`has(> …)` 原形不可解析，若并入 `COMPLEX_NOT_SUPPORTED` 会让既有探针被整体跳过。 */
+const FOOTER_EQUIVALENT_SUPPORTED = supportsSelector(FOOTER_EQUIVALENT_SELECTOR)
 
 beforeEach(() => {
   document.documentElement.classList.remove(ARMED_CLASS)
@@ -155,7 +158,7 @@ describe('style switch wiring', () => {
 })
 
 describe('静态样式表文本契约（源文件直读）', () => {
-  it('carries the four declarations and the frozen selectors', () => {
+  it('carries the five declarations and the logo row / New Session selectors', () => {
     expect(SHEET_TEXT).toContain('height: auto')
     expect(SHEET_TEXT).toContain('margin-bottom: 0')
     expect(SHEET_TEXT).toContain('height: 30px')
@@ -171,10 +174,15 @@ describe('静态样式表文本契约（源文件直读）', () => {
     expect(SHEET_TEXT).not.toContain('_5_sDFG_')
   })
 
-  it('carries the footer-action stacking rule (07 · 一插件一排 · 行距 4px)', () => {
-    expect(SHEET_TEXT).toContain(FOOTER_ACTIONS_SELECTOR)
+  it('carries the footer-action stacking rule on the host slot anchor (07 · 一插件一排 · 行距 4px)', () => {
+    expect(SHEET_TEXT).toContain(`.armed ${FOOTER_SLOT_SELECTOR}`)
     expect(SHEET_TEXT).toContain('flex-direction: column')
     expect(SHEET_TEXT).toContain('gap: 4px')
+  })
+
+  it('carries no footer region or action-row class name', () => {
+    expect(SHEET_TEXT).not.toContain('footArea')
+    expect(SHEET_TEXT).not.toContain("[class*='footerActions']")
   })
 
   it('每条规则都以激活类名为作用域（关掉 = 整体失效，不是带开关的裸规则）', () => {
@@ -218,22 +226,25 @@ describe('selector semantics (DOM probe)', () => {
     expect(document.querySelector(NEW_SESSION_SELECTOR)).toBeNull()
   })
 
-  it.skipIf(COMPLEX_NOT_SUPPORTED)('expanded footer action slot is hit; collapsed rail slot is not', () => {
-    document.body.innerHTML =
-      '<div class="_r_side"><div class="_a_footArea">' +
-      '<div class="_b_footerActions"><button class="_c_balance">余额</button></div>' +
-      '<div class="_d_settingsArea"></div></div></div>'
-    expect(document.querySelector(FOOTER_ACTIONS_SELECTOR)?.className).toBe('_b_footerActions')
+  it.skipIf(!FOOTER_EQUIVALENT_SUPPORTED)(
+    'expanded footer action container is hit and the slot anchor is its direct child',
+    () => {
+      document.body.innerHTML =
+        '<div class="_r_side"><div class="_b_footerActions">' +
+        '<div data-slot="sidebar.footer.action"><button class="_c_balance">余额</button></div>' +
+        '</div><div class="_d_settingsArea"></div></div>'
 
-    document.body.innerHTML =
-      '<div class="_r_collapsed"><div class="_a_footArea"><div class="_b_footerActions"></div></div></div>'
-    expect(document.querySelector(FOOTER_ACTIONS_SELECTOR)).toBeNull()
-    expect(document.querySelector('[class*="collapsed"] [class*="footerActions"]')).not.toBeNull()
-  })
+      // 等价形态没有 `>`，祖先也会命中；取最深的命中节点当容器，再用 firstElementChild 补回直接子元素语义。
+      const hits = document.querySelectorAll(FOOTER_EQUIVALENT_SELECTOR)
+      const container = hits[hits.length - 1]
+      expect(container?.className).toBe('_b_footerActions')
+      expect(container?.firstElementChild?.getAttribute('data-slot')).toBe('sidebar.footer.action')
+    },
+  )
 
-  it.skipIf(COMPLEX_NOT_SUPPORTED)('question composer footer row is untouched (no footArea ancestor)', () => {
+  it.skipIf(!FOOTER_EQUIVALENT_SUPPORTED)('question composer action row without the slot anchor is untouched', () => {
     document.body.innerHTML = '<div class="_q_composer"><div class="_z_footerActions"><button>发送</button></div></div>'
-    expect(document.querySelector(FOOTER_ACTIONS_SELECTOR)).toBeNull()
+    expect(document.querySelector(FOOTER_EQUIVALENT_SELECTOR)).toBeNull()
     expect(document.querySelector('[class*="footerActions"]')).not.toBeNull()
   })
 })

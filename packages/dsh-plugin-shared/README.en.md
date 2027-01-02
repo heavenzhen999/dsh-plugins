@@ -49,9 +49,9 @@ The two entry points expose seven capability groups:
   - Exports：`SHELL_KEY` / `SHELL_TEXT` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN` / `registerPluginLocale`：`settings.*` 7 个键、标题 / 描述默认值与 zh / en 两份字典，并把本包字典注册进平台（自动垫底）；消费包只维护自定义层
 - **槽名常量表**
   - Entry：`@heavenzhen999/dsh-plugin-shared/client`
-  - Exports：十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` /
-    `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
-    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十二条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
+  - Exports：thirteen official slot names `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` /
+    `CONVERSATION_VIEW_SLOT` / `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
+    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：the single literal source of these thirteen slot names (`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
     槽的语义（`kind` / `scope` / `order`）不在此表，由声明包承担
 
 - `Switch` is **intentionally not part of the export surface**: packages use the official `@deepseek-ai/dsh-client-ui-primitives` `Switch` directly (rationale in
@@ -93,6 +93,7 @@ faces are not registered.
 | `CONFIG_PAGE_TEXT_ZH`                        | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-session-notification`                              |
 | `CONTEXT_MENU_ICON_SLOT`                     | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
 | `CONVERSATION_CHAT_NODE_SLOT`                | —                                                                                                                    |
+| `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT`   | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`    | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_HERO_OPTIONS_SLOT`             | `dsh-git-worktree`                                                                                                   |
 | `CONVERSATION_INPUT_LEFT_SLOT`               | `dsh-prompt-hub`                                                                                                     |
@@ -168,6 +169,9 @@ faces are not registered.
   `packages/dsh-open-in-editor/tests/client-index.spec.ts`、 `packages/dsh-plugin-shared/tests/client/contracts/slot-names.spec.ts`、
   `packages/dsh-plugin-shared/tests/client/contracts/client-entry.spec.ts`
 - **`CONVERSATION_CHAT_NODE_SLOT`**: —
+- **`CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT`**: `packages/dsh-prompt-hub/src/client/components/panels/clip-selection-action.ts`、`packages/dsh-prompt-hub/src/client/components/panels/register.ts`、
+  `packages/dsh-prompt-hub/tests/client/components/panels/clip-selection-action.spec.ts`、`packages/dsh-prompt-hub/tests/index.spec.ts`、
+  `packages/dsh-plugin-shared/tests/client/contracts/slot-names.spec.ts`、`packages/dsh-plugin-shared/tests/client/contracts/client-entry.spec.ts`
 - **`CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`**: `packages/dsh-prompt-hub/src/client/components/panels/register.ts`、`packages/dsh-prompt-hub/src/client/components/panels/clip-interaction.ts`、
   `packages/dsh-prompt-hub/tests/client/components/panels/register.spec.ts`、`packages/dsh-prompt-hub/tests/client/components/panels/clip-interaction.spec.ts`、`packages/dsh-prompt-hub/tests/index.spec.ts`
 - **`CONVERSATION_HERO_OPTIONS_SLOT`**: `packages/dsh-git-worktree/src/client/index.ts`、`packages/dsh-git-worktree/tests/client-index.spec.ts`、

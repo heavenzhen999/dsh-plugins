@@ -29,5 +29,10 @@
   "ready_for_implementation": true,
   "evidence": [
     "task-back/verify-rt14.md"
-  ]
+  ],
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-31",
+    "final_closeout": "task-back/closeout-20261231.md"
+  }
 }

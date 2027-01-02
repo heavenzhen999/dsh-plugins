@@ -215,12 +215,12 @@ describe('宿主信号源：会话与智能体运行态', () => {
     source.dispose()
   })
 
-  it('turn/end 的四种原因映射为 turnEnd，未知原因归 unknown', () => {
+  it('turn/end 的完成、出错、中止、阻塞四类原因原样归一为 turnEnd', () => {
     const host = makeHost()
     const source = createHostSignalSource(host.ctx)
     const { signals } = record(source)
 
-    for (const kind of ['completed', 'error', 'aborted', 'max-tokens']) {
+    for (const kind of ['completed', 'error', 'aborted', 'blocked']) {
       host.emit('session/event', mainSession('s-main'), { type: 'turn/end', data: { reason: { kind } } })
     }
 
@@ -228,7 +228,70 @@ describe('宿主信号源：会话与智能体运行态', () => {
       { type: 'turnEnd', sessionId: 's-main', reason: 'completed' },
       { type: 'turnEnd', sessionId: 's-main', reason: 'error' },
       { type: 'turnEnd', sessionId: 's-main', reason: 'aborted' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'blocked' },
+    ])
+    source.dispose()
+  })
+
+  it('限额、中断、分叉与插件扩展的结束原因归 unknown', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+
+    for (const kind of ['max-tokens', 'interrupted', 'forked', 'plugin-extension-kind']) {
+      host.emit('session/event', mainSession('s-main'), { type: 'turn/end', data: { reason: { kind } } })
+    }
+
+    expect(signals).toEqual([
       { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+    ])
+    source.dispose()
+  })
+
+  it('缺失、非对象与非字符串的结束原因归 unknown 且不抛错', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+    const session = mainSession('s-main')
+
+    expect(() => {
+      host.emit('session/event', session, { type: 'turn/end', data: {} })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: undefined } })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: 'completed' } })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: null } })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: { kind: '' } } })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: { kind: 42 } } })
+      host.emit('session/event', session, { type: 'turn/end', data: { reason: { kind: 'blocked', code: 'limit' } } })
+    }).not.toThrow()
+
+    expect(signals).toEqual([
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'blocked' },
+    ])
+    source.dispose()
+  })
+
+  it('未知结束原因不影响后续信号与其他会话', () => {
+    const host = makeHost()
+    const source = createHostSignalSource(host.ctx)
+    const { signals } = record(source)
+
+    host.emit('session/event', mainSession('s-main'), { type: 'turn/end', data: { reason: { kind: 'unmapped-kind' } } })
+    host.emit('session/event', mainSession('s-other'), { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+    host.emit('session/event', mainSession('s-main'), { type: 'turn/end', data: { reason: { kind: 'blocked' } } })
+
+    expect(signals).toEqual([
+      { type: 'turnEnd', sessionId: 's-main', reason: 'unknown' },
+      { type: 'turnEnd', sessionId: 's-other', reason: 'completed' },
+      { type: 'turnEnd', sessionId: 's-main', reason: 'blocked' },
     ])
     source.dispose()
   })

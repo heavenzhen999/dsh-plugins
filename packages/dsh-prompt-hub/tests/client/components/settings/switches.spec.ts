@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CLIP_ANCHOR_DIRECTIONS } from '../../../../src/shared/clip-anchor.ts'
 import { CONFIG_DEFAULTS } from '../../../../src/shared/config.ts'
 import type { ConfigValues } from '../../../../src/shared/types/config.ts'
 import { readPromptHubConfig, type SettingsSnapshotRead } from '../../../../src/client/components/settings/switches.ts'
@@ -7,7 +6,13 @@ import { readPromptHubConfig, type SettingsSnapshotRead } from '../../../../src/
 const FULL_CONFIG: ConfigValues = {
   promptButtonEnabled: false,
   clipButtonEnabled: false,
-  clipAnchorDirection: 'left',
+}
+
+const TWO_KEYS = ['clipButtonEnabled', 'promptButtonEnabled']
+
+/** 带旧锚点方向键的注入值（历史配置或外部写入）。 */
+function legacyValue(legacy: unknown): Record<string, unknown> {
+  return { ...FULL_CONFIG, clipAnchorDirection: legacy }
 }
 
 function scopeOf(getSnapshot: () => unknown): SettingsSnapshotRead {
@@ -19,13 +24,25 @@ function readyScope(value: unknown): SettingsSnapshotRead {
 }
 
 describe('readPromptHubConfig · 合法读取', () => {
-  it('ready 快照按三项原样读出', () => {
-    expect(readPromptHubConfig(readyScope(FULL_CONFIG))).toEqual(FULL_CONFIG)
+  it('ready 快照按两项原样读出，结果只含两项', () => {
+    const result = readPromptHubConfig(readyScope(FULL_CONFIG))
+    expect(result).toEqual(FULL_CONFIG)
+    expect(Object.keys(result).sort()).toEqual(TWO_KEYS)
   })
+})
 
-  it.each(CLIP_ANCHOR_DIRECTIONS)('合法四向方向 %s 原样返回', (direction) => {
-    const config = { promptButtonEnabled: true, clipButtonEnabled: true, clipAnchorDirection: direction }
-    expect(readPromptHubConfig(readyScope(config)).clipAnchorDirection).toBe(direction)
+describe('readPromptHubConfig · 旧锚点方向键忽略', () => {
+  it.each(['up', 'down', 'left', 'right', 'diagonal', '', 42, null, undefined])(
+    '注入值残留 clipAnchorDirection=%j 时忽略该键且不报错',
+    (legacy) => {
+      const result = readPromptHubConfig(readyScope(legacyValue(legacy)))
+      expect(result).toEqual(FULL_CONFIG)
+      expect(Object.keys(result).sort()).toEqual(TWO_KEYS)
+    },
+  )
+
+  it('只有旧键时两项回默认，不因旧键报错', () => {
+    expect(readPromptHubConfig(readyScope({ clipAnchorDirection: 'left' }))).toEqual(CONFIG_DEFAULTS)
   })
 })
 
@@ -52,29 +69,33 @@ describe('readPromptHubConfig · 不可读时回落默认值', () => {
 
   it('字段缺失的成员各自回落默认', () => {
     expect(readPromptHubConfig(readyScope({}))).toEqual(CONFIG_DEFAULTS)
-    expect(readPromptHubConfig(readyScope({ clipAnchorDirection: 'right' }))).toEqual({
+    expect(readPromptHubConfig(readyScope({ clipButtonEnabled: true }))).toEqual({
       promptButtonEnabled: CONFIG_DEFAULTS.promptButtonEnabled,
-      clipButtonEnabled: CONFIG_DEFAULTS.clipButtonEnabled,
-      clipAnchorDirection: 'right',
+      clipButtonEnabled: true,
     })
   })
 
   it('布尔字段类型不符时回落默认，合法成员保留', () => {
-    const config = { promptButtonEnabled: 'false', clipButtonEnabled: 0, clipAnchorDirection: 'up' }
-    expect(readPromptHubConfig(readyScope(config))).toEqual({
-      promptButtonEnabled: CONFIG_DEFAULTS.promptButtonEnabled,
+    const config = { promptButtonEnabled: 'false', clipButtonEnabled: 0 }
+    expect(readPromptHubConfig(readyScope(config))).toEqual(CONFIG_DEFAULTS)
+
+    const partial = { promptButtonEnabled: false, clipButtonEnabled: 'no' }
+    expect(readPromptHubConfig(readyScope(partial))).toEqual({
+      promptButtonEnabled: false,
       clipButtonEnabled: CONFIG_DEFAULTS.clipButtonEnabled,
-      clipAnchorDirection: 'up',
     })
   })
+})
 
-  it.each(['diagonal', 'UP', '', null, 1, undefined])('非法方向 %j 回落 down', (direction) => {
-    const config = { ...FULL_CONFIG, clipAnchorDirection: direction }
-    const result = readPromptHubConfig(readyScope(config))
-    expect(result.clipAnchorDirection).toBe(CONFIG_DEFAULTS.clipAnchorDirection)
-    expect(result.clipAnchorDirection).toBe('down')
-    expect(result.promptButtonEnabled).toBe(false)
-    expect(result.clipButtonEnabled).toBe(false)
+describe('readPromptHubConfig · 保存后实时生效', () => {
+  it('保存后再次读取立即反映新值（读取面无缓存、无订阅）', () => {
+    const holder: { value: ConfigValues } = { value: { promptButtonEnabled: true, clipButtonEnabled: false } }
+    const scope = scopeOf(() => ({ status: 'ready', revision: 1, value: holder.value }))
+
+    expect(readPromptHubConfig(scope)).toEqual({ promptButtonEnabled: true, clipButtonEnabled: false })
+
+    holder.value = { promptButtonEnabled: false, clipButtonEnabled: true }
+    expect(readPromptHubConfig(scope)).toEqual({ promptButtonEnabled: false, clipButtonEnabled: true })
   })
 })
 

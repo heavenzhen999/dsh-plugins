@@ -367,6 +367,19 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1
 }
 
+/**
+ * 断言「测试」动作不写配置：写入调用 0 次、写入路径集合为空、已保存配置与快照逐字段相等。
+ * 计数一律取集合长度，失败信息自带实际条数；快照取结构化相等，新增配置字段自动进入比较。
+ */
+function expectNoConfigWrite(scope: ScopeHarness, savedBefore: Readonly<Record<string, unknown>>): void {
+  const writeCalls = new Set<number>()
+  for (let ordinal = 0; ordinal < scope.mutateCalls(); ordinal += 1) writeCalls.add(ordinal)
+  expect(writeCalls.size, '点「测试」期间的配置写入次数').toBe(0)
+  const writtenPaths = new Set(scope.writes.flatMap((ops) => ops.map((op) => op.path.join('.'))))
+  expect(writtenPaths.size, '点「测试」写到的配置路径数').toBe(0)
+  expect(scope.saved).toEqual(savedBefore)
+}
+
 describe('卡源码与 DOM 两路守「无持久化 / 无放弃按钮」', () => {
   it('卡源码不写 localStorage / sessionStorage，也没有模块级可变状态', () => {
     expect(CARD_SOURCE).not.toMatch(/localStorage|sessionStorage/)
@@ -540,6 +553,7 @@ describe('验证动作：点「测试」的单一描述行', () => {
     stubFetch([snapshot('ready'), snapshot('ready')], [probe.promise])
     const scope = makeScope({ enabled: true })
     await renderPage(makeClient(scope.scope).component)
+    const savedBefore = { ...scope.saved }
 
     expect(descriptionNode().textContent).toBe(DICT[KEY.statusReady])
     expect(container.querySelector('[data-action-row-result]')).toBeNull()
@@ -557,6 +571,7 @@ describe('验证动作：点「测试」的单一描述行', () => {
       probe.resolve(PROBE_OK)
     })
     await flush()
+    expectNoConfigWrite(scope, savedBefore)
     const okText = DICT[KEY.testOk]?.replace('{files}', '2').replace('{ms}', '12')
     expect(descriptionNode().textContent).toBe(okText)
     expect(testButton().textContent).toBe(DICT[KEY.testButton])
@@ -570,11 +585,13 @@ describe('验证动作：点「测试」的单一描述行', () => {
     stubFetch([snapshot('ready'), snapshot('ready')], [PROBE_FAIL])
     const scope = makeScope({ enabled: true })
     await renderPage(makeClient(scope.scope).component)
+    const savedBefore = { ...scope.saved }
 
     await act(async () => {
       testButton().click()
     })
     await flush()
+    expectNoConfigWrite(scope, savedBefore)
 
     const failText = DICT[KEY.testFail]?.replace('{code}', 'bridge-down').replace('{reason}', 'bridge not started')
     expect(descriptionNode().textContent).toBe(failText)
@@ -601,7 +618,8 @@ describe('保存后重挂：与票 4 的服务端门控同一条链', () => {
 
     await renderPage(client.component)
     expect(switchNode().getAttribute('aria-checked')).toBe('false')
-    expect(container.textContent ?? '').toContain(DICT[KEY.hintEnabled])
+    expect(container.textContent ?? '').toContain(DICT[KEY.hintEnabledOff])
+    expect(container.textContent ?? '').not.toContain(DICT[KEY.hintEnabled])
 
     await act(async () => {
       switchNode().click()

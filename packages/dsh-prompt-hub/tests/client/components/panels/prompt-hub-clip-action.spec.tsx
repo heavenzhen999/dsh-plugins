@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * prompt-hub-clip-action.spec.tsx — 桌面右键剪藏操作项：文案取词、指针按下保住选区、
- * 点击建档、成功收尾关闭、失败保留并复位 busy、空文本关闭与源码约束。
+ * prompt-hub-clip-action.spec.tsx — 剪藏操作项两变体（桌面右键 / 网页引用胶囊）：testid 与样式类、
+ * 文案取词、指针按下保住选区、点击建档、成功收尾关闭、失败与拒绝保留并复位 busy、空文本关闭与源码约束。
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -13,6 +13,7 @@ import {
   PromptHubClipAction,
   type PromptHubClipActionProps,
 } from '../../../../src/client/components/panels/prompt-hub-clip-action.tsx'
+import css from '../../../../src/client/components/panels/prompt-hub-clip-action.module.css'
 
 interface ActEnv {
   IS_REACT_ACT_ENVIRONMENT: boolean
@@ -28,10 +29,24 @@ const translateWith =
 const zhT = translateWith(zh)
 const enT = translateWith(en)
 
-const TEST_ID = 'prompt-hub-clip-action-desktop'
+type Surface = 'contextmenu' | 'selection'
+
+interface Variant {
+  readonly label: string
+  readonly surface: Surface
+  readonly testId: string
+  readonly className: string
+}
+
+/** 两个变体：默认值（不传 surface）走桌面右键，显式 selection 走网页引用胶囊。 */
+const VARIANTS: readonly Variant[] = [
+  { label: '桌面右键', surface: 'contextmenu', testId: 'prompt-hub-clip-action-desktop', className: css.action },
+  { label: '网页胶囊', surface: 'selection', testId: 'prompt-hub-selection-clip-action', className: css.pillAction },
+]
 
 let container: HTMLDivElement
 let root: Root | undefined
+let currentTestId: string = VARIANTS[0]?.testId ?? ''
 
 beforeEach(() => {
   container = document.createElement('div')
@@ -50,6 +65,7 @@ afterEach(() => {
 })
 
 interface MountOptions {
+  readonly surface?: Surface
   readonly text?: string | null
   readonly onClip?: (text: string) => Promise<boolean>
   readonly t?: (key: string) => string
@@ -63,12 +79,16 @@ interface MountedAction {
 }
 
 function mountAction(options: MountOptions = {}): MountedAction {
+  const variant = VARIANTS.find((entry) => entry.surface === (options.surface ?? 'contextmenu'))
+  if (variant === undefined) throw new Error('缺少变体定义')
+  currentTestId = variant.testId
   const readText = vi.fn((): string | null => (options.text === undefined ? '选中的文字' : options.text))
   const dismiss = vi.fn()
   const clearSelection = vi.fn()
   const onClip = vi.fn(options.onClip ?? (async () => true))
   const props: PromptHubClipActionProps = {
-    trigger: 'contextmenu',
+    trigger: variant.surface,
+    surface: options.surface,
     readText,
     dismiss,
     clearSelection,
@@ -84,8 +104,8 @@ function mountAction(options: MountOptions = {}): MountedAction {
 }
 
 function actionEl(): HTMLButtonElement {
-  const element = container.querySelector<HTMLButtonElement>(`[data-testid="${TEST_ID}"]`)
-  if (element === null) throw new Error('缺少桌面剪藏操作项')
+  const element = container.querySelector<HTMLButtonElement>(`[data-testid="${currentTestId}"]`)
+  if (element === null) throw new Error(`缺少剪藏操作项：${currentTestId}`)
   return element
 }
 
@@ -102,22 +122,36 @@ async function settle(): Promise<void> {
   })
 }
 
-describe('桌面剪藏操作项 · 渲染与取词', () => {
-  it.each([
-    ['中文', zhT, '存为提示词'],
-    ['英文', enT, 'Save as prompt'],
-  ] as Array<[string, (key: string) => string, string]>)('用 %s 字典取「存为提示词」文案', (_label, t, expected) => {
-    const tSpy = vi.fn(t)
-    mountAction({ t: tSpy })
+/** 变体 × 字典：文案按语言切换、testid 只由变体决定。 */
+const COPY_CASES = VARIANTS.flatMap((variant) =>
+  (
+    [
+      { locale: '中文', t: zhT, expected: '存为提示词' },
+      { locale: '英文', t: enT, expected: 'Save as prompt' },
+    ] as const
+  ).map((copy) => ({ ...copy, variant })),
+)
+
+describe('剪藏操作项 · 变体渲染与取词', () => {
+  it.each(COPY_CASES)('$variant.label / $locale：文案按字典取「存为提示词」并带 $variant.testId', (testCase) => {
+    const tSpy = vi.fn(testCase.t)
+    mountAction({ surface: testCase.variant.surface, t: tSpy })
 
     const button = actionEl()
+    expect(button.dataset.testid).toBe(testCase.variant.testId)
     expect(button.type).toBe('button')
-    expect(button.textContent).toBe(expected)
+    expect(button.textContent).toBe(testCase.expected)
     expect(tSpy).toHaveBeenCalledWith(KEY.clipSave)
   })
 
-  it('指针按下时阻止默认，保住当前选区', () => {
-    mountAction()
+  it.each(VARIANTS)('$label：按钮只带本变体的样式类', (variant) => {
+    mountAction({ surface: variant.surface })
+
+    expect(actionEl().className).toBe(variant.className)
+  })
+
+  it.each(VARIANTS)('$label：指针按下时阻止默认，保住当前选区', (variant) => {
+    mountAction({ surface: variant.surface })
 
     const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
     act(() => {
@@ -126,11 +160,18 @@ describe('桌面剪藏操作项 · 渲染与取词', () => {
 
     expect(event.defaultPrevented).toBe(true)
   })
+
+  it('不传 surface 时保持桌面右键变体（默认值不变）', () => {
+    mountAction()
+
+    expect(actionEl().dataset.testid).toBe('prompt-hub-clip-action-desktop')
+    expect(actionEl().className).toBe(css.action)
+  })
 })
 
-describe('桌面剪藏操作项 · 点击流程', () => {
-  it('点击时以选区文本调用 onClip，成功后先清选区再关闭 surface', async () => {
-    const mounted = mountAction()
+describe('剪藏操作项 · 点击流程', () => {
+  it.each(VARIANTS)('$label：点击时以选区文本调用 onClip，成功后先清选区再关闭入口', async (variant) => {
+    const mounted = mountAction({ surface: variant.surface })
 
     dispatchClick()
     await settle()
@@ -144,8 +185,8 @@ describe('桌面剪藏操作项 · 点击流程', () => {
     )
   })
 
-  it('onClip 返回 false 时保持 surface 打开并复位 busy，可再次点击', async () => {
-    const mounted = mountAction({ onClip: async () => false })
+  it.each(VARIANTS)('$label：onClip 返回 false 时保持入口打开并复位 busy，可再次点击', async (variant) => {
+    const mounted = mountAction({ surface: variant.surface, onClip: async () => false })
 
     dispatchClick()
     await settle()
@@ -160,8 +201,9 @@ describe('桌面剪藏操作项 · 点击流程', () => {
     expect(mounted.onClip).toHaveBeenCalledTimes(2)
   })
 
-  it('onClip 拒绝时按失败处理：不清理不关闭、不抛到渲染层并复位 busy', async () => {
+  it.each(VARIANTS)('$label：onClip 拒绝时按失败处理，不清理不关闭且不抛到渲染层', async (variant) => {
     const mounted = mountAction({
+      surface: variant.surface,
       onClip: async () => {
         throw new Error('save failed')
       },
@@ -180,28 +222,26 @@ describe('桌面剪藏操作项 · 点击流程', () => {
     expect(mounted.onClip).toHaveBeenCalledTimes(2)
   })
 
-  it.each([
-    ['null', null],
-    ['空字符串', ''],
-    ['空白文本', '  \n\t  '],
-  ] as Array<[string, string | null]>)('点击时文本为 %s 直接关闭 surface 且不调用 onClip', async (_label, text) => {
-    const mounted = mountAction({ text })
+  it.each(VARIANTS)('$label：文本为 null / 空 / 空白时直接关闭入口且不调用 onClip', async (variant) => {
+    for (const text of [null, '', '  \n\t  ']) {
+      const mounted = mountAction({ surface: variant.surface, text })
 
-    dispatchClick()
-    await settle()
+      dispatchClick()
+      await settle()
 
-    expect(mounted.readText).toHaveBeenCalledTimes(1)
-    expect(mounted.onClip).not.toHaveBeenCalled()
-    expect(mounted.clearSelection).not.toHaveBeenCalled()
-    expect(mounted.dismiss).toHaveBeenCalledTimes(1)
+      expect(mounted.readText).toHaveBeenCalledTimes(1)
+      expect(mounted.onClip).not.toHaveBeenCalled()
+      expect(mounted.clearSelection).not.toHaveBeenCalled()
+      expect(mounted.dismiss).toHaveBeenCalledTimes(1)
+    }
   })
 
-  it('保存挂起期间再次点击不重复提交（busy 守卫）', async () => {
+  it.each(VARIANTS)('$label：保存挂起期间再次点击不重复提交（busy 守卫）', async (variant) => {
     let resolveSave: ((saved: boolean) => void) | undefined
     const pending = new Promise<boolean>((resolve) => {
       resolveSave = resolve
     })
-    const mounted = mountAction({ onClip: () => pending })
+    const mounted = mountAction({ surface: variant.surface, onClip: () => pending })
 
     dispatchClick()
     expect(mounted.onClip).toHaveBeenCalledTimes(1)
@@ -219,7 +259,7 @@ describe('桌面剪藏操作项 · 点击流程', () => {
   })
 })
 
-describe('桌面剪藏操作项 · 源码约束', () => {
+describe('剪藏操作项 · 源码约束', () => {
   it('组件不读取全局与 ctx，也不自行注册 document 级关闭监听', () => {
     expect(SOURCE).not.toMatch(/\bctx\b/)
     expect(SOURCE).not.toContain('globalThis')
