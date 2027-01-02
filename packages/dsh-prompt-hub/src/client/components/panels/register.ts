@@ -6,6 +6,7 @@
 import { createElement } from 'react'
 import type { JSX } from 'react'
 import {
+  CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
   CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
   CONVERSATION_INPUT_LEFT_SLOT,
   CONVERSATION_INPUT_OVERLAY_SLOT,
@@ -63,6 +64,18 @@ export interface PromptHubOverlaySeat {
   readonly inputActions?: PromptHubOverlayProps['inputActions']
 }
 
+/** 平台合成给引用选区胶囊动作条目的标准 props 里本包消费的那部分（宿主 owner props + 可选宿主文案）。 */
+export interface PromptHubSelectionActionSeat {
+  /** 宿主给出的当前有效选中文本；选区已失效时返回 `null`。 */
+  readonly readText: () => string | null
+  /** 宿主能力：清除当前选区。 */
+  readonly clearSelection: () => void
+  /** 宿主能力：关闭引用选区胶囊。 */
+  readonly dismiss: () => void
+  /** 平台合成的 locale `t`（宽签名的文案面）：优先于装配面兜底。 */
+  readonly t?: (key: string) => string
+}
+
 /** 按钮槽条目的注入面：会话状态与触发引用。 */
 export interface PromptHubButtonInjected {
   readonly state: PanelStateApi
@@ -94,6 +107,14 @@ export interface PromptHubClipActionSlotMeta {
   readonly locale: typeof NS
 }
 
+/** 引用选区胶囊列表槽条目的注册元数据：槽名取共享常量，id 与桌面入口共用、order 排在其它次级动作之后。 */
+export interface PromptHubSelectionActionSlotMeta {
+  readonly name: typeof CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT
+  readonly id: 'prompt-hub-clip'
+  readonly order: 200
+  readonly locale: typeof NS
+}
+
 /** 平台把一个槽条目渲染成一次组件调用的形态。 */
 export type PromptHubButtonComponent = (seat: PromptHubButtonInjected & PromptHubButtonSeat) => JSX.Element
 
@@ -103,12 +124,16 @@ export type PromptHubOverlayComponent = (seat: PromptHubOverlayInjected & Prompt
 /** 桌面文本交互 surface 条目：只吃宿主 surface props（含可选宿主 `t`）。 */
 export type PromptHubClipActionComponent = (seat: PromptHubClipSurfaceHostProps) => JSX.Element
 
-/** 槽注册面（`ctx.slots` 的最小可用子集）：三种元数据各按自己的组件签名注册。 */
+/** 引用选区胶囊动作条目：只吃宿主 owner props（含可选宿主 `t`）。 */
+export type PromptHubSelectionActionComponent = (seat: PromptHubSelectionActionSeat) => JSX.Element
+
+/** 槽注册面（`ctx.slots` 的最小可用子集）：各种元数据各按自己的组件签名注册。 */
 export interface PromptHubSlotRegistry {
   inject(name: string, body: () => () => void): () => void
   register(meta: PromptHubButtonSlotMeta, component: PromptHubButtonComponent): () => void
   register(meta: PromptHubOverlaySlotMeta, component: PromptHubOverlayComponent): () => void
   register(meta: PromptHubClipActionSlotMeta, component: PromptHubClipActionComponent): () => void
+  register(meta: PromptHubSelectionActionSlotMeta, component: PromptHubSelectionActionComponent): () => void
 }
 
 /** 本模块消费的宿主 ctx 面（服务可缺：缺面时降级而不是阻断页面）。 */

@@ -1,37 +1,28 @@
 /**
- * dsh-prompt-hub — 词库浮层外壳：portal 出口、几何、对话框语义与焦点/关闭语义。
+ * dsh-prompt-hub — 词库浮层外壳：槽内锚定样式、宿主收口的高度上限、对话框语义与焦点/关闭语义。
  *
  * @module dsh-prompt-hub/client/components/panels/prompt-hub-panel
  */
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { JSX } from 'react'
-import { createPortal } from 'react-dom'
+import { useAnchoredMaxHeight } from '@deepseek-ai/dsh-client-ui-primitives'
 import { KEY } from '../../i18n/index.ts'
 import type { PromptEntry } from '../../../shared/prompt-entry.ts'
-import type { PanelAnchorApi, PanelAnchorRect } from '../../behaviors/panel-anchor.ts'
 import { resolveListState } from './filter.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'
 import type { PromptHubDegrade } from '../../behaviors/api.ts'
 import { EntryForm, type EntryDeleteResult, type EntrySaveResult, type PromptFormDraft } from './entry-form.tsx'
 import { DeleteConfirmModal } from './delete-confirm-modal.tsx'
-import { PLUGIN_SURFACE_ATTRIBUTE } from './clip-action.ts'
 import css from './prompt-hub-panel.module.css'
 
 /** 面板下边缘与卡片上边缘之间的间距。 */
 export const PANEL_GAP = 8
 
-/** 面板与视口边缘之间保留的距离（水平夹取与高度上限共用）。 */
-export const VIEWPORT_EDGE = 8
-
-/** 面板的可见高度下限：贴合视口顶时也不把面板压到看不见（内容区自己滚）。 */
-export const PANEL_MIN_HEIGHT = 120
+/**
+ * 面板自身不设的高度上限（像素）：交给宿主 `useAnchoredMaxHeight` 收口到「卡片上沿到视口顶」的可用高度，
+ * 这里只给一个远大于视口高的 cap 占位，等价于迁移前「最高到视口顶」的行为。
+ */
+export const PANEL_MAX_HEIGHT = 10000
 
 /** 循环 Tab 的成员集合：可聚焦、未禁用、且不是显式移出 Tab 序的元素。 */
 const FOCUSABLE_SELECTOR = [
@@ -42,19 +33,6 @@ const FOCUSABLE_SELECTOR = [
   'textarea:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
-interface ViewportSize {
-  /** 视口宽（横向收口用）。 */
-  readonly width: number
-  /** 视口高（纵向定位与高度上限用）。 */
-  readonly height: number
-}
-
-/** 一次几何计算的结果：形态（写进 `data-panel-placement`）+ 行内样式；无有效几何时整份为 `null`。 */
-interface PanelPlacement {
-  readonly kind: 'anchor'
-  readonly style: CSSProperties
-}
-
 /** 宿主插入面里的选区快照：`draftRev` 是草稿修订号，写入时据此判定有没有漂移。 */
 export interface PromptInsertionSpan {
   readonly start: number
@@ -75,8 +53,6 @@ export interface PromptDraftActions {
 
 /** 浮层外壳的 props。 */
 export interface PromptHubPanelProps {
-  /** 锚点实例：由启动按钮持有并转交，面板只在卸载时退订。 */
-  readonly anchor: PanelAnchorApi
   /** 开合与筛选的极小订阅：与启动按钮共享同一实例。 */
   readonly state: PanelStateApi
   /** 词库条目：列表渲染的输入（装配点注入）。 */
@@ -87,6 +63,8 @@ export interface PromptHubPanelProps {
   readonly inputActions: PromptDraftActions
   /** 读当前草稿全文：追加的换行分隔与覆盖的二次确认都靠它。 */
   readonly readDraft: () => string
+  /** 高度重算信号：宿主输入快照在草稿/附件等变化时换引用，驱动宿主 hook 重新收口；缺省按打开态触发。 */
+  readonly heightSignal?: unknown
   /** 平台合成的 `t`；缺省时用键名兜底（直接渲染的用例与无 locale 的宿主都能跑）。 */
   readonly t?: (key: string) => string
   /** 关闭后把键盘还给输入框：装配点传进来的回焦动词，面板只调用、不解析。 */
@@ -100,14 +78,6 @@ export interface PromptHubPanelProps {
 }
 
 const identityTranslate = (key: string): string => key
-function readViewport(): ViewportSize {
-  return { width: window.innerWidth, height: window.innerHeight }
-}
-
-/** 把值夹在闭区间内；区间非法（下界大于上界）时取下列界。 */
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max))
-}
 
 /** 元素是否真的看得见：隐藏子树里的控件不进循环——真机上对它们调 `focus` 会静默失败，循环一旦把焦点交给它们，键盘就凭空消失。 */
 function isRendered(element: HTMLElement, root: HTMLElement): boolean {
@@ -127,30 +97,6 @@ function focusableIn(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
     (element) => element.tabIndex >= 0 && isRendered(element, root),
   )
-}
-
-/**
- * 由锚点矩形算出面板几何：`rect === null`（锚点给不出有效矩形）时返回 `null`，
- * 调用方据此不渲染浮层。几何只有锚定一种形态。
- */
-function panelPlacement(rect: PanelAnchorRect | null, viewport: ViewportSize): PanelPlacement | null {
-  if (rect === null) return null
-
-  // 下边缘 = 卡片上边缘 − 间距；宽度取实测宽；超出可用宽度时先收宽度，再夹水平位置。
-  const bottom = clamp(viewport.height - (rect.top - PANEL_GAP), VIEWPORT_EDGE, viewport.height - VIEWPORT_EDGE)
-  const width = Math.max(0, Math.min(rect.width, viewport.width - VIEWPORT_EDGE * 2))
-  const left = clamp(rect.left, VIEWPORT_EDGE, viewport.width - width - VIEWPORT_EDGE)
-
-  return {
-    kind: 'anchor',
-    style: {
-      left,
-      width,
-      bottom,
-      // 高度上限给可见下限：卡片贴近视口顶时上式会算成 0，面板整块不可见。
-      maxHeight: Math.max(PANEL_MIN_HEIGHT, viewport.height - bottom - VIEWPORT_EDGE),
-    },
-  }
 }
 
 /** 降级提示的正文与「是否另给一行路径」。 */
@@ -175,12 +121,12 @@ function displayTitleOf(entry: PromptEntry): string {
 /** 渲染词库浮层外壳。 */
 export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
   const {
-    anchor,
     state,
     entries: entriesProp,
     degraded: degradedProp,
     inputActions,
     readDraft,
+    heightSignal,
     t = identityTranslate,
     onReturnFocus,
     saveEntry,
@@ -191,11 +137,6 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
   // 两个来源择一：显式 prop 优先，缺省读面板状态里的词库快照（装配面的写入点）。
   const entries = entriesProp ?? snapshot.entries
   const degraded = degradedProp === undefined ? snapshot.degraded : degradedProp
-  // 插件自身 portal 节点的稳定标记：剪藏浮标的「排除自身 portal」判据依赖它。
-  const surfaceMark = { [PLUGIN_SURFACE_ATTRIBUTE]: '' }
-  // 首帧就取实测值再渲染：有几何就一次画到卡片上方，不必等订阅回调。
-  const [rect, setRect] = useState<PanelAnchorRect | null>(() => anchor.measure())
-  const [viewport, setViewport] = useState<ViewportSize>(readViewport)
   // 插入被拒后的回落提示；`null` 表示没有提示。
   const [notice, setNotice] = useState<string | null>(null)
   // 待确认覆盖的条目 id；非空时那一行就地展开二次确认。
@@ -203,7 +144,7 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
   // 待确认删除的条目 id；与覆盖确认互斥（同一条目上两条确认条会把用户点错行）。
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
-  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   // 打开删除弹窗的那颗按钮：打开前把焦点交给它，宿主 Modal 据此把它记为关闭后的落点。
   const deleteTriggerRef = useRef<HTMLElement | null>(null)
   // 条目删除成功会连同按钮一起卸载：等词库刷新后再把焦点交给相邻条目，不留到页面根上。
@@ -215,31 +156,24 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
   pendingDeleteRef.current = pendingDelete
   // 关掉弹窗的那一次 click 仍会继续冒泡到 document，这个同步标记让外点监听放行它。
   const suppressOutsideCloseRef = useRef(false)
+  // 高度上限由宿主按面板实时位置收口：打开时随输入快照变化重算（草稿换行、附件增减都会让卡片变高），
+  // 关闭态传 false 仍是一次合法调用，且不会因面板内筛选等无关重渲染触发宿主收口。
+  const recomputeSignal = snapshot.open ? (heightSignal ?? true) : false
+  const maxHeight = useAnchoredMaxHeight(panelRef, PANEL_MAX_HEIGHT, recomputeSignal)
 
-  useEffect(() => {
-    const apply = (next: PanelAnchorRect | null): void => {
-      setRect(next)
-      setViewport(readViewport())
-    }
-    // 先订阅再读首帧：挂载即定位，不等第一次尺寸或滚动事件。
-    const unsubscribe = anchor.subscribe(apply)
-    apply(anchor.measure())
-    return unsubscribe
-  }, [anchor])
-
-  // 打开即把焦点交给搜索框：展开浮层后的第一件事通常是搜词。无几何时面板不渲染、搜索框
-  // 还不存在，要等几何到位后再落焦；每次打开只落一次，否则缩放/滚动引起的几何重算会把
-  // 用户已经移走的焦点抢回搜索框。
+  // 打开即把焦点交给搜索框：展开浮层后的第一件事通常是搜词。落焦只看打开态——面板就地渲染，
+  // 搜索框在打开这一刻已经在 DOM 里，不必等任何几何读数。每次打开只落一次，否则用户自己移走
+  // 的焦点会在下一次重渲染时被抢回搜索框。
   const focusMovedRef = useRef(false)
   useEffect(() => {
     if (!snapshot.open) {
       focusMovedRef.current = false
       return
     }
-    if (rect === null || focusMovedRef.current) return
+    if (focusMovedRef.current) return
     focusMovedRef.current = true
     searchRef.current?.focus()
-  }, [snapshot.open, rect])
+  }, [snapshot.open])
 
   // 删除成功后条目行的按钮会随刷新卸载：等它从词库列表消失再落焦相邻条目的删除按钮，
   // 列表已空则回到搜索框；删除失败时条目仍在，焦点仍由宿主 Modal 还给原按钮。
@@ -267,7 +201,7 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
       // 删除确认打开期间外点关闭挂起，交互归宿主 Modal；关掉它的那一次 click 靠标记放行。
       if (suppressOutsideCloseRef.current) return
       if (pendingDeleteRef.current !== null) return
-      const dialog = dialogRef.current
+      const dialog = panelRef.current
       if (dialog === null) return
       const path = event.composedPath()
       if (path.includes(dialog)) return
@@ -407,9 +341,6 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
 
   if (!snapshot.open) return null
 
-  // 没有有效几何就什么都不渲染：宁可不出浮层，也不在错误的位置/宽度上画一个错位节点。
-  const placement = panelPlacement(rect, viewport)
-  if (placement === null) return null
   const listState = resolveListState(entries, snapshot.filter)
   const degradeNotice = degraded === null ? null : degradeNoticeOf(degraded, t)
   // 表单目标与保存面：两者都在才渲染表单（没有写入面的宿主不出现点不动的入口）。
@@ -434,17 +365,15 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
       </button>
     )
 
-  return createPortal(
+  return (
     <div
-      ref={dialogRef}
-      {...surfaceMark}
+      ref={panelRef}
       className={css.panel}
       role="dialog"
       aria-modal="false"
       aria-label={t(KEY.panelTitle)}
       data-testid="prompt-hub-panel"
-      data-panel-placement={placement.kind}
-      style={placement.style}
+      style={{ maxHeight }}
       onKeyDown={handleKeyDown}
     >
       {/* 搜索框：受控于筛选状态——输入即写关键词，清空筛选后框也跟着清空。 */}
@@ -649,7 +578,6 @@ export function PromptHubPanel(props: PromptHubPanelProps): JSX.Element | null {
           if (pendingDeleteEntry !== null) confirmDelete(pendingDeleteEntry)
         }}
       />
-    </div>,
-    document.body,
+    </div>
   )
 }

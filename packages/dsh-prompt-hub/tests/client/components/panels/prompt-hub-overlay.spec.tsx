@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * prompt-hub-overlay.spec.tsx — 浮层槽条目：面板经 portal 挂到 body 并以探针矩形为锚点、
+ * prompt-hub-overlay.spec.tsx — 浮层槽条目：面板直接在槽内渲染（无探针、无 portal）、
  * 打开聚焦搜索框、草稿 props 适配与文案回退。
  */
-import { act } from 'react'
+import { act, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPanelState, type PanelStateApi } from '../../../../src/client/behaviors/panel-state.ts'
@@ -15,16 +15,12 @@ import {
 } from '../../../../src/client/components/panels/prompt-hub-overlay.tsx'
 import { KEY } from '../../../../src/client/i18n/index.ts'
 import type { PromptEntry } from '../../../../src/shared/prompt-entry.ts'
+import { anchoredMaxHeightCallsSnapshot, resetAnchoredMaxHeight } from '../../../stubs/ui-primitives.ts'
 
 interface ActEnv {
   IS_REACT_ACT_ENVIRONMENT: boolean
 }
 ;(globalThis as unknown as ActEnv).IS_REACT_ACT_ENVIRONMENT = true
-
-/** 探针的实测矩形：卡片左边缘 40、宽 512、上边缘 500（与 jsdom 的零值区分开）。 */
-const PROBE_LEFT = 40
-const PROBE_TOP = 500
-const PROBE_WIDTH = 512
 
 const ENTRY: PromptEntry = {
   id: 'entry-1',
@@ -35,35 +31,6 @@ const ENTRY: PromptEntry = {
   updatedAt: '2026-12-16T00:00:00.000Z',
 }
 
-/** 只让探针量到非零矩形：面板若真以探针为锚点，其余元素仍回零值就画不出来。 */
-function probeRect(): DOMRect {
-  return {
-    x: PROBE_LEFT,
-    y: PROBE_TOP,
-    left: PROBE_LEFT,
-    top: PROBE_TOP,
-    width: PROBE_WIDTH,
-    height: 0,
-    right: PROBE_LEFT + PROBE_WIDTH,
-    bottom: PROBE_TOP,
-    toJSON: () => ({}),
-  }
-}
-
-function zeroRect(): DOMRect {
-  return {
-    x: 0,
-    y: 0,
-    left: 0,
-    top: 0,
-    width: 0,
-    height: 0,
-    right: 0,
-    bottom: 0,
-    toJSON: () => ({}),
-  }
-}
-
 let container: HTMLDivElement
 let root: Root | undefined
 
@@ -71,9 +38,6 @@ beforeEach(() => {
   document.body.innerHTML = ''
   container = document.createElement('div')
   document.body.append(container)
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.dataset.testid === 'prompt-hub-overlay-probe' ? probeRect() : zeroRect()
-  })
 })
 
 afterEach(() => {
@@ -110,7 +74,7 @@ interface MountOptions {
   readonly state?: PanelStateApi
   readonly trigger?: PanelTriggerRef
   readonly t?: (key: string) => string
-  readonly useInput?: (selector: (state: { readonly draft: string }) => string) => string
+  readonly useInput?: PromptHubOverlayProps['useInput']
   readonly inputActions?: Partial<PromptDraftActions>
   readonly saveEntry?: PromptHubOverlayProps['saveEntry']
   readonly deleteEntry?: PromptHubOverlayProps['deleteEntry']
@@ -140,10 +104,6 @@ function mountOverlay(options: MountOptions = {}): Mounted {
   return { state }
 }
 
-function probeEl(): HTMLElement | null {
-  return document.body.querySelector<HTMLElement>('[data-testid="prompt-hub-overlay-probe"]')
-}
-
 function panelEl(): HTMLElement | null {
   return document.body.querySelector<HTMLElement>('[data-testid="prompt-hub-panel"]')
 }
@@ -154,38 +114,31 @@ function mustPanel(): HTMLElement {
   return element as HTMLElement
 }
 
-describe('浮层槽条目 · 探针', () => {
-  it('测量探针挂在槽容器里，未被 hidden 属性或行内样式隐藏', () => {
+describe('浮层槽条目 · 无探针', () => {
+  it('槽条目只渲染面板：没有测量探针、也没有任何占位节点', () => {
     mountOverlay()
-    const probe = probeEl()
-    expect(probe).not.toBeNull()
-    // 探针在槽容器内（面板另经 portal 出 body），父级宽度即输入框卡片宽度。
-    expect(probe?.parentElement).toBe(container)
-    expect(probe?.tagName).toBe('DIV')
-    expect(probe?.hidden).toBe(false)
-    expect(probe?.getAttribute('style')).toBeNull()
+    expect(document.body.querySelector('[data-testid="prompt-hub-overlay-probe"]')).toBeNull()
+    expect(container.childElementCount).toBe(0)
   })
 })
 
-describe('浮层槽条目 · 面板挂载与锚点', () => {
-  it('未打开时不渲染面板，浮层槽条目只留探针', () => {
+describe('浮层槽条目 · 面板挂载', () => {
+  it('未打开时不渲染面板', () => {
     mountOverlay()
     expect(panelEl()).toBeNull()
   })
 
-  it('打开后把面板 portal 到 body，并以探针矩形为锚点', () => {
+  it('打开后把面板直接渲染在槽容器内，不经 portal 到 body', () => {
     const { state } = mountOverlay()
     act(() => {
       state.setOpen(true)
     })
 
     const panel = mustPanel()
-    expect(panel.parentElement).toBe(document.body)
-    expect(panel.dataset.panelPlacement).toBe('anchor')
-    // 左边缘与宽度直接取自探针矩形；下边缘 = 视口高 −（探针上沿 − 面板间距）。
-    expect(panel.style.left).toBe(`${PROBE_LEFT}px`)
-    expect(panel.style.width).toBe(`${PROBE_WIDTH}px`)
-    expect(panel.style.bottom).toBe(`${window.innerHeight - (PROBE_TOP - 8)}px`)
+    expect(panel.parentElement).toBe(container)
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(panel.getAttribute('data-panel-placement')).toBeNull()
+    expect(panel.getAttribute('data-prompt-hub-surface')).toBeNull()
   })
 
   it('打开后把键盘焦点落在搜索框', () => {
@@ -230,6 +183,46 @@ describe('浮层槽条目 · 草稿面适配', () => {
       insert?.click()
     })
     expect(recorder.setDrafts()).toEqual([ENTRY.body])
+  })
+})
+
+describe('浮层槽条目 · 高度重算信号', () => {
+  it('宿主输入快照的草稿与附件变化都会给高度 hook 新的重算信号，关闭时回到 false', () => {
+    resetAnchoredMaxHeight()
+    let snapshot: { readonly draft: string; readonly attachmentIds?: readonly string[] } = { draft: '第一行' }
+    const listeners = new Set<() => void>()
+    const subscribe = (onChange: () => void): (() => void) => {
+      listeners.add(onChange)
+      return () => {
+        listeners.delete(onChange)
+      }
+    }
+    const reactiveInput: NonNullable<PromptHubOverlayProps['useInput']> = (selector) =>
+      useSyncExternalStore(subscribe, () => selector(snapshot))
+    const { state } = mountOverlay({ useInput: reactiveInput })
+    act(() => {
+      state.setOpen(true)
+    })
+    const firstSignal = anchoredMaxHeightCallsSnapshot().at(-1)?.signal
+
+    snapshot = { ...snapshot, draft: '第一行\n第二行' }
+    act(() => {
+      for (const listener of [...listeners]) listener()
+    })
+    const draftSignal = anchoredMaxHeightCallsSnapshot().at(-1)?.signal
+    expect(draftSignal).not.toBe(firstSignal)
+
+    snapshot = { ...snapshot, attachmentIds: ['attachment-1'] }
+    act(() => {
+      for (const listener of [...listeners]) listener()
+    })
+    const attachmentSignal = anchoredMaxHeightCallsSnapshot().at(-1)?.signal
+    expect(attachmentSignal).not.toBe(draftSignal)
+
+    act(() => {
+      state.setOpen(false)
+    })
+    expect(anchoredMaxHeightCallsSnapshot().at(-1)?.signal).toBe(false)
   })
 })
 

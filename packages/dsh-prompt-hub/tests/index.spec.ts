@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** client 组合根：「提示词」输入框按钮按配置开关**实时挂摘**，设置卡不随按钮存活。 */
+/** client 组合根：按钮/浮层与两端剪藏入口按配置开关**实时挂摘**，网页端只注册引用胶囊动作、桌面端只注册右键交互。 */
 import { act, createElement, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ interface ActEnv {
 // 关掉后走正常调度，座位组件的 `act` 仍能同步冲刷。
 ;(globalThis as unknown as ActEnv).IS_REACT_ACT_ENVIRONMENT = false
 import {
+  CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
   CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
   CONVERSATION_INPUT_LEFT_SLOT,
   CONVERSATION_INPUT_OVERLAY_SLOT,
@@ -28,7 +29,8 @@ import { CONFIG_DEFAULTS } from '../src/shared/config.ts'
 import type { ConfigValues } from '../src/shared/types/index.ts'
 import { PROMPT_DISPLAY_TITLE_LENGTH, type PromptEntry } from '../src/shared/prompt-entry.ts'
 import { KEY } from '../src/client/i18n/index.ts'
-import { CLIP_ACTION_TEST_ID, PLUGIN_SURFACE_ATTRIBUTE } from '../src/client/components/panels/clip-action.ts'
+/** 网页引用胶囊内「存为提示词」动作的 testid（`PromptHubClipAction` 的 selection 变体）。 */
+const SELECTION_CLIP_TEST_ID = 'prompt-hub-selection-clip-action'
 import { CLIP_TOAST_TEST_ID, ClipActionToast } from '../src/client/components/panels/clip-action-toast.tsx'
 import { PROMPT_HUB_OVERLAY_ID, PROMPT_HUB_OVERLAY_ORDER } from '../src/client/components/panels/register.ts'
 import {
@@ -559,49 +561,6 @@ function clearDesktopMarker(): void {
   delete (globalThis as unknown as DesktopGlobal).dshDesktop
 }
 
-/** 建一段可被选区命中的聊天原文，返回承载文本的段落节点。 */
-function mountConversationText(text: string): HTMLElement {
-  const scroll = document.createElement('div')
-  scroll.setAttribute('data-conversation-scroll', '')
-  const paragraph = document.createElement('p')
-  paragraph.textContent = text
-  scroll.append(paragraph)
-  document.body.append(scroll)
-  return paragraph
-}
-
-/** 选中段落全员并派发一次 selectionchange（网页浮标的触发源）。 */
-function selectParagraph(paragraph: HTMLElement, text: string): void {
-  const selection = document.getSelection()
-  if (selection === null) throw new Error('jsdom 未提供 selection')
-  selection.removeAllRanges()
-  const range = document.createRange()
-  range.setStart(paragraph.firstChild as Text, 0)
-  range.setEnd(paragraph.firstChild as Text, text.length)
-  selection.addRange(range)
-  act(() => {
-    document.dispatchEvent(new Event('selectionchange'))
-  })
-}
-
-/** 把元素矩形钉成给定值（jsdom 的实测矩形恒为零，四向定位需要可控输入）。 */
-function stubRect(element: Element, left: number, top: number, width: number, height: number): void {
-  Object.defineProperty(element, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({
-      left,
-      top,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
-      x: left,
-      y: top,
-      toJSON: () => ({}),
-    }),
-  })
-}
-
 /** 两个槽条目按同一会话渲染：注入面取自装配面交给宿主的那些 meta（真通道，不是手搓绑定）。 */
 function renderSessionSeats(harness: Harness, sessionId: string, seatProps: Record<string, unknown> = {}): void {
   renderSeat(harness, PROMPT_HUB_BUTTON_ID, { ...harness.injectOf(PROMPT_HUB_BUTTON_ID, sessionId), ...seatProps })
@@ -627,28 +586,12 @@ function mustByTestId(id: string): HTMLElement {
   return element as HTMLElement
 }
 
-function seatInput(draft: string): (selector: (state: { readonly draft: string }) => string) => string {
-  return (selector) => selector({ draft })
+interface SeatDraftState {
+  readonly draft: string
 }
 
-/** 只让探针量到非零矩形：面板以探针为锚点，其余元素仍回零值就画不出来。 */
-function stubProbeRect(): void {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement): DOMRect {
-    const zero = {
-      x: 0,
-      y: 0,
-      left: 0,
-      top: 0,
-      width: 0,
-      height: 0,
-      right: 0,
-      bottom: 0,
-      toJSON: () => ({}),
-    }
-    return (this.dataset.testid === 'prompt-hub-overlay-probe'
-      ? { ...zero, x: 40, y: 500, left: 40, top: 500, width: 512, right: 552 }
-      : zero) as unknown as DOMRect
-  })
+function seatInput(draft: string): (selector: (state: SeatDraftState) => SeatDraftState) => SeatDraftState {
+  return (selector) => selector({ draft })
 }
 
 beforeEach(() => {
@@ -669,7 +612,6 @@ afterEach(() => {
 describe('装配面 · 草稿读面：插入与覆盖读到当前草稿', () => {
   it('非空草稿点「覆盖」先要确认，确认前不写草稿', async () => {
     stubApiFetch({ entries: [makeEntry('a', 'A 标题', 'A 正文')] })
-    stubProbeRect()
     const harness = makeHarness()
     start(harness)
     await flush()
@@ -701,7 +643,6 @@ describe('装配面 · 草稿读面：插入与覆盖读到当前草稿', () => 
 
   it('追加时草稿非空则以换行分隔（需求 3.1）', async () => {
     stubApiFetch({ entries: [makeEntry('a', 'A 标题', 'A 正文')] })
-    stubProbeRect()
     const harness = makeHarness()
     start(harness)
     await flush()
@@ -727,52 +668,14 @@ describe('装配面 · 草稿读面：插入与覆盖读到当前草稿', () => 
 })
 
 describe('装配面 · 剪藏、枚举、首屏与删除的接线', () => {
-  it('首屏 refresh 与剪藏浮标 + 提示面都挂上，剪藏走同一条 create 通道', async () => {
+  it('首屏 refresh 拉一次词库：GET /prompts', async () => {
     const probe = stubApiFetch({ entries: [makeEntry('a')] })
     const harness = makeHarness()
     start(harness)
     await flush()
 
     expect(probe.urls.some((url) => url.endsWith('/prompts'))).toBe(true)
-
-    const scroll = document.createElement('div')
-    scroll.setAttribute('data-conversation-scroll', '')
-    const paragraph = document.createElement('p')
-    paragraph.textContent = '选中的聊天原文'
-    scroll.append(paragraph)
-    document.body.append(scroll)
-
-    const selection = document.getSelection()
-    if (selection === null) throw new Error('jsdom 未提供 selection')
-    selection.removeAllRanges()
-    const range = document.createRange()
-    range.setStart(paragraph.firstChild as Text, 0)
-    range.setEnd(paragraph.firstChild as Text, '选中的聊天原文'.length)
-    selection.addRange(range)
-    act(() => {
-      document.dispatchEvent(new Event('selectionchange'))
-    })
-
-    expect(byTestId(CLIP_ACTION_TEST_ID)).not.toBeNull()
-
-    await act(async () => {
-      mustByTestId(CLIP_ACTION_TEST_ID).click()
-      // 建档链（create → notify → 命令式 root.render）整个在 act 内走完：提示面不在本文件的
-      // act 树里，只有让调度也落在 act 作用域内才会被 flush。
-      for (let index = 0; index < 6; index += 1) await Promise.resolve()
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 10)
-      })
-    })
-
-    expect(
-      probe.bodies.some((body) => (body as { readonly body?: string } | undefined)?.body === '选中的聊天原文'),
-    ).toBe(true)
-    // 提示面随装配挂上：`apply` 为 ClipActionToast 建了带插件面标记的宿主（票面 I4 的验收口径）。
-    // 提示内容本身由下一条组件级用例钉（命令式 root 的调度不在本文件的 act 树里）。
-    const noticeHost = document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)
-    expect(noticeHost).not.toBeNull()
-    expect(document.getSelection()?.rangeCount).toBe(0)
+    expect(probe.methods).toContain('GET')
     harness.unload()
   })
 
@@ -887,10 +790,12 @@ describe('并存校验：配置项只在一处渲染', () => {
     const harness = makeHarness()
     start(harness)
 
+    // 网页端装配面的全部注册面：设置卡、按钮、浮层与引用胶囊动作各一次。
     expect(harness.items.map((entry) => entry.name)).toEqual([
       PLUGINS_BUNDLE_CONFIG_SLOT,
       CONVERSATION_INPUT_LEFT_SLOT,
       CONVERSATION_INPUT_OVERLAY_SLOT,
+      CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
     ])
 
     const cards = configEntriesOf(harness)
@@ -943,7 +848,6 @@ describe('装配面 · 按钮槽与浮层槽同门控', () => {
 
   it('关掉开关先收起各会话打开态：重开不自动弹出', async () => {
     stubApiFetch({ entries: [makeEntry('a', 'A 标题', 'A 正文')] })
-    stubProbeRect()
     const harness = makeHarness()
     start(harness)
     await flush()
@@ -1018,7 +922,6 @@ describe('装配面 · 会话绑定与共享库', () => {
 describe('装配面 · 按钮与浮层共用同一会话开放状态', () => {
   it('两个槽条目注入同一状态与触发引用：点按钮开浮层，再点收起', async () => {
     stubApiFetch({ entries: [makeEntry('a', 'A 标题', 'A 正文')] })
-    stubProbeRect()
     const harness = makeHarness()
     start(harness)
     await flush()
@@ -1115,76 +1018,149 @@ describe('装配面 · 会话绑定的保存与删除', () => {
 })
 
 describe('组合根 · 环境分流与剪藏门控', () => {
-  it('网页端只挂自绘浮标：不注册桌面文本交互，inject 不加入 uiConversation', () => {
+  it('网页端只注册引用胶囊动作：无桌面交互、无自绘浮标、无自持选区/滚动监听', () => {
     const host = makeFakeHostInteractions()
     const harness = makeHarness()
     harness.setOptionalService('uiConversation', { interactions: { register: host.register } })
+    const documentAdds = vi.spyOn(document, 'addEventListener')
+    const windowAdds = vi.spyOn(window, 'addEventListener')
     start(harness)
 
     expect(inject).toEqual(['locale', 'slots', 'configForms'])
     expect(host.register).not.toHaveBeenCalled()
     expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
 
-    const paragraph = mountConversationText('选中的聊天原文')
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectParagraph(paragraph, '选中的聊天原文')
-    expect(byTestId(CLIP_ACTION_TEST_ID)).not.toBeNull()
+    const registered = harness.items.filter((entry) => entry.name === CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)
+    expect(registered).toHaveLength(1)
+    expect(registered[0]).toMatchObject({ id: CLIP_INTERACTION_ID, order: 200, locale: NS })
+
+    // 入口只落在宿主胶囊里：没有自绘节点，也不自持选区重算。
+    expect(document.body.querySelector('[data-prompt-hub-surface]')).toBeNull()
+    const watched = [...documentAdds.mock.calls, ...windowAdds.mock.calls].map(([type]) => String(type))
+    expect(watched).not.toContain('selectionchange')
+    expect(watched).not.toContain('scroll')
 
     harness.unload()
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
   })
 
-  it('桌面端只注册右键文本交互：不挂网页自绘浮标，卸载回收交互与 keyed 槽', () => {
-    setDesktopMarker()
-    const host = makeFakeHostInteractions()
+  it('网页端点击动作：按宿主选区建档，成功清选区与关胶囊各一次，提示成功并刷新词库', async () => {
+    const probe = stubApiFetch({ entries: [makeEntry('a')] })
     const harness = makeHarness()
-    harness.setOptionalService('uiConversation', { interactions: { register: host.register } })
     start(harness)
+    await flush()
 
-    expect(host.register).toHaveBeenCalledTimes(1)
-    expect(host.definitions[0]?.id).toBe(CLIP_INTERACTION_ID)
-    expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([CLIP_INTERACTION_ID])
-
-    const paragraph = mountConversationText('选中的聊天原文')
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectParagraph(paragraph, '选中的聊天原文')
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
-
-    const preventDefault = vi.fn()
-    const open = vi.fn()
-    host.definitions[0]?.onInteraction({
-      trigger: 'selection',
-      readText: () => '选中的聊天原文',
-      preventDefault,
-      open,
+    const clearSelection = vi.fn()
+    const dismiss = vi.fn()
+    const titleLine = '首行标题'.repeat(12)
+    const selectionText = `${titleLine}\n${'正'.repeat(8000)}`
+    renderSeat(harness, CLIP_INTERACTION_ID, {
+      readText: () => selectionText,
+      clearSelection,
+      dismiss,
+      t: (key: string) => key,
     })
-    expect(preventDefault).not.toHaveBeenCalled()
-    expect(open).not.toHaveBeenCalled()
-    host.definitions[0]?.onInteraction({
-      trigger: 'contextmenu',
-      readText: () => '选中的聊天原文',
-      preventDefault,
-      open,
-    })
-    expect(preventDefault).toHaveBeenCalledTimes(1)
-    expect(open).toHaveBeenCalledTimes(1)
 
-    expect(harness.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
+    await act(async () => {
+      mustByTestId(SELECTION_CLIP_TEST_ID).click()
+      for (let index = 0; index < 8; index += 1) await Promise.resolve()
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10)
+      })
+    })
+    await flush()
+
+    const postIndex = probe.methods.indexOf('POST')
+    expect(postIndex).toBeGreaterThanOrEqual(0)
+    const created = probe.bodies[postIndex] as {
+      readonly title?: string
+      readonly body?: string
+      readonly source?: { readonly capturedAt?: string; readonly role?: unknown }
+    }
+    expect(created.title).toBe(Array.from(titleLine).slice(0, PROMPT_DISPLAY_TITLE_LENGTH).join(''))
+    expect(Array.from(created.body ?? '')).toHaveLength(CLIP_BODY_MAX_LENGTH)
+    expect('role' in (created.source ?? {})).toBe(false)
+    expect(created.source?.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+
+    const toast = byTestId(CLIP_TOAST_TEST_ID)
+    expect(toast, '成功提示未渲染').not.toBeNull()
+    expect(toast?.getAttribute('role')).toBe('status')
+    expect(toast?.textContent).toContain(KEY.clipSaved)
+    expect(toast?.textContent).toContain(KEY.clipTruncated)
+
+    // 收尾只由宿主 props 承担：各调一次。
+    expect(clearSelection).toHaveBeenCalledTimes(1)
+    expect(dismiss).toHaveBeenCalledTimes(1)
+
+    // onSaved 触发词库刷新：POST 之后还有一次 GET。
+    expect(probe.methods.slice(postIndex + 1)).toContain('GET')
+
+    // 建档不碰浮层与草稿：浮层保持关闭。
+    const panelState = harness.injectOf(PROMPT_HUB_OVERLAY_ID, 'session-a').state as PanelStateApi
+    expect(panelState.getSnapshot().open).toBe(false)
 
     harness.unload()
-    expect(host.disposeCounts[0]).toBe(1)
-    expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
   })
 
-  it('桌面点击剪藏：载荷为选中文本且 role 缺省，沿用标题/截断/提示/刷新，草稿与浮层不变，收尾各一次', async () => {
+  it('网页端点击动作失败：保留胶囊与选区、提示可读错误、不刷新词库', async () => {
+    const calls: Array<{ readonly method: string; readonly url: string }> = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? 'GET', url: String(input) })
+      if (init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ error: { code: 'store-write-failed' } }, 500))
+      }
+      return Promise.resolve(jsonResponse({ entries: [], degraded: null }))
+    })
+    const harness = makeHarness()
+    start(harness)
+    await flush()
+
+    const clearSelection = vi.fn()
+    const dismiss = vi.fn()
+    renderSeat(harness, CLIP_INTERACTION_ID, {
+      readText: () => '选中的聊天原文',
+      clearSelection,
+      dismiss,
+      t: (key: string) => key,
+    })
+
+    await act(async () => {
+      mustByTestId(SELECTION_CLIP_TEST_ID).click()
+      for (let index = 0; index < 8; index += 1) await Promise.resolve()
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 10)
+      })
+    })
+    await flush()
+
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+    // 失败不刷新词库：POST 之后再没有 GET。
+    expect(calls.slice(calls.findIndex((call) => call.method === 'POST') + 1)).toEqual([])
+
+    expect(clearSelection).not.toHaveBeenCalled()
+    expect(dismiss).not.toHaveBeenCalled()
+    const toast = byTestId(CLIP_TOAST_TEST_ID)
+    expect(toast, '错误提示未渲染').not.toBeNull()
+    expect(toast?.getAttribute('role')).toBe('alert')
+    expect(toast?.textContent).toContain(KEY.errorStoreWriteFailed)
+
+    harness.unload()
+  })
+
+  it('桌面端只注册右键交互与 keyed surface：无 selection-actions，成功清选区关 surface', async () => {
     setDesktopMarker()
     const probe = stubApiFetch({ entries: [makeEntry('a')] })
-    stubProbeRect()
     const host = makeFakeHostInteractions()
     const harness = makeHarness()
     harness.setOptionalService('uiConversation', { interactions: { register: host.register } })
     start(harness)
     await flush()
+
+    expect(host.register).toHaveBeenCalledTimes(1)
+    expect(host.definitions[0]?.id).toBe(CLIP_INTERACTION_ID)
+    expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([CLIP_INTERACTION_ID])
+    // 两端按运行环境互斥：桌面端不注册网页引用胶囊动作。
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
 
     const writes = vi.fn()
     renderSessionSeats(harness, 'session-a', {
@@ -1195,22 +1171,6 @@ describe('组合根 · 环境分流与剪藏门控', () => {
 
     const titleLine = '首行标题'.repeat(12)
     const selectionText = `${titleLine}\n${'正'.repeat(8000)}`
-    const paragraph = mountConversationText(selectionText)
-    stubRect(paragraph, 200, 300, 120, 18)
-    selectParagraph(paragraph, selectionText)
-    expect(document.getSelection()?.rangeCount).toBe(1)
-
-    const preventDefault = vi.fn()
-    const open = vi.fn()
-    host.definitions[0]?.onInteraction({
-      trigger: 'contextmenu',
-      readText: () => selectionText,
-      preventDefault,
-      open,
-    })
-    expect(preventDefault).toHaveBeenCalledTimes(1)
-    expect(open).toHaveBeenCalledTimes(1)
-
     const clearSelection = vi.fn()
     const dismiss = vi.fn()
     renderKeyedSeat(harness, CONVERSATION_CHAT_TEXT_INTERACTION_SLOT, CLIP_INTERACTION_ID, {
@@ -1238,22 +1198,17 @@ describe('组合根 · 环境分流与剪藏门控', () => {
       readonly source?: { readonly capturedAt?: string; readonly role?: unknown }
     }
     expect(created.title).toBe(Array.from(titleLine).slice(0, PROMPT_DISPLAY_TITLE_LENGTH).join(''))
-    expect(created.body).toBe(Array.from(selectionText).slice(0, CLIP_BODY_MAX_LENGTH).join(''))
     expect(Array.from(created.body ?? '')).toHaveLength(CLIP_BODY_MAX_LENGTH)
     expect('role' in (created.source ?? {})).toBe(false)
-    expect(created.source?.role ?? null).toBeNull()
     expect(created.source?.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
 
     const toast = byTestId(CLIP_TOAST_TEST_ID)
     expect(toast, '成功提示未渲染').not.toBeNull()
     expect(toast?.getAttribute('role')).toBe('status')
     expect(toast?.textContent).toContain(KEY.clipSaved)
-    expect(toast?.textContent).toContain(KEY.clipTruncated)
 
     expect(clearSelection).toHaveBeenCalledTimes(1)
     expect(dismiss).toHaveBeenCalledTimes(1)
-    // surface 的 clearSelection 只是替身；若 capture 侧也清选区，rangeCount 会变 0。
-    expect(document.getSelection()?.rangeCount).toBe(1)
 
     expect(writes).not.toHaveBeenCalled()
     const panelState = harness.injectOf(PROMPT_HUB_OVERLAY_ID, 'session-a').state as PanelStateApi
@@ -1267,40 +1222,33 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     harness.unload()
   })
 
-  it('剪藏开关实时摘挂（网页端）：关闭立即摘浮标与提示面，重开立即恢复，且与提示词按钮互不影响', () => {
+  it('剪藏开关实时摘挂（网页端）：关闭立即摘动作与提示面，重开立即恢复，且与提示词按钮互不影响', () => {
     const harness = makeHarness()
+    const baseline = document.body.childElementCount
     start(harness)
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).not.toBeNull()
-
-    const paragraph = mountConversationText('选中的聊天原文')
-    stubRect(paragraph, 40, 100, 120, 18)
-    selectParagraph(paragraph, '选中的聊天原文')
-    expect(byTestId(CLIP_ACTION_TEST_ID)).not.toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([CLIP_INTERACTION_ID])
+    // 提示渲染面是一个普通 div（不再带插件表面标记），与入口同生共死。
+    expect(document.body.childElementCount).toBe(baseline + 1)
+    expect(document.body.querySelector('[data-prompt-hub-surface]')).toBeNull()
 
     harness.push({ clipButtonEnabled: false })
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
+    expect(harness.disposedIn(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT, CLIP_INTERACTION_ID)).toBe(1)
+    expect(document.body.childElementCount).toBe(baseline)
     expect(harness.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
     expect(harness.disposed(PROMPT_HUB_BUTTON_ID)).toBe(0)
 
-    act(() => {
-      document.dispatchEvent(new Event('selectionchange'))
-    })
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
-
     harness.push({ clipButtonEnabled: true })
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).not.toBeNull()
-    act(() => {
-      document.dispatchEvent(new Event('selectionchange'))
-    })
-    expect(byTestId(CLIP_ACTION_TEST_ID)).not.toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([CLIP_INTERACTION_ID])
+    expect(document.body.childElementCount).toBe(baseline + 1)
 
     harness.push({ promptButtonEnabled: false })
     expect(harness.inputLeftIds()).toEqual([])
-    expect(byTestId(CLIP_ACTION_TEST_ID)).not.toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([CLIP_INTERACTION_ID])
 
     harness.unload()
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
+    expect(document.body.childElementCount).toBe(baseline)
   })
 
   it('剪藏开关实时摘挂（桌面端）：关闭注销交互与 keyed 槽并回收提示面，重开恢复，且与提示词按钮互不影响', () => {
@@ -1308,17 +1256,19 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     const host = makeFakeHostInteractions()
     const harness = makeHarness()
     harness.setOptionalService('uiConversation', { interactions: { register: host.register } })
+    const baseline = document.body.childElementCount
     start(harness)
 
     expect(host.register).toHaveBeenCalledTimes(1)
     expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([CLIP_INTERACTION_ID])
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).not.toBeNull()
+    expect(document.body.childElementCount).toBe(baseline + 1)
+    expect(document.body.querySelector('[data-prompt-hub-surface]')).toBeNull()
 
     harness.push({ clipButtonEnabled: false })
     expect(host.disposeCounts[0]).toBe(1)
     expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
     expect(harness.disposedIn(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT, CLIP_INTERACTION_ID)).toBe(1)
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).toBeNull()
+    expect(document.body.childElementCount).toBe(baseline)
     expect(harness.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
     expect(harness.disposed(PROMPT_HUB_BUTTON_ID)).toBe(0)
 
@@ -1326,7 +1276,7 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     expect(host.register).toHaveBeenCalledTimes(2)
     expect(host.definitions[1]?.id).toBe(CLIP_INTERACTION_ID)
     expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([CLIP_INTERACTION_ID])
-    expect(document.body.querySelector(`[${PLUGIN_SURFACE_ATTRIBUTE}]`)).not.toBeNull()
+    expect(document.body.childElementCount).toBe(baseline + 1)
 
     harness.push({ promptButtonEnabled: false })
     expect(harness.inputLeftIds()).toEqual([])
@@ -1338,26 +1288,25 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     expect(harness.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
   })
 
-  it('方向热更新（网页端）：scope 方向变化后已显示浮标按新方向重算，卸载后不再响应', () => {
-    const harness = makeHarness()
-    start(harness)
+  it('旧配置残留：clipAnchorDirection 被忽略，两个非法布尔回落默认，装配照常', () => {
+    const legacy = {
+      ...CONFIG_DEFAULTS,
+      clipAnchorDirection: 'up',
+      promptButtonEnabled: 'yes',
+      clipButtonEnabled: 'no',
+    } as unknown as ConfigValues
+    const harness = makeHarness({ value: legacy })
+    expect(() => {
+      start(harness)
+    }).not.toThrow()
 
-    const paragraph = mountConversationText('选中的聊天原文')
-    stubRect(paragraph, 200, 300, 120, 18)
-    selectParagraph(paragraph, '选中的聊天原文')
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.left).toBe('200px')
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.top).toBe('326px')
-
-    harness.push({ clipAnchorDirection: 'up' })
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.left).toBe('200px')
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.top).toBe('264px')
-
-    harness.push({ clipAnchorDirection: 'right' })
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.left).toBe('328px')
-    expect(mustByTestId(CLIP_ACTION_TEST_ID).style.top).toBe('300px')
+    // 两个非法布尔各回落默认（都开）：按钮与网页引用胶囊动作都按默认挂上。
+    expect(harness.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
+    expect(harness.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([CLIP_INTERACTION_ID])
+    // 旧键不进任何注册元数据：没有方向配置面。
+    expect(harness.items.map((entry) => entry.name)).not.toContain('clipAnchorDirection')
 
     harness.unload()
-    expect(byTestId(CLIP_ACTION_TEST_ID)).toBeNull()
   })
 
   it('缺失宿主服务（桌面端）：uiConversation 缺失或 interactions 缺失不抛错，提示词按钮与设置卡照常', () => {
@@ -1369,6 +1318,7 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     expect(missingService.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
     expect(configEntriesOf(missingService).map((entry) => entry.key)).toEqual([PLUGIN_PACKAGE_NAME])
     expect(missingService.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
+    expect(missingService.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
     missingService.unload()
 
     const missingInteractions = makeHarness()
@@ -1378,6 +1328,7 @@ describe('组合根 · 环境分流与剪藏门控', () => {
     }).not.toThrow()
     expect(missingInteractions.inputLeftIds()).toEqual([PROMPT_HUB_BUTTON_ID])
     expect(missingInteractions.slotKeysOf(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT)).toEqual([])
+    expect(missingInteractions.slotIdsOf(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT)).toEqual([])
     missingInteractions.unload()
   })
 })

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 配置卡：共享卡面（`ConfigCardProps`）+ 三项共享字段行（布尔 / 布尔 / 下拉）。 */
+/** 配置卡：共享卡面（`ConfigCardProps`）+ 两行共享布尔字段行。 */
 import { act, createElement, useState } from 'react'
 import type { JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -68,6 +68,7 @@ function CardHarness({ value: valueOverrides, stateOverrides, actions }: Harness
 
 let container: HTMLDivElement
 let root: Root | undefined
+let currentProps: HarnessProps = {}
 
 beforeEach(() => {
   document.body.innerHTML = ''
@@ -83,6 +84,7 @@ afterEach(() => {
     })
   }
   root = undefined
+  currentProps = {}
   container.remove()
 })
 
@@ -101,10 +103,34 @@ function mountCard(props: HarnessProps = {}) {
   }
   const mounted = createRoot(container)
   root = mounted
+  currentProps = { ...props, actions: { ...props.actions, ...actions } }
   act(() => {
-    mounted.render(createElement(CardHarness, { ...props, actions: { ...props.actions, ...actions } }))
+    mounted.render(createElement(CardHarness, currentProps))
   })
   return calls
+}
+
+/** 用宿主新快照重渲染同一张卡（模拟保存后宿主把新值推回卡面与草稿）。 */
+function rerenderCard(next: HarnessProps): void {
+  const mounted = root
+  if (mounted === undefined) throw new Error('卡片未挂载')
+  const value: ConfigValues = { ...DEFAULT_VALUES, ...currentProps.value, ...next.value }
+  currentProps = {
+    ...currentProps,
+    ...next,
+    stateOverrides: {
+      ...currentProps.stateOverrides,
+      ...next.stateOverrides,
+      field: (field: string) => ({
+        text: textOf(value[field as keyof ConfigValues]),
+        overridden: false,
+        invalid: false,
+      }),
+    },
+  }
+  act(() => {
+    mounted.render(createElement(CardHarness, currentProps))
+  })
 }
 
 function rowEls(): HTMLElement[] {
@@ -115,55 +141,26 @@ function switchEls(): HTMLElement[] {
   return Array.from(container.querySelectorAll('[role="switch"]')) as HTMLElement[]
 }
 
-function selectEl(): HTMLSelectElement | null {
-  return container.querySelector<HTMLSelectElement>('[data-settings-select]')
-}
-
 function resetEls(): HTMLButtonElement[] {
   return Array.from(container.querySelectorAll('[data-settings-reset]')) as HTMLButtonElement[]
 }
 
-/** 宿主 select 控件交回字符串草稿的形态（原生 value setter + change 事件）。 */
-function setSelectValue(element: HTMLSelectElement, value: string): void {
-  act(() => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
-    if (setter === undefined) throw new Error('下拉控件没有 value setter')
-    setter.call(element, value)
-    element.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-}
-
-describe('三行共享字段行', () => {
-  it('渲染两开关一下拉三行，每行一枚常驻「恢复默认」', () => {
+describe('两行共享字段行', () => {
+  it('渲染两开关两行，每行一枚常驻「恢复默认」，无下拉', () => {
     mountCard()
 
-    expect(rowEls()).toHaveLength(3)
+    expect(rowEls()).toHaveLength(2)
     expect(switchEls()).toHaveLength(2)
-    const select = selectEl()
-    expect(select).not.toBeNull()
-    expect(select?.options).toHaveLength(4)
+    expect(container.querySelector('[data-settings-select]')).toBeNull()
     const resets = resetEls()
-    expect(resets).toHaveLength(3)
+    expect(resets).toHaveLength(2)
     for (const reset of resets) expect(reset.textContent).toBe(zh[KEY.settingsResetDefault])
-  })
-
-  it('下拉选项按四向顺序展开并取本包中文文案', () => {
-    mountCard()
-
-    const select = selectEl()
-    expect([...(select?.options ?? [])].map((option) => option.value)).toEqual(['up', 'down', 'left', 'right'])
-    expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual([
-      zh[KEY.settingsClipAnchorUp],
-      zh[KEY.settingsClipAnchorDown],
-      zh[KEY.settingsClipAnchorLeft],
-      zh[KEY.settingsClipAnchorRight],
-    ])
   })
 
   it('无卡头、无保存键、无覆盖徽章', () => {
     mountCard()
 
-    expect(rowEls()).toHaveLength(3)
+    expect(rowEls()).toHaveLength(2)
     expect(container.querySelector('button[aria-expanded]')).toBeNull()
     expect(container.querySelectorAll('[aria-haspopup]').length).toBe(0)
     for (const banned of ['保存', '已覆盖', '已更新']) {
@@ -175,27 +172,28 @@ describe('三行共享字段行', () => {
     mountCard()
 
     const labels = Array.from(container.querySelectorAll('[data-settings-field-label]')).map((node) => node.textContent)
-    expect(labels).toEqual([
-      zh[KEY.settingsRowPromptButton],
-      zh[KEY.settingsClipButtonRow],
-      zh[KEY.settingsClipAnchorRow],
-    ])
+    expect(labels).toEqual([zh[KEY.settingsRowPromptButton], zh[KEY.settingsClipButtonRow]])
     const hints = Array.from(container.querySelectorAll('[data-settings-field-hint]')).map((node) => node.textContent)
-    expect(hints).toEqual([
-      zh[KEY.settingsHintPromptButton],
-      zh[KEY.settingsClipButtonHint],
-      zh[KEY.settingsClipAnchorHint],
-    ])
+    expect(hints).toEqual([zh[KEY.settingsHintPromptButton], zh[KEY.settingsClipButtonHint]])
     expect(switchEls()[0]?.getAttribute('aria-label')).toBe(zh[KEY.settingsRowPromptButton])
     expect(switchEls()[1]?.getAttribute('aria-label')).toBe(zh[KEY.settingsClipButtonRow])
   })
 
   it('已保存取值落到控件上', () => {
-    mountCard({ value: { clipButtonEnabled: false, clipAnchorDirection: 'right' } })
+    mountCard({ value: { promptButtonEnabled: false, clipButtonEnabled: true } })
 
+    expect(switchEls()[0]?.getAttribute('aria-checked')).toBe('false')
+    expect(switchEls()[1]?.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('保存后宿主推回新值即实时反映到控件', () => {
+    mountCard({ value: { promptButtonEnabled: true, clipButtonEnabled: true } })
     expect(switchEls()[0]?.getAttribute('aria-checked')).toBe('true')
-    expect(switchEls()[1]?.getAttribute('aria-checked')).toBe('false')
-    expect(selectEl()?.value).toBe('right')
+
+    rerenderCard({ value: { promptButtonEnabled: false, clipButtonEnabled: true } })
+
+    expect(switchEls()[0]?.getAttribute('aria-checked')).toBe('false')
+    expect(switchEls()[1]?.getAttribute('aria-checked')).toBe('true')
   })
 })
 
@@ -221,25 +219,14 @@ describe('草稿动作', () => {
     expect(switchEls()[1]?.getAttribute('aria-checked')).toBe('false')
   })
 
-  it('切换下拉交字符串草稿', () => {
-    const calls = mountCard()
-
-    setSelectValue(selectEl()!, 'left')
-
-    expect(calls.edit).toEqual([['clipAnchorDirection', 'left']])
-    expect(typeof calls.edit[0]?.[1]).toBe('string')
-    expect(calls.save).toBe(0)
-    expect(selectEl()?.value).toBe('left')
-  })
-
-  it('单字段复位只调 actions.reset 且不影响其它字段草稿', () => {
+  it('单字段复位只调 actions.reset 且不影响另一字段草稿', () => {
     const calls = mountCard()
 
     act(() => {
       switchEls()[1]!.click()
     })
-    setSelectValue(selectEl()!, 'left')
     expect(resetEls()[1]?.disabled).toBe(false)
+    expect(resetEls()[0]?.disabled).toBe(true)
 
     act(() => {
       resetEls()[1]!.click()
@@ -247,15 +234,7 @@ describe('草稿动作', () => {
 
     expect(calls.reset).toEqual(['clipButtonEnabled'])
     expect(switchEls()[1]?.getAttribute('aria-checked')).toBe('true')
-    expect(selectEl()?.value).toBe('left')
-
-    expect(resetEls()[2]?.disabled).toBe(false)
-    act(() => {
-      resetEls()[2]!.click()
-    })
-
-    expect(calls.reset).toEqual(['clipButtonEnabled', 'clipAnchorDirection'])
-    expect(selectEl()?.value).toBe('down')
+    expect(resetEls()[1]?.disabled).toBe(true)
   })
 
   it('草稿等于默认值时复位禁用，偏离时可点', () => {
@@ -267,26 +246,21 @@ describe('草稿动作', () => {
     })
     expect(resetEls()[0]?.disabled).toBe(false)
     expect(resetEls()[1]?.disabled).toBe(true)
-    expect(resetEls()[2]?.disabled).toBe(true)
-    setSelectValue(selectEl()!, 'up')
-    expect(resetEls()[2]?.disabled).toBe(false)
   })
 })
 
 describe('禁用判据', () => {
-  it('宿主文档只读时开关、下拉与复位一并禁用', () => {
+  it('宿主文档只读时开关与复位一并禁用', () => {
     mountCard({ stateOverrides: { writable: false } })
 
     for (const box of switchEls()) expect(box.hasAttribute('disabled')).toBe(true)
-    expect(selectEl()?.hasAttribute('disabled')).toBe(true)
     for (const reset of resetEls()) expect(reset.disabled).toBe(true)
   })
 
-  it('保存进行中时开关、下拉与复位一并禁用', () => {
+  it('保存进行中时开关与复位一并禁用', () => {
     mountCard({ stateOverrides: { saving: true } })
 
     for (const box of switchEls()) expect(box.hasAttribute('disabled')).toBe(true)
-    expect(selectEl()?.hasAttribute('disabled')).toBe(true)
     for (const reset of resetEls()) expect(reset.disabled).toBe(true)
   })
 })

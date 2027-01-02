@@ -159,7 +159,7 @@ docs/
   - `packages/dsh-prompt-hub/tests/client/components/panels/clip-selection-action.spec.ts` — 注册槽名（共享常量）、id/order、props 透传、fail-open、disposer 幂等。
 - 修改（提示词包源码）：
   - `src/client/components/panels/prompt-hub-overlay.tsx` — 删除探针 `div`、`useRef`、`createPanelAnchor` 与 `anchor` 传递，直接渲染 `PromptHubPanel`。
-  - `src/client/components/panels/prompt-hub-panel.tsx` — 去 `createPortal`、`PanelAnchorApi/Rect`、`panelPlacement`、`viewport`/`rect` 状态、`data-panel-placement`、`data-prompt-hub-surface`；根节点 `ref={panelRef}`；`const maxHeight = useAnchoredMaxHeight(panelRef, PANEL_MAX_HEIGHT, snapshot.open)` 写入根 `style={{ maxHeight }}`；打开焦点改由 `snapshot.open` 驱动；保留全部内容与键盘/关闭逻辑。
+  - `src/client/components/panels/prompt-hub-panel.tsx` — 去 `createPortal`、`PanelAnchorApi/Rect`、`panelPlacement`、`viewport`/`rect` 状态、`data-panel-placement`、`data-prompt-hub-surface`；根节点 `ref={panelRef}`；接收浮层传来的 `heightSignal`，以 `recomputeSignal = snapshot.open ? (heightSignal ?? true) : false` 调 `useAnchoredMaxHeight(panelRef, PANEL_MAX_HEIGHT, recomputeSignal)` 写入根 `style={{ maxHeight }}`；打开焦点改由 `snapshot.open` 驱动；保留全部内容与键盘/关闭逻辑。
   - `src/client/components/panels/prompt-hub-panel.module.css` — `.panel` 由 `position:fixed; z-index:990` 改为槽内锚定：`position:absolute; bottom:calc(100% + 8px); left:0; right:0; z-index:90`（低于宿主同槽菜单的 100），其余视觉 token 不变。
   - `src/client/components/panels/register.ts` — 新增 `PromptHubSelectionActionSlotMeta`/组件类型与 `PromptHubSlotRegistry.register` 重载（list 槽：`name` 取新共享常量、`id`、`order`、`locale`；seat 为 `readText/clearSelection/dismiss` + 可选 `t`）；浮层注入面去 `anchor`。
   - `src/client/components/panels/clip-action-capture.ts` — 删除 `mountClipAction`/`ClipActionMountShares`/`ClipActionMount`/`ClipActionHandle`/`ClipActionShares` 依赖；`ClipSourceRole`/`ClipTextSelection` 移入本模块并导出；`ClipCaptureShares` 去掉 `dismiss`/`clearSelection`（保留 `create/notify/t/now?/onSaved?`）；建档/截断/标题/来源口径不变。
@@ -240,7 +240,7 @@ sequenceDiagram
     L->>L: state setOpen true
     O->>P: render inline in conversation.input.overlay
     P->>P: root absolute anchored above card width full
-    P->>H: ref panel cap signal open
+    P->>H: ref panel cap recomputeSignal(open ? input snapshot : false)
     H-->>P: inline maxHeight clamped to viewport top
     P->>P: focus search once
     U->>P: Esc or outside click
@@ -256,7 +256,7 @@ sequenceDiagram
 | 1.1 | 浮层在 overlay 槽锚定于输入卡片上方同宽可见 | PromptHubOverlayEntry / PromptHubPanel / panel CSS | 槽 `conversation.input.overlay` | 浮层打开 |
 | 1.2 | 打开即渲染，无测量无效不渲染分支 | PromptHubPanel / PromptHubOverlayEntry | `PromptHubPanelProps` | 浮层打开 |
 | 1.3 | 高度上限按可用空间，内部滚动 | PromptHubPanel + `useAnchoredMaxHeight` | hook 签名 `(ref, cap, signal, margin?)` | 浮层打开 |
-| 1.4 | 窗口/滚动/卡片变化随宿主锚定更新 | panel CSS + 宿主 hook | `useAnchoredMaxHeight` 内置 resize/scroll 监听 | 浮层打开 |
+| 1.4 | 窗口/滚动/卡片变化随宿主锚定更新 | panel CSS + 宿主 hook + overlay 输入快照 `heightSignal` | `useAnchoredMaxHeight` 内置 resize/scroll 监听 + `signal` 随输入快照变化重算 | 浮层打开 |
 | 1.5 | 与同槽 slash 菜单共存可操作 | PromptHubPanel / panel CSS | 宿主 `.overlayAnchor` 约定 | 浮层打开 |
 | 1.6 | 删除探针/观察器/portal/无几何分支与测试 | 文件清理组 | 无 | — |
 | 1.7 | 关闭/Esc/外部点击/回焦/重开复位保持 | PromptHubPanel | 既有焦点/关闭逻辑 | 浮层打开 |
@@ -317,7 +317,7 @@ sequenceDiagram
 
 **Responsibilities & Constraints**
 - Props 保持既有注入面（`state`、`trigger`、`saveEntry`、`deleteEntry`、`onReturnFocus`）与宿主标准 props（`t?`、`useInput?`、`inputActions?`）；不再传 `anchor`。
-- 无条件调用 `useInput`（缺省空草稿）与既有 `composeDraftActions` 兜底；渲染 `PromptHubPanel` 时透传 `state`、`trigger`、`inputActions`、`readDraft`、`t`、`onReturnFocus`、`saveEntry`、`deleteEntry`。
+- 无条件调用 `useInput`（恒等选择器返回完整 `InputState` 快照，缺省返回同一空快照）与既有 `composeDraftActions` 兜底；草稿取快照的 `draft`，并把快照对象作为 `heightSignal` 交给面板。草稿换行、附件增减、提交态等输入快照变化都会换引用，驱动宿主高度 hook 重新收口。渲染 `PromptHubPanel` 时透传 `state`、`trigger`、`inputActions`、`readDraft`、`heightSignal`、`t`、`onReturnFocus`、`saveEntry`、`deleteEntry`。
 
 **Dependencies**：入向 `PromptHubPanel`（P0）；无 portal/锚点依赖。
 
@@ -334,7 +334,7 @@ sequenceDiagram
 
 **Responsibilities & Constraints**
 - Props 删除 `anchor: PanelAnchorApi`；保留 `state`、`entries?`、`degraded?`、`inputActions`、`readDraft`、`t?`、`onReturnFocus`、`saveEntry?`、`deleteEntry?`、`trigger?`。
-- 根 `<div>` 挂 `ref={panelRef}`，`const maxHeight = useAnchoredMaxHeight(panelRef, PANEL_MAX_HEIGHT, snapshot.open)`；`style={{ maxHeight }}`；`role="dialog"`、`aria-modal="false"`、`aria-label`、`data-testid="prompt-hub-panel"` 保留；删除 `data-panel-placement` 与 `data-prompt-hub-surface`。
+- 根 `<div>` 挂 `ref={panelRef}`，`const recomputeSignal = snapshot.open ? (heightSignal ?? true) : false`，`const maxHeight = useAnchoredMaxHeight(panelRef, PANEL_MAX_HEIGHT, recomputeSignal)`；`style={{ maxHeight }}`；`role="dialog"`、`aria-modal="false"`、`aria-label`、`data-testid="prompt-hub-panel"` 保留；删除 `data-panel-placement` 与 `data-prompt-hub-surface`。
 - 渲染条件仅 `snapshot.open`；`snapshot.open === false` 返回 `null`（保持关闭卸载）；不再有 `placement === null`/`rect === null` 分支。
 - 焦点：`useEffect` 依赖 `[snapshot.open]`；打开且未移动过焦点时 `searchRef.current?.focus()`；关闭时重置 `focusMovedRef`、提示与确认态。
 - 键盘/外点/回焦：保持 `handleKeyDown`（Esc 关闭、Tab 循环、删除弹窗打开时让给宿主 Modal）、`close(true)` 调 `onReturnFocus`、document click 外点关闭与触发按钮排除。
@@ -344,7 +344,7 @@ sequenceDiagram
 
 **Implementation Notes**
 - 集成：`.overlayAnchor` 高为 0 且位于输入卡片顶部；`.panel` `bottom: calc(100% + 8px)` 锚定在卡片上方；`left/right:0` 与卡片同宽；`z-index:90`（低于宿主同槽 slash 菜单的 `z-index:100`，使其打开时盖在面板之上、不被面板阻断；面板仍在卡片内容之上）。
-- 校验：hook 的 `useState(cap)` 在首次布局后由 `getBoundingClientRect().bottom` 与 `overlayTopMargin` 计算 `min(cap, available)`；jsdom 测试用 stub 返回受控值；`signal` 用 `snapshot.open`。
+- 校验：hook 的 `useState(cap)` 在首次布局后由 `getBoundingClientRect().bottom` 与 `overlayTopMargin` 计算 `min(cap, available)`；jsdom 测试用 stub 返回受控值。`signal` 在打开时用 `heightSignal`（overlay 传入的完整宿主输入快照，缺省 `true`），关闭时 `false`；草稿/附件等输入态变化换新快照会触发布局 effect 重算。真实宿主验证覆盖展开/收起/重开、窗口缩放、会话滚动与消息会话卡片展开。
 - 风险：`useAnchoredMaxHeight` 若从根 `@deepseek-ai/dsh-client-ui-primitives` 运行期不可得，需在实现期按宿主 `./client` 导出核对导入 specifier，并同步测试替身与 bundle 验证；真机核对面板与 slash 菜单共存层级及输入卡片圆角/裁切。
 
 ### Client 行为与装配层
@@ -524,7 +524,7 @@ export interface PromptHubSelectionActionSlotMeta {
 ### 单元测试
 - 共享槽名：`slot-names.spec.ts` 新常量值、唯一集合与数量；`client-entry.spec.ts` 新导出存在。
 - 配置：`config.spec.ts` 默认值键集仅两键、schema 解析两布尔、旧 `clipAnchorDirection` 传入不报错且不成为 schema 字段；`fields.spec.ts` `FIELDS` 两键；`switches.spec.ts` 两布尔+旧键忽略+非法回落；`settings-card.spec.tsx` 两行、恢复默认各自独立、无方向下拉；`locales.spec.ts` 键集 zh/en 对齐且无锚点键。
-- 面板：`prompt-hub-panel.spec.tsx` 打开即渲染（无探针/无 `anchor` props）、无 portal 到 body、`maxHeight` 由 hook 替身注入并写到根 style、焦点/Esc/外点关闭/回焦保持；`prompt-hub-overlay.spec.tsx` 直接渲染面板、无 probe 元素；`ui-primitives.ts` stub 增 `useAnchoredMaxHeight`。
+- 面板：`prompt-hub-panel.spec.tsx` 打开即渲染（无探针/无 `anchor` props）、无 portal 到 body、`maxHeight` 由 hook 替身注入并写到根 style、焦点/Esc/外点关闭/回焦保持；`prompt-hub-overlay.spec.tsx` 直接渲染面板、无 probe 元素，并覆盖宿主输入快照的草稿/附件变化使高度 hook 收到新重算信号、关闭回 `false`；`ui-primitives.ts` stub 增 `useAnchoredMaxHeight`。
 - 剪藏：`clip-action.spec.tsx` 收窄后建档标题/截断/来源/成功失败提示/在飞去重/不清理选区；`prompt-hub-clip-action.spec.tsx` 两变体 testid/样式类/`readText` 守卫/成功收尾一次/失败保持/busy；`clip-selection-action.spec.ts` 槽注册（共享常量、id `prompt-hub-clip`、order 200、locale）、props 映射、fail-open、disposer 幂等。
 
 ### 集成测试（jsdom）

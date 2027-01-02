@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
   CONTEXT_MENU_ICON_SLOT,
   CONVERSATION_HERO_OPTIONS_SLOT,
   SHELL_OVERLAY_SLOT,
@@ -17,6 +18,10 @@ import {
 describe('client 入口上下文菜单导出', () => {
   it('经 client 入口导出 CONTEXT_MENU_ICON_SLOT', () => {
     expect(CONTEXT_MENU_ICON_SLOT).toBe('contextMenu.icon')
+  })
+
+  it('经 client 入口导出引用选区动作槽名', () => {
+    expect(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT).toBe('conversation.chat.selection-actions')
   })
 
   it('经 client 入口导出 hero 选项与根级浮层两槽名', () => {
@@ -82,7 +87,7 @@ describe('client 入口上下文菜单导出', () => {
     expect(parent.children?.[1]?.children).toEqual([leaf])
   })
 
-  it('client 入口只导出当前 12 条槽名常量', async () => {
+  it('client 入口只导出当前 13 条槽名常量', async () => {
     const entry = await import('../../../src/client/index.ts')
     expect(
       Object.keys(entry)
@@ -97,6 +102,7 @@ describe('client 入口上下文菜单导出', () => {
         'CONVERSATION_CHAT_NODE_SLOT',
         'CONVERSATION_INPUT_LEFT_SLOT',
         'CONVERSATION_CHAT_TEXT_INTERACTION_SLOT',
+        'CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT',
         'SIDEBAR_FOOTER_ACTION_SLOT',
         'CONTEXT_MENU_ICON_SLOT',
         'CONVERSATION_INPUT_OVERLAY_SLOT',

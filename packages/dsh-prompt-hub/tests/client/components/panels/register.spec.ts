@@ -23,6 +23,7 @@ import {
 import {
   PromptHubOverlay,
   type PromptHubOverlayInjected,
+  type PromptHubOverlayProps,
 } from '../../../../src/client/components/panels/prompt-hub-overlay.tsx'
 import {
   PROMPT_HUB_OVERLAY_ID,
@@ -35,6 +36,8 @@ import {
   type PromptHubButtonSlotMeta,
   type PromptHubClipActionComponent,
   type PromptHubClipActionSlotMeta,
+  type PromptHubSelectionActionComponent,
+  type PromptHubSelectionActionSlotMeta,
   type PromptHubOverlayComponent,
   type PromptHubOverlaySlotMeta,
   type PromptHubRegistrationShares,
@@ -173,8 +176,16 @@ describe('槽注册助手 · 条目元数据与顺序', () => {
     const slots: PromptHubSlotRegistry = {
       inject: (_name, body) => body(),
       register: (
-        meta: PromptHubButtonSlotMeta | PromptHubOverlaySlotMeta | PromptHubClipActionSlotMeta,
-        component: PromptHubButtonComponent | PromptHubOverlayComponent | PromptHubClipActionComponent,
+        meta:
+          | PromptHubButtonSlotMeta
+          | PromptHubOverlaySlotMeta
+          | PromptHubClipActionSlotMeta
+          | PromptHubSelectionActionSlotMeta,
+        component:
+          | PromptHubButtonComponent
+          | PromptHubOverlayComponent
+          | PromptHubClipActionComponent
+          | PromptHubSelectionActionComponent,
       ): (() => void) => {
         void component
         if ('key' in meta) recorded.push(meta)
@@ -310,7 +321,7 @@ describe('槽注册助手 · 槽条目组件的属性适配', () => {
     const recording = recordings[1]
     if (recording === undefined) throw new Error('缺少浮层槽条目')
     const injected = metaOf(recordings, 1).inject('s1') as PromptHubOverlayInjected
-    const useInput = (selector: (state: { readonly draft: string }) => string): string => selector({ draft: '草稿' })
+    const useInput: NonNullable<PromptHubOverlayProps['useInput']> = (selector) => selector({ draft: '草稿' })
     const inputActions = { setDraft: vi.fn() }
 
     const element = recording.component({ ...injected, useInput, inputActions }) as {

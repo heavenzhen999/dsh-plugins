@@ -1,4 +1,11 @@
-import { createElement, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import {
+  createElement,
+  useLayoutEffect,
+  useRef,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -410,6 +417,43 @@ export function SettingsForm(props: SettingsFormPropsStub): ReactNode {
       ),
     ),
   )
+}
+
+/** `useAnchoredMaxHeight` 的一次调用：cap 是调用方给的上限，signal 是驱动重算的信号。 */
+export interface AnchoredMaxHeightCall {
+  readonly cap: number
+  readonly signal: unknown
+  readonly margin: number | undefined
+}
+
+const anchoredMaxHeightCalls: AnchoredMaxHeightCall[] = []
+let anchoredMaxHeightOverride: number | null = null
+
+/** 注入下一次 `useAnchoredMaxHeight` 的返回值：真实 hook 靠布局测量，jsdom 没有布局，只能由用例给受控值。传 `null` 回落到 cap（真实 hook 首帧的口径）。 */
+export function setAnchoredMaxHeight(value: number | null): void {
+  anchoredMaxHeightOverride = value
+}
+
+/** 清掉受控值与调用记录：用例之间不互相污染。 */
+export function resetAnchoredMaxHeight(): void {
+  anchoredMaxHeightOverride = null
+  anchoredMaxHeightCalls.length = 0
+}
+
+/** 替身收到的全部调用参数（按渲染顺序）。 */
+export function anchoredMaxHeightCallsSnapshot(): readonly AnchoredMaxHeightCall[] {
+  return [...anchoredMaxHeightCalls]
+}
+
+/** `useAnchoredMaxHeight` 的同形替身：签名对齐真实 hook，返回值受用例控制。 */
+export function useAnchoredMaxHeight(
+  _ref: RefObject<HTMLElement | null>,
+  cap: number,
+  signal: unknown,
+  margin?: number,
+): number {
+  anchoredMaxHeightCalls.push({ cap, signal, margin })
+  return anchoredMaxHeightOverride ?? cap
 }
 
 const clipboardWrites: string[] = []

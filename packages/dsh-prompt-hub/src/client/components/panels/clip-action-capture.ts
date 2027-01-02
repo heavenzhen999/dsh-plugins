@@ -7,10 +7,15 @@ import type { PromptHubApiResult } from '../../behaviors/api.ts'
 import { KEY, type PromptHubKey } from '../../i18n/index.ts'
 import type { CreatePromptRequest } from '../../../shared/protocol.ts'
 import { PROMPT_DISPLAY_TITLE_LENGTH, type PromptEntry, type PromptSource } from '../../../shared/prompt-entry.ts'
-import type { ClipAnchorDirection } from '../../../shared/types/index.ts'
-import { createClipAction, type ClipActionHandle, type ClipSourceRole, type ClipTextSelection } from './clip-action.ts'
 
-export type { ClipTextSelection } from './clip-action.ts'
+/** 消息角色；判不出时为 `null`（只写采集时间，不伪造）。 */
+export type ClipSourceRole = 'user' | 'assistant' | null
+
+/** 建档入参的公共形态：文本 + 消息角色（桌面右键与网页引用胶囊动作共用）。 */
+export interface ClipTextSelection {
+  readonly text: string
+  readonly role: ClipSourceRole
+}
 
 /** 入库正文的上限（码点口径）；三条都不是 UTF-16 码元数，否则 emoji 会被切一半。 */
 export const CLIP_BODY_MAX_LENGTH = 8000
@@ -41,7 +46,7 @@ export interface ClipCapturePayload {
   readonly truncated: boolean
 }
 
-/** 建档面的依赖：建条目路由、反馈通道、字典取词、时钟与收尾动作。 */
+/** 建档面的依赖：建条目路由、反馈通道、字典取词、时钟与刷新回调。 */
 export interface ClipCaptureShares {
   /** 建条目（3.2 的 client 路径）；本模块只发一次、不重试。 */
   readonly create: (input: CreatePromptRequest) => Promise<PromptHubApiResult<PromptEntry>>
@@ -50,10 +55,6 @@ export interface ClipCaptureShares {
   readonly t: (key: PromptHubKey) => string
   /** 时钟；缺省取真实时间（用例注入定点时钟验证采集时间不是写死的）。 */
   readonly now?: () => Date
-  /** 关浮标；缺省不清（不归本模块的实例也照用）。 */
-  readonly dismiss?: () => void
-  /** 清选区；缺省清 `document` 的当前选区。 */
-  readonly clearSelection?: () => void
   /** 建档成功后的通知：装配面据此刷新词库（缺省不做任何事）。 */
   readonly onSaved?: (entry: PromptEntry) => void
 }
@@ -67,21 +68,6 @@ export type ClipCaptureOutcome =
 export interface ClipCapture {
   /** 以文本与角色入参建档；在飞期间重复调用共用同一次请求。 */
   save(state: ClipTextSelection): Promise<ClipCaptureOutcome>
-}
-
-/** 装配面的依赖：建档面 + 浮标的角色判定与方向读取。 */
-export interface ClipActionMountShares extends ClipCaptureShares {
-  /** 角色判定（透传给浮标）；缺省表示判不出，只写采集时间。 */
-  readonly resolveRole?: (anchor: Element | null) => ClipSourceRole
-  /** 锚点方向读取（透传给浮标）；缺省按配置默认方向（下）。 */
-  readonly getDirection?: () => ClipAnchorDirection
-}
-
-/** 装配结果：浮标、建档面与回收点。 */
-export interface ClipActionMount {
-  readonly action: ClipActionHandle
-  readonly capture: ClipCapture
-  dispose(): void
 }
 
 /** 按码点取长度（`length` 是 UTF-16 码元数，代理对会算成 2）。 */
@@ -124,20 +110,12 @@ export function buildClipCapture(
   return { payload: { title: draft.title, body: draft.body, source }, truncated: draft.truncated }
 }
 
-/** 建一个建档面；每次调用一份独立实例：在飞标记、时钟与收尾动作都按实例隔离。 */
+/** 建一个建档面；每次调用一份独立实例：在飞标记、时钟与刷新回调都按实例隔离。 */
 export function createClipCapture(shares: ClipCaptureShares): ClipCapture {
   const now = shares.now ?? ((): Date => new Date())
   let inflight: Promise<ClipCaptureOutcome> | null = null
-  const clearSelection = (): void => {
-    if (shares.clearSelection !== undefined) {
-      shares.clearSelection()
-      return
-    }
-    if (typeof document === 'undefined') return
-    document.getSelection()?.removeAllRanges()
-  }
 
-  /** 一次完整建档：打包 → 建条目 → 反馈 → 收尾。失败只反馈，不动选区与浮标。 */
+  /** 一次完整建档：打包 → 建条目 → 反馈 → 刷新。选区的清理与入口的关闭归调用方。 */
   const run = async (state: ClipTextSelection): Promise<ClipCaptureOutcome> => {
     const composed = buildClipCapture(state, now)
     if (composed === null) {
@@ -154,8 +132,6 @@ export function createClipCapture(shares: ClipCaptureShares): ClipCapture {
       message: shares.t(KEY.clipSaved),
       ...(composed.truncated ? { hint: shares.t(KEY.clipTruncated) } : {}),
     })
-    clearSelection()
-    shares.dismiss?.()
     shares.onSaved?.(sent.value)
     return { ok: true, entry: sent.value, truncated: composed.truncated }
   }
@@ -170,39 +146,6 @@ export function createClipCapture(shares: ClipCaptureShares): ClipCapture {
       }
       void pending.then(settle, settle)
       return pending
-    },
-  }
-}
-
-/** 装配浮标与建档面：点浮标即建档，成功时清选区并关浮标。 */
-export function mountClipAction(shares: ClipActionMountShares): ClipActionMount {
-  let action: ClipActionHandle | null = null
-  const capture = createClipCapture({
-    create: shares.create,
-    notify: shares.notify,
-    t: shares.t,
-    ...(shares.now === undefined ? {} : { now: shares.now }),
-    ...(shares.clearSelection === undefined ? {} : { clearSelection: shares.clearSelection }),
-    ...(shares.onSaved === undefined ? {} : { onSaved: shares.onSaved }),
-    dismiss: () => {
-      action?.dismiss()
-    },
-  })
-  action = createClipAction({
-    t: shares.t,
-    ...(shares.resolveRole === undefined ? {} : { resolveRole: shares.resolveRole }),
-    ...(shares.getDirection === undefined ? {} : { getDirection: shares.getDirection }),
-    onActivate: (state) => {
-      // 建档自己失败已经在 `notify` 里给了可读提示；这里只兜住「替身或装配面抛出」这种意外
-      // 否则会变成未处理的 Promise 拒绝（页面控制台里一条没人认领的报错）。
-      void capture.save(state).catch(() => {})
-    },
-  })
-  return {
-    action,
-    capture,
-    dispose: () => {
-      action?.dispose()
     },
   }
 }

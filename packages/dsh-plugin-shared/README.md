@@ -45,9 +45,9 @@ pnpm install
   - 导出：`SHELL_KEY` / `SHELL_TEXT` / `SHELL_TEXT_ZH` / `SHELL_TEXT_EN` / `registerPluginLocale`：`settings.*` 7 个键、标题 / 描述默认值与 zh / en 两份字典，并把本包字典注册进平台（自动垫底）；消费包只维护自定义层
 - **槽名常量表**
   - 入口：`@heavenzhen999/dsh-plugin-shared/client`
-  - 导出：十二条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` /
-    `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
-    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十二条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
+  - 导出：十三条官方槽名 `CONVERSATION_SESSION_HEADER_UTILITIES_SLOT` / `CONVERSATION_SESSION_HEADER_ACTIONS_SLOT` / `CONVERSATION_VIEW_SLOT` /
+    `CONVERSATION_CHAT_NODE_SLOT` / `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT` / `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT` / `CONVERSATION_INPUT_LEFT_SLOT` / `SIDEBAR_FOOTER_ACTION_SLOT` / `CONTEXT_MENU_ICON_SLOT` /
+    `CONVERSATION_INPUT_OVERLAY_SLOT` / `CONVERSATION_HERO_OPTIONS_SLOT` / `SHELL_OVERLAY_SLOT` / `PLUGINS_BUNDLE_CONFIG_SLOT`：十三条槽名的唯一字面量落点（`src/client/contracts/slot-names.ts`，零 import、零运行期逻辑）；
     槽的语义（`kind` / `scope` / `order`）不在此表，由声明包承担
 
 - `Switch` **刻意不在导出面内**：各包直接使用官方 `@deepseek-ai/dsh-client-ui-primitives` 的 `Switch`（理由见[已知限制](../../docs/limits/plugin-shared.md)）。
@@ -85,6 +85,7 @@ import {
 | `CONFIG_PAGE_TEXT_ZH`                        | `dsh-cost-panel`、`dsh-git-worktree`、`dsh-open-design-mcp`、`dsh-open-in-editor`、`dsh-session-notification`           |
 | `CONTEXT_MENU_ICON_SLOT`                     | `dsh-git-worktree`、`dsh-open-in-editor`                                                                             |
 | `CONVERSATION_CHAT_NODE_SLOT`                | 无                                                                                                                   |
+| `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT`   | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`    | `dsh-prompt-hub`                                                                                                     |
 | `CONVERSATION_HERO_OPTIONS_SLOT`             | `dsh-git-worktree`                                                                                                   |
 | `CONVERSATION_INPUT_LEFT_SLOT`               | `dsh-prompt-hub`                                                                                                     |
@@ -159,6 +160,9 @@ import {
   `packages/dsh-open-in-editor/tests/client/components/menu/context-menu-register.spec.ts`、`packages/dsh-open-in-editor/tests/client-index.spec.ts`、
   `packages/dsh-plugin-shared/tests/client/contracts/slot-names.spec.ts`、`packages/dsh-plugin-shared/tests/client/contracts/client-entry.spec.ts`
 - **`CONVERSATION_CHAT_NODE_SLOT`**：—
+- **`CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT`**：`packages/dsh-prompt-hub/src/client/components/panels/clip-selection-action.ts`、`packages/dsh-prompt-hub/src/client/components/panels/register.ts`、
+  `packages/dsh-prompt-hub/tests/client/components/panels/clip-selection-action.spec.ts`、`packages/dsh-prompt-hub/tests/index.spec.ts`、
+  `packages/dsh-plugin-shared/tests/client/contracts/slot-names.spec.ts`、`packages/dsh-plugin-shared/tests/client/contracts/client-entry.spec.ts`
 - **`CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`**：`packages/dsh-prompt-hub/src/client/components/panels/register.ts`、`packages/dsh-prompt-hub/src/client/components/panels/clip-interaction.ts`、
   `packages/dsh-prompt-hub/tests/client/components/panels/register.spec.ts`、`packages/dsh-prompt-hub/tests/client/components/panels/clip-interaction.spec.ts`、`packages/dsh-prompt-hub/tests/index.spec.ts`
 - **`CONVERSATION_HERO_OPTIONS_SLOT`**：`packages/dsh-git-worktree/src/client/index.ts`、`packages/dsh-git-worktree/tests/client-index.spec.ts`、

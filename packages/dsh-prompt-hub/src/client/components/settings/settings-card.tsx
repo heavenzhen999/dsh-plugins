@@ -1,5 +1,5 @@
 /**
- * dsh-prompt-hub — 包详情页的配置卡（三项字段：两开关 + 一方向下拉，均用共享字段行）。
+ * dsh-prompt-hub — 包详情页的配置卡（两项布尔字段，均用共享字段行）。
  *
  * @module dsh-prompt-hub/client/components/settings/settings-card
  */
