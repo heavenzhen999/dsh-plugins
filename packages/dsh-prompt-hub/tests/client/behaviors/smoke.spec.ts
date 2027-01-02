@@ -30,12 +30,8 @@ function createFakeClientContext() {
 describe('包骨架 smoke', () => {
   it('host 入口安静退化；client 入口注册本包字典骨架', () => {
     const config = {
-      provider: { get: () => '' },
-      model: { get: () => '' },
       promptButtonEnabled: { get: () => true },
       clipButtonEnabled: { get: () => true },
-      clipAnchorDirection: { get: () => 'down' as const },
-      polishButtonEnabled: { get: () => true },
     }
     expect(host.apply(new Context(), config)).toBeUndefined()
 

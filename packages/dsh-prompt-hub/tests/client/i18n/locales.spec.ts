@@ -91,35 +91,39 @@ describe('locales · 非空', () => {
   }
 })
 
-describe('locales · 剪藏配置文案', () => {
-  const clipConfigKeys: PromptHubKey[] = [
+describe('locales · 两项配置文案', () => {
+  const configKeys: PromptHubKey[] = [
+    KEY.settingsDescription,
+    KEY.settingsRowPromptButton,
+    KEY.settingsHintPromptButton,
     KEY.settingsClipButtonRow,
     KEY.settingsClipButtonHint,
-    KEY.settingsClipAnchorRow,
-    KEY.settingsClipAnchorHint,
-    KEY.settingsClipAnchorUp,
-    KEY.settingsClipAnchorDown,
-    KEY.settingsClipAnchorLeft,
-    KEY.settingsClipAnchorRight,
+    KEY.settingsResetDefault,
   ]
 
-  it('新增配置项文案键在 zh / en 均已登记且前缀属 settings 分区', () => {
-    for (const key of clipConfigKeys) {
+  it('两配置项文案键在 zh / en 均已登记且前缀属 settings 分区', () => {
+    for (const key of configKeys) {
       expect(key.startsWith('settings.')).toBe(true)
       expect(zh).toHaveProperty(key)
       expect(en).toHaveProperty(key)
     }
   })
 
-  it('四向选项文案在两种语言内互不相同', () => {
-    const optionKeys = [
-      KEY.settingsClipAnchorUp,
-      KEY.settingsClipAnchorDown,
-      KEY.settingsClipAnchorLeft,
-      KEY.settingsClipAnchorRight,
-    ]
-    expect(new Set(optionKeys.map((key) => zh[key])).size).toBe(4)
-    expect(new Set(optionKeys.map((key) => en[key])).size).toBe(4)
+  it('已删除的锚点方向字典键在 KEY / zh / en 中不再残留', () => {
+    const allNames = [...keyValues, ...zhKeys, ...enKeys]
+    expect(allNames.filter((name) => /clipanchor/i.test(name))).toEqual([])
+  })
+
+  it('设置页总说明不再提锚点方向', () => {
+    expect(zh[KEY.settingsDescription]).not.toContain('锚点')
+    expect(en[KEY.settingsDescription]).not.toMatch(/anchor/i)
+  })
+
+  it('剪藏入口说明点明网页端为宿主引用胶囊内的动作', () => {
+    expect(zh[KEY.settingsClipButtonHint]).toContain('引用')
+    expect(zh[KEY.settingsClipButtonHint]).toContain('胶囊')
+    expect(en[KEY.settingsClipButtonHint]).toMatch(/quote/i)
+    expect(en[KEY.settingsClipButtonHint]).toMatch(/pill/i)
   })
 })
 

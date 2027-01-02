@@ -1,8 +1,12 @@
-/* dsh-prompt-hub — 词库浮层外壳（`packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-panel.tsx` 同源消费）：只放静态面，几何由组件按锚点实测值行内写出；层级 990 高于会话内容、低于设置面板。 */
+/* dsh-prompt-hub — 词库浮层外壳（`packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-panel.tsx` 同源消费）：定位完全由槽容器决定，往上一层贴在输入卡片上沿；层级 90 低于宿主同槽 slash 菜单的 100，菜单打开时盖在面板之上。 */
 
 .panel {
-  position: fixed;
-  z-index: 990;
+  /* 槽锚点是输入卡片顶部的一层零高容器：往上贴出卡片，左右铺满卡片宽度。 */
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 90;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 /**
- * 槽名字面量的**唯一落点**：12 条常量、零 import、零运行期逻辑，只登记「槽叫什么」。
+ * 槽名字面量的**唯一落点**：13 条常量、零 import、零运行期逻辑，只登记「槽叫什么」。
  *
  * @module dsh-plugin-shared/client/contracts/slot-names
  */
@@ -24,6 +24,9 @@ export const CONVERSATION_INPUT_LEFT_SLOT = 'conversation.input.left' as const
 
 /** 官方 `ui-conversation` 声明；`dsh-prompt-hub` 的选中文本剪藏入口注册于此。 */
 export const CONVERSATION_CHAT_TEXT_INTERACTION_SLOT = 'conversation.chat.text-interaction' as const
+
+/** 官方 `ui-conversation` 声明；`dsh-prompt-hub` 的网页端剪藏动作注册于此（宿主引用选区胶囊的次级动作列表槽）。 */
+export const CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT = 'conversation.chat.selection-actions' as const
 
 /** 官方 `ui-layout` 声明；`dsh-cost-panel` 的余额入口注册于此。 */
 export const SIDEBAR_FOOTER_ACTION_SLOT = 'sidebar.footer.action' as const

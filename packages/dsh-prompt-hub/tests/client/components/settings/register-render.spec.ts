@@ -158,22 +158,16 @@ function saveButtons(): HTMLButtonElement[] {
 }
 
 describe("渲染层级 · view: 'page'（整页字段齐出）", () => {
-  it('三项字段齐出：两开关 + 一四向下拉，标签逐字取本包字典', () => {
+  it('两项字段齐出：两开关，标签逐字取本包字典，无下拉', () => {
     const harness = makeHarness()
     const dispose = registerSettingsCard(harness.ctx)
     mount(harness, 'page')
 
-    expect(rows()).toHaveLength(3)
-    expect(labels()).toEqual([
-      zh[KEY.settingsRowPromptButton],
-      zh[KEY.settingsClipButtonRow],
-      zh[KEY.settingsClipAnchorRow],
-    ])
+    expect(rows()).toHaveLength(2)
+    expect(labels()).toEqual([zh[KEY.settingsRowPromptButton], zh[KEY.settingsClipButtonRow]])
     expect(switches()).toHaveLength(2)
-    const select = host().querySelector<HTMLSelectElement>('[data-settings-select]')
-    expect(select).not.toBeNull()
-    expect([...(select?.options ?? [])].map((option) => option.value)).toEqual(['up', 'down', 'left', 'right'])
-    expect(resetButtons()).toHaveLength(3)
+    expect(host().querySelector('[data-settings-select]')).toBeNull()
+    expect(resetButtons()).toHaveLength(2)
     expect(host().querySelector('[data-prompt-hub-settings-card]')).not.toBeNull()
 
     dispose()

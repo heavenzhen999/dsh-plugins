@@ -4,7 +4,6 @@
  * @module dsh-prompt-hub/client/components/settings/switches
  */
 import type { SettingsScopeFace } from '@heavenzhen999/dsh-plugin-shared/client'
-import { isClipAnchorDirection } from '../../../shared/clip-anchor.ts'
 import { CONFIG_DEFAULTS } from '../../../shared/config.ts'
 import type { ConfigValues } from '../../../shared/types/index.ts'
 
@@ -17,7 +16,7 @@ function flagOf(value: Record<string, unknown>, key: 'promptButtonEnabled' | 'cl
   return typeof raw === 'boolean' ? raw : CONFIG_DEFAULTS[key]
 }
 
-/** Read the three config values, falling back to defaults for anything unreadable or invalid. */
+/** Read the two config flags, falling back to defaults for anything unreadable or invalid; legacy keys are ignored. */
 export function readPromptHubConfig(scope: SettingsSnapshotRead | undefined): ConfigValues {
   if (scope === undefined) return { ...CONFIG_DEFAULTS }
   let snapshot: { readonly status: string; readonly value?: unknown }
@@ -30,10 +29,8 @@ export function readPromptHubConfig(scope: SettingsSnapshotRead | undefined): Co
   const raw = snapshot.status === 'ready' ? snapshot.value : undefined
   if (typeof raw !== 'object' || raw === null) return { ...CONFIG_DEFAULTS }
   const value = raw as Record<string, unknown>
-  const direction = value.clipAnchorDirection
   return {
     promptButtonEnabled: flagOf(value, 'promptButtonEnabled'),
     clipButtonEnabled: flagOf(value, 'clipButtonEnabled'),
-    clipAnchorDirection: isClipAnchorDirection(direction) ? direction : CONFIG_DEFAULTS.clipAnchorDirection,
   }
 }

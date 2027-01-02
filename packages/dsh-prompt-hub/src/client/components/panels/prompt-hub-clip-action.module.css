@@ -1,4 +1,4 @@
-/** dsh-prompt-hub — 桌面右键剪藏 surface 操作项（`packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-clip-action.tsx` 同源消费）；类名经哈希——测试与验收禁止按类名定位元素，用 `data-testid` 与 `aria-*`。 */
+/** dsh-prompt-hub — 剪藏操作项两变体（`packages/dsh-prompt-hub/src/client/components/panels/prompt-hub-clip-action.tsx` 同源消费）；类名经哈希——测试与验收禁止按类名定位元素，用 `data-testid` 与 `aria-*`。 */
 
 .action {
   display: inline-flex;
@@ -25,6 +25,37 @@
 }
 
 .action:disabled {
+  color: var(--dsw-alias-label-dimmed, rgba(235, 235, 245, 0.3));
+  cursor: default;
+}
+
+/* 网页引用胶囊内的次级动作：外形、圆角与宽度沿用宿主胶囊，配色取宿主胶囊次级动作的既有 token。 */
+.pillAction {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary, #eee);
+  background: none;
+  border: none;
+  border-left: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.5));
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pillAction:hover:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover, rgba(255, 255, 255, 0.08));
+}
+
+.pillAction:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.5));
+}
+
+.pillAction:disabled {
   color: var(--dsw-alias-label-dimmed, rgba(235, 235, 245, 0.3));
   cursor: default;
 }

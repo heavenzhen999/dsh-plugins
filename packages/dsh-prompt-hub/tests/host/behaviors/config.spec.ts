@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -6,12 +6,18 @@ import type { ConfigValues } from '../../../src/shared/types/index.ts'
 import * as hostEntry from '../../../src/host/index.ts'
 import * as schemaFace from '../../../src/host/behaviors/config.ts'
 import * as valueFace from '../../../src/shared/config.ts'
-import * as anchorFace from '../../../src/shared/clip-anchor.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PKG_ROOT = resolve(HERE, '..', '..', '..')
 const VALUE_FACE = join(PKG_ROOT, 'src', 'shared', 'config.ts')
 const SCHEMA_FACE = join(PKG_ROOT, 'src', 'host', 'behaviors', 'config.ts')
+const TYPE_FACE = join(PKG_ROOT, 'src', 'shared', 'types', 'config.ts')
+const TYPES_ENTRY = join(PKG_ROOT, 'src', 'shared', 'types', 'index.ts')
+const DIRECTION_CONST_FACE = join(PKG_ROOT, 'src', 'shared', 'clip-anchor.ts')
+const DIRECTION_TYPE_FACE = join(PKG_ROOT, 'src', 'shared', 'types', 'clip-anchor.ts')
+
+/** 两项配置的键集（排序后比较用）。 */
+const TWO_KEYS = ['clipButtonEnabled', 'promptButtonEnabled']
 
 const defaults: ConfigValues = valueFace.CONFIG_DEFAULTS
 
@@ -35,25 +41,28 @@ const schemaSource = stripComments(readFileSync(SCHEMA_FACE, 'utf8'))
 
 const countOf = (pattern: RegExp): number => schemaSource.match(pattern)?.length ?? 0
 
+/** 配置面四个源码文件（类型出口也在内）。 */
+const CONFIG_SURFACE_FACES = [VALUE_FACE, SCHEMA_FACE, TYPE_FACE, TYPES_ENTRY]
+
 describe('配置值面：字段的默认值', () => {
-  it('CONFIG_DEFAULTS 含三项配置', () => {
+  it('CONFIG_DEFAULTS 只含两项配置', () => {
     expect(defaults).toBeTypeOf('object')
-    expect(Object.keys(defaults).sort()).toEqual(['clipAnchorDirection', 'clipButtonEnabled', 'promptButtonEnabled'])
+    expect(Object.keys(defaults).sort()).toEqual(TWO_KEYS)
   })
 
-  it('「提示词」按钮开关与剪藏入口开关默认开，锚点方向默认 down', () => {
+  it('两项开关默认开', () => {
     expect(defaults.promptButtonEnabled).toBe(true)
     expect(defaults.clipButtonEnabled).toBe(true)
-    expect(defaults.clipAnchorDirection).toBe('down')
   })
 
-  it('四向枚举常量与守卫', () => {
-    expect(anchorFace.CLIP_ANCHOR_DIRECTIONS).toEqual(['up', 'down', 'left', 'right'])
-    for (const direction of anchorFace.CLIP_ANCHOR_DIRECTIONS) {
-      expect(anchorFace.isClipAnchorDirection(direction)).toBe(true)
-    }
-    for (const invalid of ['diagonal', 'UP', '', null, undefined, 1, true]) {
-      expect(anchorFace.isClipAnchorDirection(invalid)).toBe(false)
+  it('仅服务锚点方向的取值全集与守卫文件已删除', () => {
+    expect(existsSync(DIRECTION_CONST_FACE)).toBe(false)
+    expect(existsSync(DIRECTION_TYPE_FACE)).toBe(false)
+  })
+
+  it('配置面源码里不再出现旧锚点方向配置键', () => {
+    for (const face of CONFIG_SURFACE_FACES) {
+      expect(stripComments(readFileSync(face, 'utf8'))).not.toContain('clipAnchorDirection')
     }
   })
 })
@@ -101,28 +110,34 @@ describe('配置 schema 面：volatile 字段集与值面键集一一对应', ()
   })
 })
 
-describe('配置 schema 面：方向枚举与默认值解析', () => {
+describe('配置 schema 面：两布尔解析与旧键忽略', () => {
   type ParsedConfig = Record<string, { get(): unknown }>
   const parse = (raw: Record<string, unknown>): ParsedConfig =>
     (schemaFace.Config as unknown as (value: Record<string, unknown>) => ParsedConfig)(raw)
 
-  it('不传值时三项均回落到 CONFIG_DEFAULTS', () => {
+  it('不传值时两项均回落到 CONFIG_DEFAULTS', () => {
     const parsed = parse({})
     expect(parsed.promptButtonEnabled?.get()).toBe(defaults.promptButtonEnabled)
     expect(parsed.clipButtonEnabled?.get()).toBe(defaults.clipButtonEnabled)
-    expect(parsed.clipAnchorDirection?.get()).toBe(defaults.clipAnchorDirection)
   })
 
-  it('clipAnchorDirection 接受四向枚举值', () => {
-    for (const direction of anchorFace.CLIP_ANCHOR_DIRECTIONS) {
-      expect(parse({ clipAnchorDirection: direction }).clipAnchorDirection?.get()).toBe(direction)
-    }
+  it('两项布尔按注入值原样解析', () => {
+    const parsed = parse({ promptButtonEnabled: false, clipButtonEnabled: false })
+    expect(parsed.promptButtonEnabled?.get()).toBe(false)
+    expect(parsed.clipButtonEnabled?.get()).toBe(false)
   })
 
-  it('clipAnchorDirection 拒绝非法值', () => {
-    for (const invalid of ['diagonal', 'UP', '', 'north']) {
-      expect(() => parse({ clipAnchorDirection: invalid })).toThrow()
-    }
+  it('旧 clipAnchorDirection 键不是 schema 字段', () => {
+    expect('clipAnchorDirection' in schemaDict()).toBe(false)
+    expect(volatileKeys()).toEqual(TWO_KEYS)
+  })
+
+  it.each(['up', 'down', 'left', 'right', 'diagonal', '', 42, null])('注入值残留旧键 %j 时被忽略且不报错', (legacy) => {
+    const parsed = parse({ promptButtonEnabled: false, clipAnchorDirection: legacy })
+    expect(parsed.promptButtonEnabled?.get()).toBe(false)
+    expect(parsed.clipButtonEnabled?.get()).toBe(defaults.clipButtonEnabled)
+    // 旧键即使被 schema 原样合并保留，也不成为可读写的配置成员。
+    expect(parsed.clipAnchorDirection?.get).toBeUndefined()
   })
 })
 

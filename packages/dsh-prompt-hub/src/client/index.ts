@@ -17,9 +17,9 @@ import {
   type PromptHubSlotContext,
   type PromptHubSlotRegistry,
 } from './components/panels/register.ts'
-import { PLUGIN_SURFACE_ATTRIBUTE } from './components/panels/clip-action.ts'
-import { createClipCapture, mountClipAction, type ClipNotice } from './components/panels/clip-action-capture.ts'
+import { createClipCapture, type ClipNotice } from './components/panels/clip-action-capture.ts'
 import { mountDesktopClipInteraction, type HostUiConversation } from './components/panels/clip-interaction.ts'
+import { mountSelectionClipAction } from './components/panels/clip-selection-action.ts'
 import { ClipActionToast } from './components/panels/clip-action-toast.tsx'
 import { registerSettingsCard } from './components/settings/register.ts'
 import { readPromptHubConfig } from './components/settings/switches.ts'
@@ -131,14 +131,13 @@ function attachGatedSlot(
   }, label)
 }
 
-/** 建剪藏提示的渲染面（插件自己的 portal 宿主）；这里建一个带插件面标记的`div` 挂到 `body`，用 `createRoot` 渲染一条 `ClipActionToast`，到期渲染 `null`（不留空壳）。 */
+/** 建剪藏提示的渲染面：一个普通 `div` 挂到 `body`，用 `createRoot` 渲染一条 `ClipActionToast`，到期渲染 `null`（不留空壳）。 */
 function createClipNoticeRenderer(): {
   notify(notice: ClipNotice): void
   dispose(): void
 } | null {
   if (typeof document === 'undefined') return null
   const host = document.createElement('div')
-  host.setAttribute(PLUGIN_SURFACE_ATTRIBUTE, '')
   document.body.append(host)
   const root = createRoot(host)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -235,7 +234,7 @@ export function apply(ctx: Context): void {
     },
   )
 
-  // 剪藏入口按环境只挂一条路径，由剪藏开关实时挂摘；提示面与入口同生共死。
+  // 剪藏入口按环境只挂一条路径，由剪藏开关实时挂摘；提示面与入口同生共死，开关切换即摘即挂。
   const desktop = isDesktopRuntime()
   const refreshLibrary = (): void => {
     void shares.refresh().catch(() => {})
@@ -245,47 +244,30 @@ export function apply(ctx: Context): void {
     const notify = (notice: ClipNotice): void => {
       renderer?.notify(notice)
     }
-    if (desktop) {
-      // 桌面端不建浮标：成功收尾只由 surface 调宿主的 clearSelection/dismiss，引擎侧传 no-op 防双重清理。
-      const capture = createClipCapture({
-        create: (input) => shares.api.create(input),
-        notify,
-        t,
-        onSaved: refreshLibrary,
-        clearSelection: () => {},
-        dismiss: () => {},
-      })
-      const saveClipText = (text: string): Promise<boolean> =>
-        capture.save({ text, role: null }).then((outcome) => outcome.ok)
-      const offInteraction = mountDesktopClipInteraction(
-        {
-          slots,
-          uiConversation: optionalService<HostUiConversation>(ctx, 'uiConversation'),
-        },
-        {
-          t: (key) => t(key as PromptHubKey),
-          saveClipText,
-        },
-      )
-      return (): void => {
-        offInteraction()
-        renderer?.dispose()
-      }
-    }
-    // 网页端不注册桌面入口：挂自绘浮标，方向按配置实时重算。
-    const mount = mountClipAction({
+    // 两端共用同一个建档引擎与同一个 `saveClipText`：标题/截断/来源/提示/在飞去重/刷新只有一处。
+    const capture = createClipCapture({
       create: (input) => shares.api.create(input),
       notify,
       t,
-      getDirection: () => readConfig().clipAnchorDirection,
       onSaved: refreshLibrary,
     })
-    const stop = subscribeScope(scope, () => {
-      mount.action.recompute()
-    })
+    const saveClipText = (text: string): Promise<boolean> =>
+      capture.save({ text, role: null }).then((outcome) => outcome.ok)
+    // 入口按运行环境只挂一条：桌面端是右键文本交互 + keyed surface，网页端是引用胶囊里的动作。
+    const detach = desktop
+      ? mountDesktopClipInteraction(
+          {
+            slots,
+            uiConversation: optionalService<HostUiConversation>(ctx, 'uiConversation'),
+          },
+          {
+            t: (key) => t(key as PromptHubKey),
+            saveClipText,
+          },
+        )
+      : mountSelectionClipAction({ slots }, { t, saveClipText })
     return (): void => {
-      stop?.()
-      mount.dispose()
+      detach()
       renderer?.dispose()
     }
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CONTEXT_MENU_ICON_SLOT,
   CONVERSATION_CHAT_NODE_SLOT,
+  CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
   CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
   CONVERSATION_HERO_OPTIONS_SLOT,
   CONVERSATION_INPUT_LEFT_SLOT,
@@ -43,6 +44,10 @@ describe('slot-names 常量取值', () => {
     expect(CONVERSATION_CHAT_TEXT_INTERACTION_SLOT).toBe('conversation.chat.text-interaction')
   })
 
+  it('CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT = conversation.chat.selection-actions', () => {
+    expect(CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT).toBe('conversation.chat.selection-actions')
+  })
+
   it('SIDEBAR_FOOTER_ACTION_SLOT = sidebar.footer.action', () => {
     expect(SIDEBAR_FOOTER_ACTION_SLOT).toBe('sidebar.footer.action')
   })
@@ -63,7 +68,7 @@ describe('slot-names 常量取值', () => {
     expect(SHELL_OVERLAY_SLOT).toBe('shell.overlay')
   })
 
-  it('12 个槽名两两不同', () => {
+  it('13 个槽名两两不同', () => {
     expect(
       new Set([
         PLUGINS_BUNDLE_CONFIG_SLOT,
@@ -73,16 +78,17 @@ describe('slot-names 常量取值', () => {
         CONVERSATION_CHAT_NODE_SLOT,
         CONVERSATION_INPUT_LEFT_SLOT,
         CONVERSATION_CHAT_TEXT_INTERACTION_SLOT,
+        CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT,
         SIDEBAR_FOOTER_ACTION_SLOT,
         CONTEXT_MENU_ICON_SLOT,
         CONVERSATION_INPUT_OVERLAY_SLOT,
         CONVERSATION_HERO_OPTIONS_SLOT,
         SHELL_OVERLAY_SLOT,
       ]).size,
-    ).toBe(12)
+    ).toBe(13)
   })
 
-  it('槽名模块只导出这 12 条常量', async () => {
+  it('槽名模块只导出这 13 条常量', async () => {
     const slotNames = await import('../../../src/client/contracts/slot-names.ts')
     expect(Object.keys(slotNames).sort()).toEqual(
       [
@@ -93,6 +99,7 @@ describe('slot-names 常量取值', () => {
         'CONVERSATION_CHAT_NODE_SLOT',
         'CONVERSATION_INPUT_LEFT_SLOT',
         'CONVERSATION_CHAT_TEXT_INTERACTION_SLOT',
+        'CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT',
         'SIDEBAR_FOOTER_ACTION_SLOT',
         'CONTEXT_MENU_ICON_SLOT',
         'CONVERSATION_INPUT_OVERLAY_SLOT',

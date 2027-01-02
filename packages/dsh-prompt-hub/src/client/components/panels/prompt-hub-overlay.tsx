@@ -1,17 +1,14 @@
 /**
- * dsh-prompt-hub — 输入区浮层槽条目：渲染测量探针，并把会话绑定与宿主标准输入面接到面板。
+ * dsh-prompt-hub — 输入区浮层槽条目：直接在槽内渲染面板，并把会话绑定与宿主标准输入面接给它。
  *
  * @module dsh-prompt-hub/client/components/panels/prompt-hub-overlay
  */
-import { useRef, useState } from 'react'
 import type { JSX } from 'react'
-import { createPanelAnchor, type PanelAnchorApi } from '../../behaviors/panel-anchor.ts'
 import type { PanelStateApi } from '../../behaviors/panel-state.ts'
 import type { EntryDeleteResult, EntrySaveResult, PromptFormDraft } from './entry-form.tsx'
 import type { PanelTriggerRef } from '../../index.ts'
 import { PromptHubPanel, type PromptDraftActions, type PromptInsertionSpan } from './prompt-hub-panel.tsx'
 import type { PromptEntry } from '../../../shared/prompt-entry.ts'
-import css from './prompt-hub-overlay.module.css'
 
 /** 装配面按会话注入的绑定：会话状态、触发引用、保存/删除动词与回焦。 */
 export interface PromptHubOverlayInjected {
@@ -27,21 +24,31 @@ export interface PromptHubOverlayInjected {
   readonly onReturnFocus: () => void
 }
 
+/** 宿主输入快照的最小面：`draft` 供面板读草稿，整个快照对象同时充当高度重算信号。 */
+export interface PromptHubInputSnapshot {
+  /** 当前草稿全文。 */
+  readonly draft: string
+}
+
 /** 浮层槽条目的 props：注入面 + 宿主会话标准 props 里本包消费的那部分。 */
 export interface PromptHubOverlayProps extends PromptHubOverlayInjected {
   /** 平台合成的 locale `t`：优先于既有键兜底，语言切换时随平台重渲染。 */
   readonly t?: (key: string) => string
   /** 宿主输入机的快照选择器（`SnapshotSelectorHook<InputState>` 的最小面）；缺省时草稿按空串兜底。 */
-  readonly useInput?: (selector: (state: { readonly draft: string }) => string) => string
+  readonly useInput?: (selector: (state: PromptHubInputSnapshot) => PromptHubInputSnapshot) => PromptHubInputSnapshot
   /** 宿主的公开输入动作面；缺省动词按「插入被拒、整段写入空操作」补齐后交给面板。 */
   readonly inputActions?: Partial<PromptDraftActions>
 }
 
-/** 草稿选择器：模块级常量，宿主 hook 每次拿到同一引用。 */
-const DRAFT_SELECTOR = (input: { readonly draft: string }): string => input.draft
+/** 输入快照选择器：模块级常量，宿主 hook 每次拿到同一引用。 */
+const INPUT_SIGNAL_SELECTOR = (input: PromptHubInputSnapshot): PromptHubInputSnapshot => input
 
-/** 没有宿主草稿面时的兜底：面板读到的草稿恒为空串，插入不会平白加前导换行。 */
-const noDraft = (): string => ''
+/** 没有宿主输入面时的稳定快照：草稿恒为空串，也不会因对象换引用触发高度重算。 */
+const EMPTY_INPUT: PromptHubInputSnapshot = { draft: '' }
+
+/** 没有宿主输入面时的兜底：返回同一份空快照，插入不会平白加前导换行。 */
+const noInput = (selector: (state: PromptHubInputSnapshot) => PromptHubInputSnapshot): PromptHubInputSnapshot =>
+  selector(EMPTY_INPUT)
 
 /** 插入路径的缺省快照：没有真快照可用时占位，`insertText` 同时拒绝，面板走整段写入。 */
 const REFUSED_INSERTION: PromptInsertionSpan = { start: 0, end: 0, draftRev: 0 }
@@ -57,30 +64,26 @@ function composeDraftActions(partial: Partial<PromptDraftActions> | undefined): 
   }
 }
 
-/** 渲染浮层槽条目：探针独立于面板（面板自行 portal 到 body）。 */
+/** 渲染浮层槽条目：面板就地渲染，位置与宽度由槽容器与面板样式表决定。 */
 export function PromptHubOverlay(props: PromptHubOverlayProps): JSX.Element {
   const { state, trigger, saveEntry, deleteEntry, onReturnFocus, t = identityTranslate, useInput, inputActions } = props
-  const probeRef = useRef<HTMLDivElement | null>(null)
-  // 锚点只读探针节点：宽度来自槽容器，矩形里没有任何宿主私有标记或 CSS 变量。
-  const [anchor] = useState<PanelAnchorApi>(() => createPanelAnchor(probeRef))
   // 宿主的 hook 必须每帧无条件调用：缺货时用同一个兜底函数顶替，草稿因此恒为空串。
-  const readInput = useInput ?? noDraft
-  const draft = readInput(DRAFT_SELECTOR)
+  // 订阅整个输入快照而不是只取草稿字段：草稿换行、附件增减等让输入卡片变高的更新都会换新对象，
+  // 面板把它交给宿主高度 hook 作重算信号，同时仍从同一快照读草稿。
+  const readInput = useInput ?? noInput
+  const input = readInput(INPUT_SIGNAL_SELECTOR)
 
   return (
-    <>
-      <div ref={probeRef} className={css.probe} data-testid="prompt-hub-overlay-probe" />
-      <PromptHubPanel
-        anchor={anchor}
-        state={state}
-        trigger={trigger}
-        inputActions={composeDraftActions(inputActions)}
-        readDraft={() => draft}
-        t={t}
-        onReturnFocus={onReturnFocus}
-        saveEntry={saveEntry}
-        deleteEntry={deleteEntry}
-      />
-    </>
+    <PromptHubPanel
+      state={state}
+      trigger={trigger}
+      inputActions={composeDraftActions(inputActions)}
+      readDraft={() => input.draft}
+      heightSignal={input}
+      t={t}
+      onReturnFocus={onReturnFocus}
+      saveEntry={saveEntry}
+      deleteEntry={deleteEntry}
+    />
   )
 }
