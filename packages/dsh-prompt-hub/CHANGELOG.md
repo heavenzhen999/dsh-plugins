@@ -1,5 +1,15 @@
 # @heavenzhen999/dsh-prompt-hub
 
+## 0.5.0
+
+### Minor Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 调整网页端剪藏入口：不再绘制独立浮标，也不自持选区标记，改为将「存为提示词」动作注册到宿主引用选区胶囊的 `conversation.chat.selection-actions` 槽；删除四向锚点配置 `clipAnchorDirection`，保留桌面端右键剪藏入口与双端互斥边界，并同步配置、文案、测试与限制说明。
+
+### Patch Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 修复词库浮层的定位与降级行为：浮层继续留在 `conversation.input.overlay`，改用宿主槽的 CSS 锚定与 `useAnchoredMaxHeight`，删除探针、`ResizeObserver`、portal 与「无降级面板」分支；浮层打开后始终渲染，输入卡片尺寸变化时重算高度上限，避免顶部越出视口。
+
 ## 0.4.0
 
 ### Minor Changes

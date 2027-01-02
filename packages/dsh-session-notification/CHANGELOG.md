@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-session-notification
 
+## 0.5.0
+
+### Minor Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 提醒判定接入 `turn/end` 的 `reason.kind`：区分成功、出错、中止与阻塞，按结束原因决定完成类提醒、清理挂起请求，并将原因沿既有宿主通知帧下发到客户端，用于选择系统通知文案；不接入 TTS。
+
 ## 0.4.1
 
 ### Patch Changes

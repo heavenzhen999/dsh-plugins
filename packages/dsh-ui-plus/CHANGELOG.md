@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-ui-plus
 
+## 0.3.1
+
+### Patch Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 修复脚部动作槽的排布定位：改用宿主槽锚点 `[data-slot='sidebar.footer.action']` 选择容器，不再依赖 `.footArea` 与 `.footerActions` 私有类名；宿主未渲染该锚点时规则静默不生效，折叠态仍被排除，同步样式回归测试。
+
 ## 0.3.0
 
 ### Minor Changes
