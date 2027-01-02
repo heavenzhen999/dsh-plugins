@@ -1,16 +1,25 @@
-/** 共享提醒协议：角色常量与带 role 端点、发生标识、会话/帧/决定形状、计时常量与共享层零校验库。 */
+/** 共享提醒协议：角色与端点、发生标识、帧/决定形状、归一原因取值域、按原因固定正文、计时常量与共享层零校验库。 */
 import { readdir, readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { EVENTS_ENDPOINT_PATH, REMINDER_FRAME_VERSION } from '../../src/shared/protocol.ts'
+import { eventKinds } from '../../src/shared/sound.ts'
 import {
   BACKGROUND_WAIT_TIMEOUT_MS,
+  NOTIFICATION_BODIES,
+  NOTIFICATION_OUTCOME_BODIES,
+  NOTIFICATION_TITLE,
   SETTLE_MS,
   SINK_ROLES,
   TREE_SETTLE_MS,
+  TURN_END_KINDS,
   createOccurrenceId,
+  notificationBodyOf,
   reminderEventsEndpoint,
 } from '../../src/shared/reminder-types.ts'
-import type { HostSignal, ReminderDecision, ReminderFrame } from '../../src/shared/reminder-types.ts'
+import type { HostSignal, ReminderDecision, ReminderFrame, TurnEndKind } from '../../src/shared/reminder-types.ts'
+
+/** 类型面断言：字段是否存在由 tsc 判定，运行期只把结论带进断言。 */
+type HasReasonField<T> = 'reason' extends keyof T ? true : false
 
 const SHARED_DIR = new URL('../../src/shared/', import.meta.url)
 
@@ -137,5 +146,100 @@ describe('共享层依赖约束', () => {
     const source = await readFile(new URL('reminder-types.ts', SHARED_DIR), 'utf8')
 
     expect(source).not.toMatch(/from '\.\.\/(host|client)\//)
+  })
+})
+
+describe('归一回合结束原因', () => {
+  it('取值域恰为成功、出错、中止、阻塞与其他五值', () => {
+    expect(TURN_END_KINDS).toEqual(['completed', 'error', 'aborted', 'blocked', 'unknown'])
+    expect(new Set(TURN_END_KINDS).size).toBe(5)
+  })
+
+  it('回合结束信号的原因可取五值中的任一值', () => {
+    const signals = TURN_END_KINDS.map((reason) => ({ type: 'turnEnd' as const, sessionId: 'main', reason }))
+
+    expect(signals.map((signal) => signal.reason)).toEqual([...TURN_END_KINDS])
+  })
+
+  it('通知帧与提醒决定可带原因，也可省略原因保持旧形状', () => {
+    const withReason: ReminderFrame = {
+      type: 'notify',
+      occurrenceId: 'occ-1',
+      sessionId: 'main',
+      kind: 'completed',
+      reason: 'error',
+    }
+    const withoutReason: ReminderFrame = { type: 'notify', occurrenceId: 'occ-2', sessionId: 'main', kind: 'completed' }
+    const decision: ReminderDecision = {
+      occurrenceId: 'occ-3',
+      kind: 'completed',
+      sessionId: 'main',
+      sound: true,
+      system: true,
+      reason: 'blocked',
+    }
+
+    expect(withReason).toMatchObject({ reason: 'error' })
+    expect('reason' in withoutReason).toBe(false)
+    expect(decision.reason).toBe('blocked')
+  })
+
+  it('播放帧无原因字段，通知帧与回合结束信号带原因字段', () => {
+    const playFrameLacksReason: HasReasonField<Extract<ReminderFrame, { type: 'play' }>> = false
+    const notifyFrameCarriesReason: HasReasonField<Extract<ReminderFrame, { type: 'notify' }>> = true
+    const turnEndCarriesReason: HasReasonField<Extract<HostSignal, { type: 'turnEnd' }>> = true
+
+    expect([playFrameLacksReason, notifyFrameCarriesReason, turnEndCarriesReason]).toEqual([false, true, true])
+  })
+})
+
+describe('按原因取固定通知正文', () => {
+  it('完成类固定正文为成功、出错、阻塞三句', () => {
+    expect(NOTIFICATION_OUTCOME_BODIES).toEqual({
+      completed: '会话已完成',
+      error: '会话出错',
+      blocked: '会话被阻塞',
+    })
+  })
+
+  it('成功沿用完成文案，出错与阻塞各自表明结果', () => {
+    expect(notificationBodyOf('completed', 'completed')).toBe('会话已完成')
+    expect(notificationBodyOf('completed', 'error')).toBe('会话出错')
+    expect(notificationBodyOf('completed', 'blocked')).toBe('会话被阻塞')
+  })
+
+  it('原因缺省时回退完成文案', () => {
+    expect(notificationBodyOf('completed')).toBe('会话已完成')
+  })
+
+  it('其他、中止与无法识别的原因值回退完成文案', () => {
+    const unrecognized = 'max-tokens' as unknown as TurnEndKind
+
+    expect(notificationBodyOf('completed', 'unknown')).toBe('会话已完成')
+    expect(notificationBodyOf('completed', 'aborted')).toBe('会话已完成')
+    expect(notificationBodyOf('completed', unrecognized)).toBe('会话已完成')
+  })
+
+  it('提问与授权正文不随原因变化', () => {
+    for (const reason of TURN_END_KINDS) {
+      expect(notificationBodyOf('question', reason)).toBe('会话正在等待你的回答')
+      expect(notificationBodyOf('approval', reason)).toBe('会话正在等待你的授权')
+    }
+    expect(notificationBodyOf('question')).toBe(NOTIFICATION_BODIES.question)
+    expect(notificationBodyOf('approval')).toBe(NOTIFICATION_BODIES.approval)
+  })
+
+  it('固定标题、既有正文、帧版本、事件种类与端点角色常量不因原因扩展而变', () => {
+    expect(NOTIFICATION_TITLE).toBe('DeepSeek Harness')
+    expect(NOTIFICATION_BODIES).toEqual({
+      completed: '会话已完成',
+      question: '会话正在等待你的回答',
+      approval: '会话正在等待你的授权',
+    })
+    expect(NOTIFICATION_BODIES.completed).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+    expect(REMINDER_FRAME_VERSION).toBe(1)
+    expect(eventKinds).toEqual(['completed', 'question', 'approval'])
+    expect(SINK_ROLES).toEqual(['play', 'notify'])
+    expect(EVENTS_ENDPOINT_PATH).toBe('/dsh-session-notification/events')
   })
 })

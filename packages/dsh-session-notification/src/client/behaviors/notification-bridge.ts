@@ -1,6 +1,7 @@
 /**
  * 客户端通知桥（browser 半区）：连上宿主通知事件流，收到通知帧就弹浏览器/Electron 通知。
  *
+ * 正文按帧内可选的归一原因取共享固定文案，缺失或非法原因回退完成文案；显式非法原因只忽略该字段。
  * 能力与权限只读不请求；不支持、被拒绝或构造失败一律静默返回。点击走注入的会话打开能力，
  * 返回 false、Promise 拒绝或会话不存在都忽略。通知帧按 occurrence 在本次连接内去重，卸载时
  * 关连接并清空去重。不读会话树、不判开关，也不 import host 文件。
@@ -8,11 +9,13 @@
  * @module dsh-session-notification/client/behaviors/notification-bridge
  */
 import {
-  NOTIFICATION_BODIES,
   NOTIFICATION_TITLE,
+  notificationBodyOf,
   reminderEventsEndpoint,
   SINK_ROLES,
+  TURN_END_KINDS,
   type SinkRole,
+  type TurnEndKind,
 } from '../../shared/reminder-types.ts'
 import { eventKinds, type EventKind } from '../../shared/sound.ts'
 
@@ -55,6 +58,7 @@ interface NotifyFrame {
   readonly occurrenceId: string
   readonly sessionId: string
   readonly kind: EventKind
+  readonly reason?: TurnEndKind
 }
 
 /** 全局通知构造面：能力探测与权限读取都只经这一处。 */
@@ -68,7 +72,12 @@ function isEventKind(value: unknown): value is EventKind {
   return typeof value === 'string' && (eventKinds as readonly string[]).includes(value)
 }
 
-/** 解析通知帧：类型不符、字段缺失或为空一律 null（静默丢弃，不猜测补齐）。 */
+/** 归一原因白名单：不在此列的取值只当作没有原因，不影响整帧的必需字段校验。 */
+function isTurnEndKind(value: unknown): value is TurnEndKind {
+  return typeof value === 'string' && (TURN_END_KINDS as readonly string[]).includes(value)
+}
+
+/** 解析通知帧：必需字段类型不符或为空一律 null；可选原因不是白名单成员时忽略该字段。 */
 function parseNotifyFrame(raw: unknown): NotifyFrame | null {
   if (typeof raw !== 'string') return null
   let value: unknown
@@ -84,7 +93,8 @@ function parseNotifyFrame(raw: unknown): NotifyFrame | null {
   if (typeof occurrenceId !== 'string' || occurrenceId === '') return null
   if (typeof sessionId !== 'string' || sessionId === '') return null
   if (!isEventKind(kind)) return null
-  return { occurrenceId, sessionId, kind }
+  const { reason } = frame
+  return isTurnEndKind(reason) ? { occurrenceId, sessionId, kind, reason } : { occurrenceId, sessionId, kind }
 }
 
 /** 取全局通知构造面：缺失或不是构造器即视为不支持，返回 null 由调用方静默跳过。 */
@@ -135,7 +145,7 @@ export function createNotificationBridge(options: NotificationBridgeOptions = {}
     if (ctor === null || ctor.permission !== 'granted') return
     let notification: NotificationLike
     try {
-      notification = createNotification(NOTIFICATION_TITLE, { body: NOTIFICATION_BODIES[frame.kind] })
+      notification = createNotification(NOTIFICATION_TITLE, { body: notificationBodyOf(frame.kind, frame.reason) })
     } catch {
       return // 构造失败静默：不支持或被拒绝的能力面不外抛
     }

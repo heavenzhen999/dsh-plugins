@@ -14,7 +14,14 @@ import {
   type NavigationPort,
 } from '../../../src/host/behaviors/system-notifier.ts'
 import { eventKinds, type EventKind } from '../../../src/shared/sound.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../../src/shared/reminder-types.ts'
+import {
+  NOTIFICATION_BODIES,
+  NOTIFICATION_OUTCOME_BODIES,
+  NOTIFICATION_TITLE,
+  notificationBodyOf,
+  type ReminderFrame,
+  type TurnEndKind,
+} from '../../../src/shared/reminder-types.ts'
 
 const NOTIFY_FRAME: ReminderFrame = {
   type: 'notify',
@@ -50,12 +57,12 @@ interface FakeNative extends NativeNotifierPort {
   available: boolean
   fail: boolean
   throwing: boolean
-  readonly calls: Array<{ sessionId: string; kind: EventKind }>
+  readonly calls: Array<{ sessionId: string; kind: EventKind; reason?: TurnEndKind }>
   readonly disposed: number
 }
 
 function makeNative(opts: { available?: boolean; fail?: boolean; throwing?: boolean } = {}): FakeNative {
-  const calls: Array<{ sessionId: string; kind: EventKind }> = []
+  const calls: Array<{ sessionId: string; kind: EventKind; reason?: TurnEndKind }> = []
   let disposed = 0
   return {
     available: opts.available ?? true,
@@ -68,7 +75,7 @@ function makeNative(opts: { available?: boolean; fail?: boolean; throwing?: bool
     isAvailable(): boolean {
       return this.available
     },
-    notify(input: { sessionId: string; kind: EventKind }): boolean {
+    notify(input: { sessionId: string; kind: EventKind; reason?: TurnEndKind }): boolean {
       calls.push(input)
       if (this.throwing) throw new Error('native failed')
       return !this.fail
@@ -146,6 +153,32 @@ describe('系统通知：客户端通道优先', () => {
     notifier.notify(NOTIFY_FRAME)
 
     expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'question' }])
+  })
+
+  it('通知帧携带原因时把它透传给宿主原生端口', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify({
+      type: 'notify',
+      occurrenceId: 'occ-notify',
+      sessionId: 'session-1',
+      kind: 'completed',
+      reason: 'error',
+    })
+
+    expect(native.calls).toEqual([{ sessionId: 'session-1', kind: 'completed', reason: 'error' }])
+  })
+
+  it('通知帧没有原因时原生端口收到的原因为空', () => {
+    const hub = createPlaybackHub()
+    const native = makeNative()
+    const notifier = createSystemNotifier({ hub, native })
+
+    notifier.notify(NOTIFY_FRAME)
+
+    expect(native.calls[0]?.reason).toBeUndefined()
   })
 })
 
@@ -477,6 +510,96 @@ describe('原生通知：平台适配与点击导航', () => {
     expect(native.isAvailable()).toBe(true)
     expect(native.notify({ sessionId: 'session-1', kind: 'completed' })).toBe(true)
     expect(runs.map((item) => item.command)).toEqual(['notify-send'])
+  })
+})
+
+describe('原生通知：按原因取固定正文', () => {
+  it('Electron 通道按成功、出错、阻塞取对应固定正文，标题不变', () => {
+    const factory = makeElectronFactory()
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: factory.ctor },
+      { platform: 'darwin' },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'completed' })
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'error' })
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'blocked' })
+
+    expect(factory.instances.map((instance) => instance.options)).toEqual([
+      { title: NOTIFICATION_TITLE, body: NOTIFICATION_OUTCOME_BODIES.completed },
+      { title: NOTIFICATION_TITLE, body: NOTIFICATION_OUTCOME_BODIES.error },
+      { title: NOTIFICATION_TITLE, body: NOTIFICATION_OUTCOME_BODIES.blocked },
+    ])
+  })
+
+  it('缺省、unknown 与 aborted 原因回退完成文案', () => {
+    const bodies: Array<string | undefined> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (_command: string, args: readonly string[]) => {
+          bodies.push(args.at(-1))
+          return true
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'completed' })
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'unknown' })
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'aborted' })
+
+    expect(bodies).toEqual(Array.from({ length: 3 }, () => notificationBodyOf('completed')))
+  })
+
+  it('文案覆盖函数收到事件种类与原因', () => {
+    const seen: Array<{ kind: EventKind; reason?: TurnEndKind }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: () => true,
+        text: (kind: EventKind, reason?: TurnEndKind) => {
+          seen.push({ kind, reason })
+          return { title: NOTIFICATION_TITLE, body: notificationBodyOf(kind, reason) }
+        },
+      },
+    )
+
+    native.notify({ sessionId: 'session-1', kind: 'completed', reason: 'blocked' })
+
+    expect(seen).toEqual([{ kind: 'completed', reason: 'blocked' }])
+  })
+
+  it('无客户端连接时原生回退通道按原因发出与共享解析一致的正文', () => {
+    const runs: Array<{ command: string; args: readonly string[] }> = []
+    const native = createNativeNotifier(
+      { navigation: idleNavigation, electronNotification: null },
+      {
+        platform: 'linux',
+        commandExists: (command: string) => command === 'notify-send',
+        run: (command: string, args: readonly string[]) => {
+          runs.push({ command, args })
+          return true
+        },
+      },
+    )
+    const notifier = createSystemNotifier({ hub: createPlaybackHub(), native })
+
+    notifier.notify({
+      type: 'notify',
+      occurrenceId: 'occ-notify',
+      sessionId: 'session-1',
+      kind: 'completed',
+      reason: 'blocked',
+    })
+
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.args[1]).toBe(NOTIFICATION_TITLE)
+    expect(runs[0]?.args.at(-1)).toBe(notificationBodyOf('completed', 'blocked'))
+    expect(runs[0]?.args.join(' ')).not.toContain('session-1')
   })
 })
 

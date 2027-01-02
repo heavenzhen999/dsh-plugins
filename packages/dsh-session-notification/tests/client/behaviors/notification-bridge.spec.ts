@@ -7,7 +7,13 @@ import {
   type NotificationBridgeOptions,
   type NotificationLike,
 } from '../../../src/client/behaviors/notification-bridge.ts'
-import { NOTIFICATION_BODIES, NOTIFICATION_TITLE, type ReminderFrame } from '../../../src/shared/reminder-types.ts'
+import {
+  NOTIFICATION_BODIES,
+  NOTIFICATION_OUTCOME_BODIES,
+  NOTIFICATION_TITLE,
+  type ReminderFrame,
+  type TurnEndKind,
+} from '../../../src/shared/reminder-types.ts'
 import { EVENTS_ENDPOINT_PATH } from '../../../src/shared/protocol.ts'
 import type { EventKind } from '../../../src/shared/sound.ts'
 
@@ -60,8 +66,15 @@ function clickNotification(index = 0): void {
   FakeNotification.created[index]?.onclick?.(new Event('click'))
 }
 
-function notifyFrame(occurrenceId: string, sessionId = 's-1', kind: EventKind = 'completed'): ReminderFrame {
-  return { type: 'notify', occurrenceId, sessionId, kind }
+function notifyFrame(
+  occurrenceId: string,
+  sessionId = 's-1',
+  kind: EventKind = 'completed',
+  reason?: TurnEndKind,
+): ReminderFrame {
+  return reason === undefined
+    ? { type: 'notify', occurrenceId, sessionId, kind }
+    : { type: 'notify', occurrenceId, sessionId, kind, reason }
 }
 
 /** 装配被测桥：假连接工厂 + 会话打开桩，返回建连地址与连接实例供断言。 */
@@ -304,5 +317,88 @@ describe('通知桥卸载', () => {
 
     expect(FakeNotification.created).toHaveLength(2)
     expect(h.urls).toHaveLength(2)
+  })
+})
+
+describe('通知正文按原因', () => {
+  it('成功原因沿用既有完成文案', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame('occ-r1', 's-1', 'completed', 'completed'))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0].title).toBe(NOTIFICATION_TITLE)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+  })
+
+  it('出错原因显示会话出错', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame('occ-r2', 's-1', 'completed', 'error'))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.error)
+  })
+
+  it('阻塞原因显示会话被阻塞', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame('occ-r3', 's-1', 'completed', 'blocked'))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.blocked)
+  })
+
+  it('旧宿主帧缺少原因字段时仍按完成文案展示', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit('{"type":"notify","occurrenceId":"occ-r4","sessionId":"s-1","kind":"completed"}')
+
+    expect(FakeNotification.created).toHaveLength(1)
+    expect(FakeNotification.created[0].title).toBe(NOTIFICATION_TITLE)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+  })
+
+  it('非法原因忽略该字段但不丢帧', () => {
+    const h = harness()
+    h.bridge.start()
+    const source = h.sources[0]
+
+    source.emit('{"type":"notify","occurrenceId":"occ-r5","sessionId":"s-1","kind":"completed","reason":"max-tokens"}')
+    source.emit('{"type":"notify","occurrenceId":"occ-r6","sessionId":"s-1","kind":"completed","reason":42}')
+
+    expect(FakeNotification.created).toHaveLength(2)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+    expect(FakeNotification.created[1].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+  })
+
+  it('中止与未知原因回退完成文案', () => {
+    const h = harness()
+    h.bridge.start()
+    const source = h.sources[0]
+
+    source.emit(notifyFrame('occ-r7', 's-1', 'completed', 'aborted'))
+    source.emit(notifyFrame('occ-r8', 's-1', 'completed', 'unknown'))
+
+    expect(FakeNotification.created).toHaveLength(2)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+    expect(FakeNotification.created[1].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
+  })
+
+  it('提问与授权不因原因改变正文', () => {
+    const h = harness()
+    h.bridge.start()
+    const source = h.sources[0]
+
+    source.emit(notifyFrame('occ-r9', 's-1', 'question', 'error'))
+    source.emit(notifyFrame('occ-r10', 's-1', 'approval', 'blocked'))
+
+    expect(FakeNotification.created).toHaveLength(2)
+    expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_BODIES.question)
+    expect(FakeNotification.created[1].options.body).toBe(NOTIFICATION_BODIES.approval)
   })
 })
