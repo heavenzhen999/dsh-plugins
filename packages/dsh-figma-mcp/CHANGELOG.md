@@ -1,5 +1,11 @@
 # @heavenzhen999/dsh-figma-mcp
 
+## 0.3.2
+
+### Patch Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - Figma 配置卡的启用字段说明改为跟随当前草稿切换：草稿为关闭时直接说明工具未注册给模型的后果以及重新启用的恢复动作，并同步中英字典与测试。
+
 ## 0.3.1
 
 ### Patch Changes

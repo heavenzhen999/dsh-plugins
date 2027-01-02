@@ -1,5 +1,13 @@
 # @heavenzhen999/dsh-open-design-mcp
 
+## 0.3.2
+
+### Patch Changes
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - Open Design 配置卡的启用字段说明改为跟随当前草稿切换：关闭草稿时说明工具未注册给模型及恢复动作，并保留插件行关闭时的不可用原因；同步中英字典与测试。
+
+- [#37](https://github.com/heavenzhen999/dsh-plugins/pull/37) [`fa60179`](https://github.com/heavenzhen999/dsh-plugins/commit/fa60179ebb1e6cecf874a0fd95ffc8ce41caf4cb) Thanks [@heavenzhen999](https://github.com/heavenzhen999)! - 重写 Open Design 连接测试失败提示：把阶段、超时状态与具体错误消息收进两条完整的中英文字典模板句，不再用固定分隔符拼接多个片段；同步测试。
+
 ## 0.3.1
 
 ### Patch Changes
