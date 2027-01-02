@@ -32,7 +32,8 @@ export type HostSignal =
   | { type: 'activity'; sessionId: string; running: boolean; parentId?: string; origin: HostOrigin }
   | { type: 'turnEnd'; sessionId: string; reason: TurnEndKind }
   | { type: 'pending'; sessionId: string; kind: 'question' | 'approval'; key: string; active: boolean }
-  | { type: 'jobs'; sessionId?: string; activeCount: number; available: boolean }
+  | { type: 'jobs'; sessionId: string; jobIds: readonly string[]; available: true }
+  | { type: 'jobs'; available: false }
 
 /** 提醒发生标识：一次提醒输出一个，全局唯一，帧内用于客户端去重。 */
 export type OccurrenceId = string
@@ -55,7 +56,14 @@ export type SinkRole = (typeof SINK_ROLES)[number]
 /** 单播帧：播放帧只投给 role=play，通知帧只投给 role=notify。 */
 export type ReminderFrame =
   | { type: 'play'; occurrenceId: OccurrenceId; kind: EventKind; volume: number }
-  | { type: 'notify'; occurrenceId: OccurrenceId; sessionId: string; kind: EventKind; reason?: TurnEndKind }
+  | {
+      type: 'notify'
+      occurrenceId: OccurrenceId
+      sessionId: string
+      kind: EventKind
+      reason?: TurnEndKind
+      sessionTitle?: string
+    }
 
 /** 已注册的客户端连接：宿主按角色写入帧。 */
 export interface ReminderSink {
@@ -67,7 +75,9 @@ export interface ReminderSink {
 export const SETTLE_MS = 250
 /** 有后代且等待子 Agent 时的稳定窗口。 */
 export const TREE_SETTLE_MS = 1200
-/** 后台任务等待上限：到期强制发出完成提醒。 */
+/** 等待条件清空后的后稳定窗口：与初始稳定窗口相互独立。 */
+export const POST_WAIT_SETTLE_MS = 1200
+/** 后台任务等待上限：到期把当时活跃任务记入已超时集合并进入后稳定期。 */
 export const BACKGROUND_WAIT_TIMEOUT_MS = 30_000
 
 /** 进程内发生序号：与创建时刻组合，宿主重启后不复用同一标识。 */
@@ -106,4 +116,30 @@ export function notificationBodyOf(kind: EventKind, reason?: TurnEndKind): strin
   if (kind !== 'completed') return NOTIFICATION_BODIES[kind]
   if (reason === 'error' || reason === 'blocked') return NOTIFICATION_OUTCOME_BODIES[reason]
   return NOTIFICATION_OUTCOME_BODIES.completed
+}
+
+/** 完成类通知按结果生成带标题正文；成功 / 出错 / 阻塞各有模板。 */
+const NOTIFICATION_OUTCOME_TEMPLATES: Record<
+  keyof typeof NOTIFICATION_OUTCOME_BODIES,
+  (sessionTitle: string) => string
+> = {
+  completed: (sessionTitle) => `会话「${sessionTitle}」已完成`,
+  error: (sessionTitle) => `会话「${sessionTitle}」出错`,
+  blocked: (sessionTitle) => `会话「${sessionTitle}」被阻塞`,
+}
+
+/** 非完成事件的带标题模板：标题只来自规范化后的会话标题，不拼接其他内容。 */
+const NOTIFICATION_TEMPLATES: Record<Exclude<EventKind, 'completed'>, (sessionTitle: string) => string> = {
+  question: (sessionTitle) => `会话「${sessionTitle}」正在等待你的回答`,
+  approval: (sessionTitle) => `会话「${sessionTitle}」正在等待你的授权`,
+}
+
+/** 生成系统通知正文：有标题按事件与可选原因取带标题模板，否则回落对应固定文案。 */
+export function notificationBody(kind: EventKind, sessionTitle?: string, reason?: TurnEndKind): string {
+  if (sessionTitle === undefined || sessionTitle === '') return notificationBodyOf(kind, reason)
+  if (kind === 'completed') {
+    const outcome = reason === 'error' || reason === 'blocked' ? reason : 'completed'
+    return NOTIFICATION_OUTCOME_TEMPLATES[outcome](sessionTitle)
+  }
+  return NOTIFICATION_TEMPLATES[kind](sessionTitle)
 }

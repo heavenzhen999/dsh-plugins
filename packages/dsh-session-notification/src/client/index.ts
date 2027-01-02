@@ -36,7 +36,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** 空 disposer（`ctx.effect` 的回调必须返回 disposer；`registerPluginLocale` 返回 `unknown`）。 */
 const NOOP = (): void => {}
 
-/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`；会话打开能力不在此列，按 `ctx.get('sessions')` 惰性读取。 */
+/** 需要的服务：cordis 注入守卫要求 apply 体内访问的每个 `ctx.*` 服务都必须声明，漏配会在真实 fiber 链抛 `cannot get property ... without inject`；会话打开能力不在此列，按 `ctx.get('uiWorkspace')` 惰性读取。 */
 export const inject = ['slots', 'locale', 'configForms']
 
 /** 本包的 npm 包名（按包配置槽的 key，逐字取 `package.json` 的 `name`）；与配置命名空间 `NS`（profile 条目 id）不是同一个字符串，映射只出现在注册调用里。 */
@@ -47,9 +47,9 @@ interface ConfigFormsLike {
   get<S>(entryId: string): SettingsScopeLike<S>
 }
 
-/** `ctx.sessions` 的会话打开面：通知点击跳转的唯一出口；不占 inject，宿主未提供时点击静默。 */
+/** `ctx.uiWorkspace` 的会话打开面（与 DSH 视图导航服务同形）：通知点击跳转的唯一出口；不占 inject，宿主未提供时点击静默。 */
 interface SessionOpenLike {
-  open?: (sessionId: string) => void
+  openSession?: (sessionId: string) => void
 }
 
 /** 读一行事件里 schema 已删的旧 `sound` 键：该键已不在值面内，但运行期 resolved config 仍可能透传，故按 `unknown` 收窄读取（不做 `any` / `as never`）。 */
@@ -58,11 +58,11 @@ function legacySoundOf(row: unknown): unknown {
   return (row as { readonly sound?: unknown }).sound
 }
 
-/** 通知点击的会话打开入口：每次点击现取宿主服务，缺失即不跳转（`open` 对不存在的会话抛错，由通知桥吞掉）。 */
+/** 通知点击的会话打开入口：每次点击现取宿主视图导航服务，缺失即不跳转（`openSession` 抛错由通知桥吞掉）。 */
 function sessionOpenerOf(ctx: Context): (sessionId: string) => void {
   return (sessionId) => {
-    const sessions = ctx.get('sessions') as SessionOpenLike | undefined
-    sessions?.open?.(sessionId)
+    const workspace = ctx.get('uiWorkspace') as SessionOpenLike | undefined
+    workspace?.openSession?.(sessionId)
   }
 }
 

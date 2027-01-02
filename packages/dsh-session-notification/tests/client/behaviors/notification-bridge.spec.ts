@@ -11,6 +11,7 @@ import {
   NOTIFICATION_BODIES,
   NOTIFICATION_OUTCOME_BODIES,
   NOTIFICATION_TITLE,
+  notificationBody,
   type ReminderFrame,
   type TurnEndKind,
 } from '../../../src/shared/reminder-types.ts'
@@ -70,11 +71,17 @@ function notifyFrame(
   occurrenceId: string,
   sessionId = 's-1',
   kind: EventKind = 'completed',
+  sessionTitle?: string,
   reason?: TurnEndKind,
 ): ReminderFrame {
-  return reason === undefined
-    ? { type: 'notify', occurrenceId, sessionId, kind }
-    : { type: 'notify', occurrenceId, sessionId, kind, reason }
+  return {
+    type: 'notify',
+    occurrenceId,
+    sessionId,
+    kind,
+    ...(sessionTitle === undefined ? {} : { sessionTitle }),
+    ...(reason === undefined ? {} : { reason }),
+  }
 }
 
 /** 装配被测桥：假连接工厂 + 会话打开桩，返回建连地址与连接实例供断言。 */
@@ -215,6 +222,47 @@ describe('通知展示', () => {
   })
 })
 
+describe('通知标题与正文', () => {
+  it.each(['completed', 'question', 'approval'] as const)('带标题的 %s 帧使用固定标题与共享带标题正文', (kind) => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame(`occ-title-${kind}`, 's-1', kind, '修复登录流程'))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(notificationBody(kind, '修复登录流程'))
+    expect(shown.options.body).not.toBe(NOTIFICATION_BODIES[kind])
+  })
+
+  it.each(['completed', 'question', 'approval'] as const)('无标题的旧 %s 帧回落共享固定文案', (kind) => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame(`occ-old-${kind}`, 's-1', kind))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(NOTIFICATION_BODIES[kind])
+    expect(shown.options.body).toBe(notificationBody(kind))
+  })
+
+  it('空标题帧仍展示通知并回落固定文案', () => {
+    const h = harness()
+    h.bridge.start()
+
+    h.sources[0].emit(notifyFrame('occ-empty-title', 's-1', 'question', ''))
+
+    expect(FakeNotification.created).toHaveLength(1)
+    const shown = FakeNotification.created[0]
+    expect(shown.title).toBe(NOTIFICATION_TITLE)
+    expect(shown.options.body).toBe(NOTIFICATION_BODIES.question)
+    expect(shown.options.body).toBe(notificationBody('question', ''))
+  })
+})
+
 describe('通知点击', () => {
   it('点击通知调用注入的会话打开能力', () => {
     const h = harness()
@@ -325,7 +373,7 @@ describe('通知正文按原因', () => {
     const h = harness()
     h.bridge.start()
 
-    h.sources[0].emit(notifyFrame('occ-r1', 's-1', 'completed', 'completed'))
+    h.sources[0].emit(notifyFrame('occ-r1', 's-1', 'completed', undefined, 'completed'))
 
     expect(FakeNotification.created).toHaveLength(1)
     expect(FakeNotification.created[0].title).toBe(NOTIFICATION_TITLE)
@@ -336,7 +384,7 @@ describe('通知正文按原因', () => {
     const h = harness()
     h.bridge.start()
 
-    h.sources[0].emit(notifyFrame('occ-r2', 's-1', 'completed', 'error'))
+    h.sources[0].emit(notifyFrame('occ-r2', 's-1', 'completed', undefined, 'error'))
 
     expect(FakeNotification.created).toHaveLength(1)
     expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.error)
@@ -346,7 +394,7 @@ describe('通知正文按原因', () => {
     const h = harness()
     h.bridge.start()
 
-    h.sources[0].emit(notifyFrame('occ-r3', 's-1', 'completed', 'blocked'))
+    h.sources[0].emit(notifyFrame('occ-r3', 's-1', 'completed', undefined, 'blocked'))
 
     expect(FakeNotification.created).toHaveLength(1)
     expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.blocked)
@@ -381,8 +429,8 @@ describe('通知正文按原因', () => {
     h.bridge.start()
     const source = h.sources[0]
 
-    source.emit(notifyFrame('occ-r7', 's-1', 'completed', 'aborted'))
-    source.emit(notifyFrame('occ-r8', 's-1', 'completed', 'unknown'))
+    source.emit(notifyFrame('occ-r7', 's-1', 'completed', undefined, 'aborted'))
+    source.emit(notifyFrame('occ-r8', 's-1', 'completed', undefined, 'unknown'))
 
     expect(FakeNotification.created).toHaveLength(2)
     expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_OUTCOME_BODIES.completed)
@@ -394,11 +442,28 @@ describe('通知正文按原因', () => {
     h.bridge.start()
     const source = h.sources[0]
 
-    source.emit(notifyFrame('occ-r9', 's-1', 'question', 'error'))
-    source.emit(notifyFrame('occ-r10', 's-1', 'approval', 'blocked'))
+    source.emit(notifyFrame('occ-r9', 's-1', 'question', undefined, 'error'))
+    source.emit(notifyFrame('occ-r10', 's-1', 'approval', undefined, 'blocked'))
 
     expect(FakeNotification.created).toHaveLength(2)
     expect(FakeNotification.created[0].options.body).toBe(NOTIFICATION_BODIES.question)
     expect(FakeNotification.created[1].options.body).toBe(NOTIFICATION_BODIES.approval)
+  })
+  it('带标题的完成通知同时按原因区分正文，提问与授权不受原因影响', () => {
+    const h = harness()
+    h.bridge.start()
+    const source = h.sources[0]
+
+    source.emit(notifyFrame('occ-tr1', 's-1', 'completed', '修复登录流程', 'error'))
+    source.emit(notifyFrame('occ-tr2', 's-1', 'completed', '修复登录流程', 'blocked'))
+    source.emit(notifyFrame('occ-tr3', 's-1', 'completed', '修复登录流程', 'aborted'))
+    source.emit(notifyFrame('occ-tr4', 's-1', 'question', '修复登录流程', 'error'))
+
+    expect(FakeNotification.created.map((created) => created.options.body)).toEqual([
+      '会话「修复登录流程」出错',
+      '会话「修复登录流程」被阻塞',
+      '会话「修复登录流程」已完成',
+      '会话「修复登录流程」正在等待你的回答',
+    ])
   })
 })

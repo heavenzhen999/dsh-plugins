@@ -253,9 +253,9 @@ function fakeLocale(initial: 'zh' | 'en' = 'en'): {
   }
 }
 
-/** 会话打开能力面：通知点击跳转的唯一出口（`open` 对不存在的会话抛错）。 */
-interface SessionsFace {
-  open: (sessionId: string) => void
+/** 视图导航服务面：通知点击跳转的唯一出口（`openSession` 对不存在的会话抛错）。 */
+interface UiWorkspaceFace {
+  openSession: (sessionId: string) => void
 }
 
 /** 在真实 cordis 树上挂载：提供方 fiber 先激活，再挂我们的 apply；各面可单独关闭或注入。 */
@@ -265,7 +265,7 @@ async function mountPlugin(
     readonly scope?: unknown
     readonly provideSettings?: boolean
     readonly locale?: 'zh' | 'en'
-    readonly sessions?: SessionsFace
+    readonly uiWorkspace?: UiWorkspaceFace
   } = {},
 ): Promise<{
   root: Context
@@ -297,12 +297,12 @@ async function mountPlugin(
         ),
     })
   }
-  if (options.sessions !== undefined) {
-    const sessions = options.sessions
+  if (options.uiWorkspace !== undefined) {
+    const uiWorkspace = options.uiWorkspace
     await root.plugin({
-      name: 'fake-sessions',
+      name: 'fake-ui-workspace',
       inject: [],
-      apply: (ctx: Context) => ctx.provide('sessions', sessions),
+      apply: (ctx: Context) => ctx.provide('uiWorkspace', uiWorkspace),
     })
   }
   const client = await import('../src/client/index.ts')
@@ -461,12 +461,13 @@ describe('client 入口装配与桥接线', () => {
     await root.fiber.dispose()
   })
 
-  it('G14 通知点击: 经会话打开能力跳转；会话不存在或能力缺失时静默', async () => {
+  // degrade: session-notification-ui-workspace
+  it('G14 通知点击: 经 uiWorkspace.openSession 跳转；会话不存在或能力缺失时静默', async () => {
     stubNotifications()
     const opened: string[] = []
     const missing = await mountPlugin({
-      sessions: {
-        open: (sessionId) => {
+      uiWorkspace: {
+        openSession: (sessionId) => {
           opened.push(sessionId)
           throw new Error(`session ${sessionId} not found`)
         },
@@ -476,12 +477,12 @@ describe('client 入口装配与桥接线', () => {
     const notify = sourceOf('notify')
     notify.emit('notify', { type: 'notify', occurrenceId: 'occ-2', sessionId: 's-missing', kind: 'question' })
     expect(FakeNotification.created).toHaveLength(1)
-    // 会话不存在 → `open` 抛错被桥吞掉，点击不报错。
+    // 会话不存在 → `openSession` 抛错被桥吞掉，点击不报错。
     expect(() => clickNotification()).not.toThrow()
     expect(opened).toEqual(['s-missing'])
     await missing.root.fiber.dispose()
 
-    // 宿主未提供会话打开能力 → 通知照常展示，点击静默。
+    // 宿主未提供视图导航能力 → 通知照常展示，点击静默。
     FakeEventSource.instances = []
     FakeNotification.created = []
     const bare = await mountPlugin()

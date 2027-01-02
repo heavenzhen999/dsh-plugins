@@ -8,7 +8,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { CONFIG_DEFAULTS } from '../../../src/shared/config.ts'
-import type { HostSessionMeta, HostSignal, ReminderDecision } from '../../../src/shared/reminder-types.ts'
+import {
+  POST_WAIT_SETTLE_MS,
+  type HostSessionMeta,
+  type HostSignal,
+  type ReminderDecision,
+} from '../../../src/shared/reminder-types.ts'
 import type { ConfigValues } from '../../../src/shared/types/config.ts'
 import {
   type ReminderEngine,
@@ -141,9 +146,14 @@ function activity(meta: HostSessionMeta): HostSignal {
   }
 }
 
-/** 后台任务信号。 */
-function jobs(owner: string, activeCount: number, available = true): HostSignal {
-  return { type: 'jobs', sessionId: owner, activeCount, available }
+/** 后台任务信号：携带该会话当前完整活跃任务标识集合。 */
+function jobs(owner: string, jobIds: readonly string[]): HostSignal {
+  return { type: 'jobs', sessionId: owner, jobIds, available: true }
+}
+
+/** 后台任务信息不可用信号。 */
+function jobsUnavailable(): HostSignal {
+  return { type: 'jobs', available: false }
 }
 
 /** 挂起请求信号：`active=false` 表示请求已被回答、拒绝或取消。 */
@@ -252,7 +262,7 @@ describe('提醒引擎：稳定窗口', () => {
 })
 
 describe('提醒引擎：等待子 Agent', () => {
-  it('等待开关开启时子 Agent 运行中先挂起，全部结束后发出一次', () => {
+  it('等待开关开启时子 Agent 运行中先挂起，全部结束后经 1200ms 后稳定期发出一次', () => {
     const harness = makeHarness({ waitForSubagents: true })
     harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
     harness.engine.ingest(activity(mainMeta(false)))
@@ -263,6 +273,10 @@ describe('提醒引擎：等待子 Agent', () => {
     expect(harness.decisions).toHaveLength(0)
 
     harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
     expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
 
@@ -293,42 +307,50 @@ describe('提醒引擎：等待子 Agent', () => {
 })
 
 describe('提醒引擎：等待后台任务', () => {
-  it('等待开关开启时后台任务未结束不发，任务归零后发出', () => {
+  it('等待开关开启时后台任务未结束不发，任务清空后经后稳定期发出', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 2))
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2']))
     harness.engine.ingest(activity(mainMeta(false)))
 
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(0)
 
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     expect(harness.decisions).toHaveLength(0)
 
-    harness.engine.ingest(jobs(MAIN, 0))
+    harness.engine.ingest(jobs(MAIN, []))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
   })
 
   it('等待开关关闭时后台任务运行中也直接提醒', () => {
     const harness = makeHarness({ waitForBackground: false })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 3))
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2', 'j-3']))
     harness.engine.ingest(activity(mainMeta(false)))
 
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(1)
   })
 
-  it('后台任务超过 30 秒未结束时按超时提醒一次', () => {
+  it('后台任务超过 30 秒未结束时超时后经后稳定期提醒一次', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
 
     harness.clock.advance(250)
     harness.clock.advance(29_999)
     expect(harness.decisions).toHaveLength(0)
 
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
 
@@ -339,7 +361,7 @@ describe('提醒引擎：等待后台任务', () => {
   it('后台任务信息不可用时不为后台等待延长窗口', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)], false))
-    harness.engine.ingest(jobs(MAIN, 3, false))
+    harness.engine.ingest(jobsUnavailable())
     harness.engine.ingest(activity(mainMeta(false)))
 
     harness.clock.advance(250)
@@ -349,14 +371,22 @@ describe('提醒引擎：等待后台任务', () => {
   it('等待子 Agent 期间后台超时不为子 Agent 提前结束等待', () => {
     const harness = makeHarness({ waitForSubagents: true, waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
 
     harness.clock.advance(1200)
     harness.clock.advance(30_000)
     expect(harness.decisions).toHaveLength(0)
 
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.clock.advance(5_000)
+    expect(harness.decisions).toHaveLength(0)
+
     harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
   })
 })
@@ -365,7 +395,7 @@ describe('提醒引擎：取消与重算', () => {
   it('等待期间主会话重新运行取消本次等待，重新空闲后只提醒一次', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(0)
@@ -378,14 +408,18 @@ describe('提醒引擎：取消与重算', () => {
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(0)
 
-    harness.engine.ingest(jobs(MAIN, 0))
+    harness.engine.ingest(jobs(MAIN, []))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
   })
 
   it('取消候选时清空后台计时器', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(250)
     expect(harness.clock.pending()).toBe(1)
@@ -530,16 +564,20 @@ describe('提醒引擎：计时驱动与释放', () => {
     expect(harness.decisions).toHaveLength(1)
   })
 
-  it('tick 在后台超时到期后发出提醒', () => {
+  it('tick 在后台超时到期后进入后稳定期并在期满发出提醒', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(250)
 
     harness.clock.jump(30_000)
     expect(harness.decisions).toHaveLength(0)
 
+    harness.engine.tick()
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.jump(1200)
     harness.engine.tick()
     expect(harness.decisions).toHaveLength(1)
   })
@@ -571,6 +609,274 @@ describe('提醒引擎：计时驱动与释放', () => {
 
     harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
+  })
+})
+
+describe('提醒引擎：等待后稳定期与超时任务排除', () => {
+  it('等待条件清空后 1199ms 不发、满 1200ms 只发一次', () => {
+    const harness = makeHarness({ waitForSubagents: true })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1200)
+    harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN })
+
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后稳定期内主会话重新运行取消本轮，再次空闲走初始稳定窗口只提醒一次', () => {
+    const harness = makeHarness({ waitForSubagents: true })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1200)
+    harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(500)
+    harness.engine.ingest(activity(mainMeta(true)))
+    expect(harness.clock.pending()).toBe(0)
+    harness.clock.advance(5000)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后稳定期内后代重新开始运行不重置倒计时，到期回 waiting 不发提醒', () => {
+    const harness = makeHarness({ waitForSubagents: true })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1200)
+    harness.engine.ingest(activity(childMeta(false)))
+    harness.clock.advance(500)
+    harness.engine.ingest(activity(childMeta(true)))
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.clock.advance(699)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(5000)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后稳定期内新后台任务不重置倒计时，到期回 waiting 并按新任务重新布防', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.clock.advance(30_000)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(500)
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2']))
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.clock.advance(699)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后稳定期内配置变更不重启计时，到期按新配置重判是否等待', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.setConfig({ ...CONFIG_DEFAULTS, waitForBackground: false })
+    harness.engine.handleConfigChange()
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.clock.advance(500)
+    harness.setConfig({ ...CONFIG_DEFAULTS, waitForBackground: true })
+    harness.engine.handleConfigChange()
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.clock.advance(699)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.engine.ingest(jobs(MAIN, []))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后台超时经后稳定期只发一次，已超时任务仍活跃或反复上报不重入等待', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.clock.advance(30_000)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.clock.advance(60_000)
+    harness.engine.tick()
+    expect(harness.decisions).toHaveLength(1)
+    expect(harness.clock.pending()).toBe(0)
+  })
+
+  it('后台超时时有子 Agent 仍在运行保持 waiting，结束后再经 1200ms 发出一次', () => {
+    const harness = makeHarness({ waitForSubagents: true, waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(1200)
+    harness.clock.advance(30_000)
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(0)
+
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.clock.advance(5_000)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后台超时后新出现的 jobId 仍算等待条件，结束后再经 1200ms 只发一次', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.clock.advance(30_000)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(500)
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2']))
+    harness.clock.advance(699)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后台超时后新 jobId 也会按 30 秒超时，之后仅再发一次', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.clock.advance(30_000)
+    harness.clock.advance(500)
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2']))
+    harness.clock.advance(700)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.clock.advance(29_999)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(jobs(MAIN, ['j-1', 'j-2']))
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('后台任务信息转为不可用时按无后台任务处理并进入后稳定期', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    expect(harness.decisions).toHaveLength(0)
+
+    harness.engine.ingest(jobsUnavailable())
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(60_000)
+    expect(harness.decisions).toHaveLength(1)
+  })
+
+  it('完成提醒后主会话再次运行开启新候选并清空超时任务集合', () => {
+    const harness = makeHarness({ waitForBackground: true })
+    harness.engine.ingest(snapshot([mainMeta(true)]))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    harness.clock.advance(30_000)
+    harness.clock.advance(1200)
+    expect(harness.decisions).toHaveLength(1)
+
+    harness.engine.ingest(activity(mainMeta(true)))
+    harness.clock.advance(5000)
+    harness.engine.ingest(activity(mainMeta(false)))
+    harness.clock.advance(250)
+    expect(harness.decisions).toHaveLength(1)
+
+    harness.clock.advance(29_999)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(1)
+    harness.clock.advance(1)
+    expect(harness.decisions).toHaveLength(2)
+    expect(harness.decisions[1]).toMatchObject({ kind: 'completed', sessionId: MAIN })
   })
 })
 
@@ -841,10 +1147,10 @@ describe('提醒引擎：配置热更新', () => {
     ...overrides,
   })
 
-  it('等待后台任务时关闭等待开关立即发出完成提醒，原超时到点不再补发', () => {
+  it('等待后台任务时关闭等待开关进入 1200ms 后稳定期，原超时到点不再补发', () => {
     const harness = makeHarness()
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(0)
@@ -852,6 +1158,12 @@ describe('提醒引擎：配置热更新', () => {
     harness.clock.advance(20_000)
     harness.setConfig(configWith({ waitForBackground: false }))
     harness.engine.handleConfigChange()
+    expect(harness.decisions).toHaveLength(0)
+    expect(harness.clock.pending()).toBe(1)
+
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
     expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
     expect(harness.clock.pending()).toBe(0)
@@ -860,7 +1172,7 @@ describe('提醒引擎：配置热更新', () => {
     expect(harness.decisions).toHaveLength(1)
   })
 
-  it('等待子 Agent 时关闭等待开关立即发出完成提醒且同一段空闲只发一次', () => {
+  it('等待子 Agent 时关闭等待开关经后稳定期发出完成提醒且同一段空闲只发一次', () => {
     const harness = makeHarness()
     harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
     harness.engine.ingest(activity(mainMeta(false)))
@@ -869,6 +1181,10 @@ describe('提醒引擎：配置热更新', () => {
 
     harness.setConfig(configWith({ waitForSubagents: false }))
     harness.engine.handleConfigChange()
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
     expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'unknown' })
 
@@ -880,7 +1196,7 @@ describe('提醒引擎：配置热更新', () => {
   it('等待子 Agent 中开启后台等待后仍要等后台任务结束', () => {
     const harness = makeHarness({ waitForBackground: false })
     harness.engine.ingest(snapshot([mainMeta(true), childMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(1200)
     expect(harness.decisions).toHaveLength(0)
@@ -893,7 +1209,11 @@ describe('提醒引擎：配置热更新', () => {
     harness.engine.ingest(activity(childMeta(false)))
     expect(harness.decisions).toHaveLength(0)
 
-    harness.engine.ingest(jobs(MAIN, 0))
+    harness.engine.ingest(jobs(MAIN, []))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1199)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(1)
     expect(harness.decisions).toHaveLength(1)
   })
 
@@ -1225,6 +1545,8 @@ describe('提醒引擎：回合结束原因', () => {
     expect(harness.decisions).toHaveLength(0)
 
     harness.engine.ingest(activity(childMeta(false)))
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(POST_WAIT_SETTLE_MS)
 
     expect(harness.decisions).toHaveLength(1)
     expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'error' })
@@ -1233,13 +1555,15 @@ describe('提醒引擎：回合结束原因', () => {
   it('后台任务超时发出的完成提醒携带原因', () => {
     const harness = makeHarness({ waitForBackground: true })
     harness.engine.ingest(snapshot([mainMeta(true)]))
-    harness.engine.ingest(jobs(MAIN, 1))
+    harness.engine.ingest(jobs(MAIN, ['j-1']))
     harness.engine.ingest(turnEnd(MAIN, 'blocked'))
     harness.engine.ingest(activity(mainMeta(false)))
     harness.clock.advance(250)
     expect(harness.decisions).toHaveLength(0)
 
     harness.clock.advance(30_000)
+    expect(harness.decisions).toHaveLength(0)
+    harness.clock.advance(POST_WAIT_SETTLE_MS)
 
     expect(harness.decisions).toHaveLength(1)
     expect(harness.decisions[0]).toMatchObject({ kind: 'completed', sessionId: MAIN, reason: 'blocked' })
