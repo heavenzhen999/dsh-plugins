@@ -21,7 +21,7 @@ export interface ForkInheritSummaryLike {
   readonly cwd?: unknown
 }
 
-/** 宿主事件总线的结构视图（范式：`packages/dsh-cost-panel/src/host/behaviors/usage-index.ts:358-365`）。 */
+/** 宿主事件总线的结构视图（范式：`packages/dsh-cost-panel/src/host/behaviors/install.ts` 中 `ActiveSessionTrackerContext` 的结构视图）。 */
 export interface ForkInheritEventBus {
   on(event: string, listener: (summary: unknown) => void): (() => void) | undefined
 }

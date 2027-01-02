@@ -24,5 +24,10 @@
     "task-back/verify-completion.md",
     "task-back/installed-rows-verify.md",
     "task-back/terminal-rows.md"
-  ]
+  ],
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-31",
+    "final_closeout": "task-back/closeout-20261231.md"
+  }
 }

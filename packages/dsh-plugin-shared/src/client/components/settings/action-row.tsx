@@ -22,8 +22,6 @@ export interface ActionRowAction {
 export type ActionRowProps =
   | {
       variant?: 'inline'
-      /** 兼容既有调用方的旧字段，不进入渲染树。 */
-      title?: string
       /** 固定说明：与按钮同一行，位于按钮右侧。 */
       description?: string
       /** 结果句：动作行下方的独立一行，可带状态档。 */

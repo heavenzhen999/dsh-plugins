@@ -51,11 +51,13 @@ Validation 阶段之后，任务清单的最后必须是**三张固定收尾票*
 
 - **V1 特性级校验**：全量套件、需求覆盖矩阵、跨任务一致性、设计对齐四项结论，落盘 `task-back/validate-full.md`，结论为 `GO` / `NO-GO` / `MANUAL_VERIFY_REQUIRED` 之一
 - **V2 完成断言校验**：按「新鲜证据」判定特性级成功断言是否成立，要件缺一即返回 `MANUAL_VERIFY_REQUIRED`，不得降级为 GO
-- **V3 验证证据落盘**：证据文件首行给出 `RC` 与失败清单，末行为退出码，供 V1、V2 与后续复核读同一份证据、不各跑一次
+- **V3 验证证据落盘**：证据文件首行给出 `RC` 与失败清单，末行为退出码，供 V1、V2 与后续复核读同一份证据、不各跑一次；将已有最终结论、日期与证据路径写入 `spec.json.validation` 的 `final_verdict`、`final_closed_at`、`final_closeout`，不以 `phase` 或任务勾选替代验收证据
 
 **三票的必要性判据**：只要 `tasks.md` 里有任何任务可勾选为 `[x]`，V1/V2/V3 就是必需项，不可标 `- [ ]*` 可选项、不可标 `(P)` 并行、不可并入其它任务。
 
 **证据复用**：同一 feature 生命周期内全量套件只跑一次；V1、V2、V3 以及逐任务评审一律读同一份落盘证据，重跑的唯一条件是证据产生之后代码又有改动。
+
+**进度与验收分离**：`spec.json.phase` 与 `tasks.md` 勾选只表示实现进度，`implementation-complete` 只表示实现任务完成、不等于验收通过，可与 `NO-GO` / `MANUAL_VERIFY_REQUIRED` 并存；验收结论只来自明确的最终校验/收尾记录或据其写入的 `spec.json.validation`，`validation` 字段口径与旧记录缺项不推断补齐见 `docs/规范维护.md` §6.1。
 
 ### 4. 依赖声明
 

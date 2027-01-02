@@ -33,5 +33,10 @@
     "completeAssertion": ".kiro/specs/20261214-config-page-design-alignment/task-back/complete-assertion.md",
     "measureRefresh": ".kiro/specs/20261214-config-page-design-alignment/task-back/measure-refresh.md",
     "recheck": ".kiro/specs/20261214-config-page-design-alignment/task-back/evidence-recheck.md"
+  },
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-18",
+    "final_closeout": "task-back/validate-full.md"
   }
 }

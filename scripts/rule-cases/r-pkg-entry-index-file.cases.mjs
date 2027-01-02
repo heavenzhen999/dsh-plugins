@@ -6,6 +6,7 @@
 
 const PACKAGE = {
   'packages/dsh-rule-case/package.json': '{"name":"@heavenzhen999/dsh-rule-case"}\n',
+  'packages/dsh-rule-case/src/index.ts': "export * from './host/index.ts'\n",
 }
 
 export default [
@@ -45,6 +46,13 @@ export default [
       ...PACKAGE,
       'packages/dsh-rule-case/src/host/index.ts':
         "export function apply() {}\nexport { Config } from './wrong/config.ts'\n",
+    },
+  },
+  {
+    files: {
+      ...PACKAGE,
+      'packages/dsh-rule-case/src/host/index.ts':
+        "export const inject = [], extra = 2\nexport function apply() {}\nexport { Config } from './behaviors/config.ts'\n",
     },
   },
 ]

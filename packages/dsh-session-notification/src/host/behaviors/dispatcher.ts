@@ -150,6 +150,8 @@ export function createReminderDispatcher(options: ReminderDispatcherOptions): Re
             occurrenceId: decision.occurrenceId,
             sessionId: decision.sessionId,
             kind: decision.kind,
+            // 仅完成类决定带原因；提问/授权等无原因决定保持旧帧形状
+            ...(decision.reason === undefined ? {} : { reason: decision.reason }),
           })
         } catch {
           // 通知通道异常不影响播放通道

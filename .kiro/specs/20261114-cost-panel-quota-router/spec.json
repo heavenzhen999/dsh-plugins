@@ -51,5 +51,10 @@
       "path": "task-back/validate-full.md",
       "recorded_at": "2026-11-19T22:25:00+08:00"
     }
-  ]
+  ],
+  "validation": {
+    "final_verdict": "GO",
+    "final_closed_at": "2026-12-31",
+    "final_closeout": "task-back/closeout-20261231.md"
+  }
 }

@@ -8,6 +8,7 @@
 
 import { violations } from '../../base/core/violations.mjs'
 import { report } from '../../base/core/report.mjs'
+import { check as rHostCredentialEgress } from './r-host-credential-egress.mjs'
 import { check as rHostDefaultSchema } from './r-host-default-schema.mjs'
 import { check as rHostConfigValuePurity } from './r-host-config-value-purity.mjs'
 import { check as rHostConfigFile } from './r-host-config-file.mjs'
@@ -16,6 +17,7 @@ import { check as rHostRoutesIndexFile } from './r-host-routes-index-file.mjs'
 import { check as rHostToolsIndexFile } from './r-host-tools-index-file.mjs'
 
 const CHECKS = [
+  rHostCredentialEgress,
   rHostDefaultSchema,
   rHostConfigValuePurity,
   rHostConfigFile,

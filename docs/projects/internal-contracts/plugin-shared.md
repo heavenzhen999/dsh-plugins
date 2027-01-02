@@ -16,7 +16,7 @@
 ## 2 源码落点与视觉自持
 
 - host 入口位于 `packages/dsh-plugin-shared/src/index.ts`；client 半区位于 `packages/dsh-plugin-shared/src/client/`。
-- 槽名常量（12 条上游官方槽名，本仓没有自有槽常量）的唯一字面量落点是 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts`，该文件零 import、零运行期逻辑；槽的语义（`kind` / `scope` / `order`）与座位类型不在此表，由声明包承担（本仓没有自有槽常量，也没有座位镜像文件）。
+- 槽名常量（13 条上游官方槽名，本仓没有自有槽常量）的唯一字面量落点是 `packages/dsh-plugin-shared/src/client/contracts/slot-names.ts`，该文件零 import、零运行期逻辑；槽的语义（`kind` / `scope` / `order`）与座位类型不在此表，由声明包承担（本仓没有自有槽常量，也没有座位镜像文件）。
 - 视觉自持一组件一份：`packages/dsh-plugin-shared/src/client/components/base/setting-row.module.css` 由同名同目录的 `SettingRow` 承载
   `packages/dsh-plugin-shared/src/client/components/settings/settings-field-row.module.css` 由
   `SettingsFieldRow` 承载、`packages/dsh-plugin-shared/src/client/components/settings/action-row.module.css` 由 `ActionRow` 承载（组件内部布局，不对消费包暴露类名）。
@@ -33,7 +33,7 @@
 ## 4 新增导出与依赖例外
 
 - 新增导出（上位 R17）：必须同时补 `packages/dsh-plugin-shared/tests/` 下同名 `.spec`，并补被消费包的消费点测试——目前 8 个消费包为 `dsh-cost-panel` / `dsh-figma-mcp` / `dsh-git-worktree` / `dsh-open-design-mcp` / `dsh-open-in-editor` /
-  `dsh-prompt-hub` / `dsh-session-notification` / `dsh-ui-plus`；配置页注册一律经 `registerBundleConfigPage` 整包槽；卡体自持。使用方清单真源是包 README 的导出使用方清单：`dsh-prompt-hub` 消费 `CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`、`SettingsFieldRow`、`booleanOnlyFieldRowLabels`，设置卡遍历本地字段表、逐行用共享字段行渲染。
+  `dsh-prompt-hub` / `dsh-session-notification` / `dsh-ui-plus`；配置页注册一律经 `registerBundleConfigPage` 整包槽；卡体自持。使用方清单真源是包 README 的导出使用方清单：`dsh-prompt-hub` 消费 `CONVERSATION_CHAT_SELECTION_ACTIONS_SLOT`、`CONVERSATION_CHAT_TEXT_INTERACTION_SLOT`、`SettingsFieldRow`、`booleanOnlyFieldRowLabels` 等，设置卡遍历本地字段表、逐行用共享字段行渲染。
 - 单向依赖：插件 → 共享库；本包不得依赖任何插件包的实现（上位 R16）。唯一例外为本包测试期对两个消费包 locale 字典的回归读取。
 
 ## 5 纯度门与入口约束的源码落点

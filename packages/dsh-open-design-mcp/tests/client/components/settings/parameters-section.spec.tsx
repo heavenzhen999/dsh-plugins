@@ -1,5 +1,5 @@
 /**
- * 参数段与启用字段：只渲染启用字段（说明、复位、禁用态与行关不可用态保持既有行为）；注册字段表仍保留内部 rawConfig 供宿主解析与保存写入，但不进入渲染树、不计配置项。
+ * 参数段与启用字段：只渲染启用字段（说明随启用草稿在常态 / 假态间切换，复位与禁用态保持既有行为，行关不可用原因优先）；注册字段表仍保留内部 rawConfig 供宿主解析与保存写入，但不进入渲染树、不计配置项。
  *
  * @module dsh-open-design-mcp/tests/client/components/settings/parameters-section
  */
@@ -183,10 +183,11 @@ describe('7.3 · 行关形态：启用字段禁用并就地提示（组件级桩
     const row = enabledRow()
     expect(row.querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintPluginRowOff])
     expect(row.textContent).not.toContain(zh[KEY.hintEnabled])
+    expect(row.textContent).not.toContain(zh[KEY.hintEnabledOff])
     expect(actions.edit).not.toHaveBeenCalled()
   })
 
-  it('行关但启用草稿为假：仍可编辑，说明仍是启用说明', async () => {
+  it('行关但启用草稿等于默认值（假）：仍可编辑，行关原因不覆盖假态说明', async () => {
     renderCard({ value: { enabled: false, rawConfig: '' }, pluginRowEnabled: false })
     await settled('/usr/local/bin/od-helper')
 
@@ -194,7 +195,7 @@ describe('7.3 · 行关形态：启用字段禁用并就地提示（组件级桩
     expect(toggle.disabled).toBe(false)
     const row = enabledRow()
     expect(row.textContent).not.toContain(zh[KEY.hintPluginRowOff])
-    expect(row.textContent).toContain(zh[KEY.hintEnabled])
+    expect(row.querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabledOff])
   })
 
   it('行开（缺省）且启用为真：不呈现行关形态', async () => {
@@ -204,6 +205,54 @@ describe('7.3 · 行关形态：启用字段禁用并就地提示（组件级桩
     const toggle = screen.getByRole('switch', { name: zh[KEY.labelEnabled] }) as HTMLButtonElement
     expect(toggle.disabled).toBe(false)
     expect(enabledRow().textContent).not.toContain(zh[KEY.hintPluginRowOff])
+  })
+})
+
+describe('启用说明随草稿切换：常态 / 假态（行开）', () => {
+  it('默认已保存为假且草稿为假：说明位显示假态说明，不出现常态说明', async () => {
+    renderCard({ value: { enabled: false, rawConfig: '' } })
+    await settled('/usr/local/bin/od-helper')
+
+    const row = enabledRow()
+    expect(row.querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabledOff])
+    expect(row.textContent).not.toContain(zh[KEY.hintEnabled])
+  })
+
+  it('草稿在保存前由假切真：说明位即时切回常态说明', async () => {
+    renderCard({ value: { enabled: false, rawConfig: '' } })
+    await settled('/usr/local/bin/od-helper')
+    expect(enabledRow().textContent).toContain(zh[KEY.hintEnabledOff])
+
+    fireEvent.click(screen.getByRole('switch', { name: zh[KEY.labelEnabled] }))
+
+    const row = enabledRow()
+    expect(row.querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabled])
+    expect(row.textContent).not.toContain(zh[KEY.hintEnabledOff])
+  })
+
+  it('已保存为真、草稿为假：按草稿显示假态说明，不等保存', async () => {
+    renderCard({ value: { enabled: true, rawConfig: '' }, texts: { enabled: 'false' } })
+    await settled('/usr/local/bin/od-helper')
+
+    expect(enabledRow().querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabledOff])
+  })
+
+  it('已保存为假、草稿为真：按草稿显示常态说明，不等保存', async () => {
+    renderCard({ value: { enabled: false, rawConfig: '' }, texts: { enabled: 'true' } })
+    await settled('/usr/local/bin/od-helper')
+
+    expect(enabledRow().querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabled])
+  })
+
+  it('去空白后为 false 才走假态：带空白的 false 算假，空串不算假', async () => {
+    renderCard({ value: { enabled: false, rawConfig: '' }, texts: { enabled: '  false  ' } })
+    await settled('/usr/local/bin/od-helper')
+    expect(enabledRow().querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabledOff])
+    cleanup()
+
+    renderCard({ value: { enabled: false, rawConfig: '' }, texts: { enabled: '' } })
+    await settled('/usr/local/bin/od-helper')
+    expect(enabledRow().querySelector('[data-settings-field-hint]')?.textContent).toBe(zh[KEY.hintEnabled])
   })
 })
 
@@ -244,7 +293,7 @@ describe('参数段：文案全经 t 取词', () => {
     )
 
     expect(await screen.findByText(`⟨${KEY.labelEnabled}⟩`)).toBeDefined()
-    expect(screen.getByText(`⟨${KEY.hintEnabled}⟩`)).toBeDefined()
+    expect(screen.getByText(`⟨${KEY.hintEnabledOff}⟩`)).toBeDefined()
     expect(screen.getByRole('button', { name: `⟨${KEY.buttonReset}⟩` })).toBeDefined()
   })
 })

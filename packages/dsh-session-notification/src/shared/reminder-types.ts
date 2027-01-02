@@ -8,6 +8,13 @@
 import type { EventKind } from './sound.ts'
 import { EVENTS_ENDPOINT_PATH } from './protocol.ts'
 
+/**
+ * 归一回合结束原因：成功、出错、中止、阻塞与其他；宿主归一与客户端解析共用这一值域。
+ */
+export const TURN_END_KINDS = ['completed', 'error', 'aborted', 'blocked', 'unknown'] as const
+/** 回合结束原因的取值面。 */
+export type TurnEndKind = (typeof TURN_END_KINDS)[number]
+
 /** 会话来源：主会话、子 Agent、未知（来源不明按静默处理）。 */
 export type HostOrigin = 'main' | 'subagent' | 'unknown'
 
@@ -23,7 +30,7 @@ export interface HostSessionMeta {
 export type HostSignal =
   | { type: 'snapshot'; sessions: readonly HostSessionMeta[]; jobsAvailable: boolean }
   | { type: 'activity'; sessionId: string; running: boolean; parentId?: string; origin: HostOrigin }
-  | { type: 'turnEnd'; sessionId: string; reason: 'completed' | 'error' | 'aborted' | 'unknown' }
+  | { type: 'turnEnd'; sessionId: string; reason: TurnEndKind }
   | { type: 'pending'; sessionId: string; kind: 'question' | 'approval'; key: string; active: boolean }
   | { type: 'jobs'; sessionId: string; jobIds: readonly string[]; available: true }
   | { type: 'jobs'; available: false }
@@ -38,6 +45,7 @@ export interface ReminderDecision {
   readonly sessionId: string
   readonly sound: boolean
   readonly system: boolean
+  readonly reason?: TurnEndKind
 }
 
 /** 事件流连接角色：播放与通知各用一条连接，避免串投。 */
@@ -48,7 +56,14 @@ export type SinkRole = (typeof SINK_ROLES)[number]
 /** 单播帧：播放帧只投给 role=play，通知帧只投给 role=notify。 */
 export type ReminderFrame =
   | { type: 'play'; occurrenceId: OccurrenceId; kind: EventKind; volume: number }
-  | { type: 'notify'; occurrenceId: OccurrenceId; sessionId: string; kind: EventKind; sessionTitle?: string }
+  | {
+      type: 'notify'
+      occurrenceId: OccurrenceId
+      sessionId: string
+      kind: EventKind
+      reason?: TurnEndKind
+      sessionTitle?: string
+    }
 
 /** 已注册的客户端连接：宿主按角色写入帧。 */
 export interface ReminderSink {
@@ -82,22 +97,49 @@ export function reminderEventsEndpoint(role: SinkRole): string {
 /** 系统通知的固定标题：不含会话内容，客户端通知与宿主原生通知共用同一取值。 */
 export const NOTIFICATION_TITLE = 'DeepSeek Harness'
 
-/** 系统通知的固定正文：只按事件种类取文案，不拼接消息正文或凭据。 */
-export const NOTIFICATION_BODIES: Record<EventKind, string> = {
+/** 完成类通知按原因的固定正文：成功沿用既有完成文案，出错与阻塞各自表明结果。 */
+export const NOTIFICATION_OUTCOME_BODIES = {
   completed: '会话已完成',
+  error: '会话出错',
+  blocked: '会话被阻塞',
+} as const
+
+/** 系统通知的固定正文：按事件种类取文案，完成类再由归一原因细分，不拼接消息正文或凭据。 */
+export const NOTIFICATION_BODIES: Record<EventKind, string> = {
+  completed: NOTIFICATION_OUTCOME_BODIES.completed,
   question: '会话正在等待你的回答',
   approval: '会话正在等待你的授权',
 }
 
-/** 系统通知的带标题模板：标题只来自规范化后的会话标题，不拼接其他内容。 */
-const NOTIFICATION_TEMPLATES: Record<EventKind, (sessionTitle: string) => string> = {
+/** 按事件与可选归一原因取固定通知正文；原因缺失或无法识别时回退既有完成文案。 */
+export function notificationBodyOf(kind: EventKind, reason?: TurnEndKind): string {
+  if (kind !== 'completed') return NOTIFICATION_BODIES[kind]
+  if (reason === 'error' || reason === 'blocked') return NOTIFICATION_OUTCOME_BODIES[reason]
+  return NOTIFICATION_OUTCOME_BODIES.completed
+}
+
+/** 完成类通知按结果生成带标题正文；成功 / 出错 / 阻塞各有模板。 */
+const NOTIFICATION_OUTCOME_TEMPLATES: Record<
+  keyof typeof NOTIFICATION_OUTCOME_BODIES,
+  (sessionTitle: string) => string
+> = {
   completed: (sessionTitle) => `会话「${sessionTitle}」已完成`,
+  error: (sessionTitle) => `会话「${sessionTitle}」出错`,
+  blocked: (sessionTitle) => `会话「${sessionTitle}」被阻塞`,
+}
+
+/** 非完成事件的带标题模板：标题只来自规范化后的会话标题，不拼接其他内容。 */
+const NOTIFICATION_TEMPLATES: Record<Exclude<EventKind, 'completed'>, (sessionTitle: string) => string> = {
   question: (sessionTitle) => `会话「${sessionTitle}」正在等待你的回答`,
   approval: (sessionTitle) => `会话「${sessionTitle}」正在等待你的授权`,
 }
 
-/** 生成系统通知正文：有标题按事件模板拼接，标题缺失或为空串时回落固定文案。 */
-export function notificationBody(kind: EventKind, sessionTitle?: string): string {
-  if (sessionTitle === undefined || sessionTitle === '') return NOTIFICATION_BODIES[kind]
+/** 生成系统通知正文：有标题按事件与可选原因取带标题模板，否则回落对应固定文案。 */
+export function notificationBody(kind: EventKind, sessionTitle?: string, reason?: TurnEndKind): string {
+  if (sessionTitle === undefined || sessionTitle === '') return notificationBodyOf(kind, reason)
+  if (kind === 'completed') {
+    const outcome = reason === 'error' || reason === 'blocked' ? reason : 'completed'
+    return NOTIFICATION_OUTCOME_TEMPLATES[outcome](sessionTitle)
+  }
   return NOTIFICATION_TEMPLATES[kind](sessionTitle)
 }

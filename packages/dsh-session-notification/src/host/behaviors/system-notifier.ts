@@ -10,7 +10,12 @@
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { EventKind } from '../../shared/sound.ts'
-import { NOTIFICATION_TITLE, notificationBody, type ReminderFrame } from '../../shared/reminder-types.ts'
+import {
+  NOTIFICATION_TITLE,
+  notificationBody,
+  type ReminderFrame,
+  type TurnEndKind,
+} from '../../shared/reminder-types.ts'
 import { normalizeNotificationTitle } from './session-title.ts'
 import type { PlaybackHub } from './dispatcher.ts'
 
@@ -27,8 +32,8 @@ export interface NavigationPort {
 export interface NativeNotifierPort {
   /** 当前平台是否存在可用的原生通知通道。 */
   isAvailable(): boolean
-  /** 投递一条通知；成功返回 true，能力缺失或投递失败返回 false。 */
-  notify(input: { sessionId: string; kind: EventKind; sessionTitle?: string }): boolean
+  /** 投递一条通知；成功返回 true，能力缺失或投递失败返回 false。原因与会话标题可选，只影响正文文案。 */
+  notify(input: { sessionId: string; kind: EventKind; reason?: TurnEndKind; sessionTitle?: string }): boolean
   /** 释放平台资源（可选）：释放后不再投递。 */
   dispose?(): void
 }
@@ -94,8 +99,8 @@ export interface NativeNotifierOverrides {
   commandExists?: (command: string) => boolean
   /** 执行通知命令（缺省同步 `execFileSync`，退出码 0 视为投递成功）。 */
   run?: (command: string, args: readonly string[]) => boolean
-  /** 通知文案（缺省固定中文字案）：接收事件种类与规范化后的会话标题。 */
-  text?: (kind: EventKind, sessionTitle?: string) => NotificationText
+  /** 通知文案（缺省按事件种类、规范化后的会话标题与可选原因取共享文案）。 */
+  text?: (kind: EventKind, sessionTitle?: string, reason?: TurnEndKind) => NotificationText
 }
 
 /** 会话导航的注入面：会话地址构造可换，缺省按宿主深链拼装。 */
@@ -131,16 +136,14 @@ export function createSystemNotifier(options: SystemNotifierOptions): SystemNoti
     notify(frame: NotifyFrame): void {
       if (disposed) return
       const sessionTitle = resolveTitle(options.resolveSessionTitle, frame.sessionId)
-      const outbound: NotifyFrame =
-        sessionTitle === undefined
-          ? { type: frame.type, occurrenceId: frame.occurrenceId, sessionId: frame.sessionId, kind: frame.kind }
-          : {
-              type: frame.type,
-              occurrenceId: frame.occurrenceId,
-              sessionId: frame.sessionId,
-              kind: frame.kind,
-              sessionTitle,
-            }
+      const outbound: NotifyFrame = {
+        type: frame.type,
+        occurrenceId: frame.occurrenceId,
+        sessionId: frame.sessionId,
+        kind: frame.kind,
+        ...(frame.reason === undefined ? {} : { reason: frame.reason }),
+        ...(sessionTitle === undefined ? {} : { sessionTitle }),
+      }
       let delivered = false
       try {
         delivered = options.hub.send(outbound)
@@ -150,11 +153,12 @@ export function createSystemNotifier(options: SystemNotifierOptions): SystemNoti
       if (delivered) return
       try {
         if (!options.native.isAvailable()) return
-        options.native.notify(
-          sessionTitle === undefined
-            ? { sessionId: frame.sessionId, kind: frame.kind }
-            : { sessionId: frame.sessionId, kind: frame.kind, sessionTitle },
-        )
+        options.native.notify({
+          sessionId: frame.sessionId,
+          kind: frame.kind,
+          ...(frame.reason === undefined ? {} : { reason: frame.reason }),
+          ...(sessionTitle === undefined ? {} : { sessionTitle }),
+        })
       } catch {
         // 原生通知失败不影响声音与其他通道
       }
@@ -190,10 +194,10 @@ export function createNativeNotifier(
     isAvailable(): boolean {
       return usable
     },
-    notify(input: { sessionId: string; kind: EventKind; sessionTitle?: string }): boolean {
+    notify(input: { sessionId: string; kind: EventKind; reason?: TurnEndKind; sessionTitle?: string }): boolean {
       if (!usable || channel === undefined) return false
       const sessionTitle = normalizeNotificationTitle(input.sessionTitle)
-      const text = textOf(input.kind, sessionTitle)
+      const text = textOf(input.kind, sessionTitle, input.reason)
       const delivered =
         channel.kind === 'electron'
           ? deliverElectron(channel.ctor, text, navigation, input.sessionId)
@@ -215,8 +219,8 @@ function resolveTitle(resolver: SessionTitleResolver | undefined, sessionId: str
   }
 }
 
-function defaultText(kind: EventKind, sessionTitle?: string): NotificationText {
-  return { title: NOTIFICATION_TITLE, body: notificationBody(kind, sessionTitle) }
+function defaultText(kind: EventKind, sessionTitle?: string, reason?: TurnEndKind): NotificationText {
+  return { title: NOTIFICATION_TITLE, body: notificationBody(kind, sessionTitle, reason) }
 }
 
 /** 默认浏览器打开命令的候选顺序（按平台）；命令解析不到即视为无导航能力。 */

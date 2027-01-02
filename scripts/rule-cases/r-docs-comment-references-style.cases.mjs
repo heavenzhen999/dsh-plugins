@@ -15,4 +15,9 @@ export default [
       'packages/dsh-ui-plus/src/client/rule-case.css': '/* 见 packages/not-exist/rule-case.ts */\n',
     },
   },
+  {
+    files: {
+      'packages/dsh-ui-plus/src/client/rule-case.css': '/* 见 dsh-cost-panel/src/shared/config.ts */\n',
+    },
+  },
 ]

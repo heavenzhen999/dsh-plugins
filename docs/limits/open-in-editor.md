@@ -9,7 +9,7 @@
   - 字面量：配置卡落宿主按包配置槽 `plugins.bundle.config`——**keyed** 槽，槽 key 逐字等于包名 `@heavenzhen999/dsh-open-in-editor`；取数仍走配置命名空间（profile 条目 id），两者不同名，映射只在 shared `registerBundleConfigPage` 里出现一次。上下文菜单图标槽见「上下文菜单图标槽（`contextMenu.icon`）」条目
   - 失效后果：宿主槽改名 → 配置卡不注册 → 配置页**静默消失**（图标槽失效见下条）
 - **宿主按包配置页的挂载位**
-  - 字面量：包详情页在描述与行列表之间渲染 `plugins.bundle.config`：整包配置成一页、一张卡，卡序与归属由宿主决定
+  - 字面量：`plugins.bundle.config` 由宿主渲染在包详情页 Settings 页签、Components 之前：整包配置成一页、一张卡，卡序与归属由宿主决定
   - 失效后果：宿主未声明该槽（旧宿主，或详情页不渲染配置区）→ 配置卡**不出现**（静默失效）
 - **设置命名空间 = profile 条目 id**
   - 字面量：client 取 `src/client/i18n/index.ts` 的 `NS`（= `heavenzhen999-dsh-open-in-editor`，与 `cordis.patch.yml` 的 `id:` 同值）
@@ -27,7 +27,7 @@
   - 字面量：`ctx.get('contextMenus')` 读取、不进插件 `inject`；apply 时服务尚未就绪则以 `ctx.inject(['contextMenus'], …)` 子 fiber 等待其出现后再挂菜单贡献与图标槽；`ContextMenusLike` 窄契约只有 `register(contribution)`（返回注销函数）与 `notify(text, success?)`；目标值形状：`workspace` `{ workspaceId, path, displayTitle }`、`session` `{ sessionId, displayTitle }`、`sessionHeader` `{ sessionId }`；动作可带递归 `children` 子动作
   - 失效后果：服务缺席或残缺（非对象或缺少 `register`/`notify`）→ 不注册会话菜单贡献、工作区菜单贡献与图标槽（**fail-open**，不报错、不注入任何 DOM 菜单项）；设置卡、`openInEditorMenu` 服务出口与两条 host 路由照常可用
 - **工作区菜单贡献的注册契约**
-  - 字面量：`id: 'dsh-open-in-editor.workspace'`、`target: 'workspace'`、`order: 400`（位于宿主 `workspace.rename` 100 / `workspace.delete` 300 之后）；`resolve(target, signal)` 异步返回父动作 `id: 'openWith'`（`children` 为可见编辑器子项 `id: 'editor:<editorId>'`，按 `editorPreferences` 生效顺序）与顶层复制动作 `id: 'copy-path'`；插件首行与复制行各靠 `separatorBefore` 带一条分隔线；打开失败经 `contextMenus.notify` 提示，复制失败经动作 `failureLabel` 交宿主提示；`observe` 接 locale 可观察源与设置快照源
+  - 字面量：`id: 'dsh-open-in-editor.workspace'`、`target: 'workspace'`、`order: 400`（位于宿主 `workspace.edit` 100 / `workspace.delete` 300 之后（该菜单项图标键仍为 `workspace.rename`））；`resolve(target, signal)` 异步返回父动作 `id: 'openWith'`（`children` 为可见编辑器子项 `id: 'editor:<editorId>'`，按 `editorPreferences` 生效顺序）与顶层复制动作 `id: 'copy-path'`；插件首行与复制行各靠 `separatorBefore` 带一条分隔线；打开失败经 `contextMenus.notify` 提示，复制失败经动作 `failureLabel` 交宿主提示；`observe` 接 locale 可观察源与设置快照源
   - 失效后果：目标值字段改名（如 `path` 缺失）→ 动作拿到空路径、失败经宿主提示，不崩；宿主改贡献/动作契约（如不再支持 `children` / `separatorBefore`）→ 贡献不被接受、条目缺失或子菜单退化为普通条目列表；贡献注销后条目不再出现，已打开菜单中的旧动作不再执行
 - **上下文菜单图标槽（`contextMenu.icon`）**
   - 字面量：共享常量 `CONTEXT_MENU_ICON_SLOT = 'contextMenu.icon'`；按 key 注册 `dsh-open-in-editor.editor.<id>`（普通）、`dsh-open-in-editor.editor.default.<id>`（默认态对勾叠加）、`dsh-open-in-editor.copy-path` 与 `dsh-open-in-editor.open-with`（「在应用中打开」父动作通用兜底线稿）；组件文件不含槽注册调用，经 `slots.inject` 单循环注册
@@ -74,4 +74,4 @@
 - **偏好只对已安装项生效**：`editorPreferences` 中本机未安装或名册之外的 id、非法形状条目与重复 id 都被忽略（重复 id 取首次出现），表格因此不会为未安装软件留行；数组为空表示全部已安装软件按名册顺序显示。已安装软件探测失败时表格进入错误态，三个开关仍可编辑与保存；「恢复默认」把偏好清回空数组，保存时与布尔字段合并为一次写入，失败不产生部分写入。
 - **与 `dsh-git-worktree` 同为上下文菜单贡献**：两包分别以 `dsh-open-in-editor.workspace`（`workspace` 目标、order 400）与 `dsh-git-worktree.workspace-manage`（`workspace` 目标、order 500）向宿主注册贡献，各自动作数组内部保序、互不覆盖、互不读写对方状态；
   菜单条目的视觉与几何由宿主统一渲染，共享包只承载槽名常量与窄契约类型，不再提供官方 cell 类名桥接。
-- 配置页按宿主按包配置槽口径：整包配置成一张卡，渲染在包详情页描述与行列表之间。编辑只动草稿，保存的唯一入口是宿主表单底部操作行（单个保存键，失败文案在其左侧）；每项字段右侧常驻「恢复默认」文字按钮（取值等于默认值时禁用），卡不渲染卡头 / 版本行 / 保存行与覆盖徽章。页面 chrome、卡序与说明句由宿主与共享卡面给出，包内只渲染字段面，本文不复述其正文。
+- 配置页按宿主按包配置槽口径：整包配置成一张卡，由宿主渲染在包详情页 Settings 页签、Components 之前。编辑只动草稿，保存的唯一入口是宿主表单底部操作行（单个保存键，失败文案在其左侧）；每项字段右侧常驻「恢复默认」文字按钮（取值等于默认值时禁用），卡不渲染卡头 / 版本行 / 保存行与覆盖徽章。页面 chrome、卡序与说明句由宿主与共享卡面给出，包内只渲染字段面，本文不复述其正文。

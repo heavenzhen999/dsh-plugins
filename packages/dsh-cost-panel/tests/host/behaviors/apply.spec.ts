@@ -35,8 +35,8 @@ import type { RouteConfig, RouteVerdict } from '../../../src/shared/route.ts'
 import { costPanelDomainSpec } from '../../../src/host/behaviors/storage-domain.ts'
 import { createStorageDomainFixture, type StorageDomainFixture } from '../../stubs/storage-domain.ts'
 import type { Config } from '../../../src/shared/types/index.ts'
-import type { SessionEventHandler } from '../../../src/host/behaviors/event-source.ts'
-import type { SessionEventLike, SessionLike } from '../../../src/host/behaviors/usage-index.ts'
+import type { SessionEventHandler, SessionEventLike, SessionLike } from '../../../src/host/behaviors/event-source.ts'
+import type { RollupReading } from '../../../src/host/behaviors/rollup.ts'
 import { createWebServerStub, type WebRoute } from '../../stubs/dsh-host-webserver.ts'
 import {
   createCredentialsStub,
@@ -172,6 +172,8 @@ function createCtx(options: { rawConfig?: Record<string, unknown> } = {}): CtxSt
     },
     setService(name, value) {
       services.set(name, value)
+      // `sessionQuery` 是必需注入的服务（组合根直接读 `ctx.sessionQuery`），替身随 setService 同步挂到 ctx 本身。
+      if (name === 'sessionQuery') (ctx as unknown as Record<string, unknown>).sessionQuery = value
     },
     fireCredentialEvent(ref) {
       for (const handler of [...credentialListeners]) handler(ref)
@@ -647,6 +649,45 @@ describe('host 组合根 apply() · 真实装配', () => {
   })
 })
 
+interface RegisteredUsageTool {
+  name: string
+  output: { schema: unknown }
+  execute: (args: Record<string, unknown>, exec: unknown) => Promise<Record<string, unknown>>
+}
+
+function registeredUsageTool(stub: CtxStub): RegisteredUsageTool {
+  const tool = stub.tools.registered.find((entry) => (entry as { name?: string }).name === 'session_usage')
+  if (tool === undefined) throw new Error('session_usage not registered')
+  return tool as RegisteredUsageTool
+}
+
+/** 真实 derive 可证明的完整单轮（turn/start + step + assistant/message + step/end + turn/end）。 */
+function fullTurnEvents(): SessionEventLike[] {
+  return [
+    { type: 'turn/start', seq: 1, data: { turn: 1 } },
+    { type: 'step/start', seq: 2, data: { turn: 1, step: 1 } },
+    {
+      type: 'assistant/message',
+      seq: 3,
+      data: {
+        turn: 1,
+        step: 1,
+        usage: {
+          inputTokens: 10,
+          outputTokens: 10,
+          totalTokens: 20,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          reasoningTokens: 3,
+        },
+        message: { source: { provider: 'deepseek-official', model: 'deepseek-chat' } },
+      },
+    },
+    { type: 'step/end', seq: 4, data: { turn: 1, step: 1 } },
+    { type: 'turn/end', seq: 5, data: { turn: 1 } },
+  ]
+}
+
 describe('T06 · session_usage 装配（缝 #1 / 缝 #3）', () => {
   it('真实 apply() 后 ctx.tools.register 收到 session_usage（缝 #1）', async () => {
     const stub = createCtx()
@@ -658,21 +699,302 @@ describe('T06 · session_usage 装配（缝 #1 / 缝 #3）', () => {
     expect(names).toContain('session_usage')
   })
 
-  it('inject 声明 tools（生产前提）', async () => {
+  it('inject 声明保持 [webServer, tools, sessionQuery]（生产前提）', async () => {
     const mod = await import('../../../src/host/index.ts')
 
-    expect(mod.inject).toContain('tools')
+    expect(mod.inject).toEqual(['webServer', 'tools', 'sessionQuery'])
   })
 
-  it('生产路径引用：组合根调用 registerTools 且包装 ctx.sessionQuery.traceSession', async () => {
+  it('生产路径接线：组合根接入 createUsageReader / 追踪器 / sessionProjections / traceSession', async () => {
     const source = await readFile(new URL('../../../src/host/index.ts', import.meta.url), 'utf8')
 
     expect(source).toMatch(/registerTools\(\s*ctx/)
+    expect(source).toMatch(/createUsageReader\(/)
+    expect(source).toMatch(/installActiveSessionTracker\(/)
+    expect(source).toMatch(/sessionProjections/)
+    expect(source).toMatch(/sessionQuery/)
+    expect(source).toMatch(/traceSession/)
+    expect(source).toMatch(/filterSessions/)
+    expect(source).toMatch(/readSession/)
+
     const face = await readFile(new URL('../../../src/host/tools/index.ts', import.meta.url), 'utf8')
     expect(face).toMatch(/registerUsageTool/)
     expect(face).toMatch(/from '\.\/session-usage\.ts'/)
-    expect(source).toMatch(/sessionQuery/)
-    expect(source).toMatch(/traceSession/)
+  })
+
+  it('装配执行：活跃会话优先于 live 列表末尾，sessionProjections 经 ctx.get 惰性现取', async () => {
+    const stub = createCtx()
+    const liveHeader = { id: 'sess-live' }
+    const liveSession = { id: 'sess-live', header: liveHeader }
+    stub.setService('sessions', {
+      list: () => [liveSession, { id: 'sess-last', header: { id: 'sess-last' } }],
+    })
+    const readSession = vi.fn(async (id: string) => ({ session: { id }, events: [assistantEvent(1)] }))
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession,
+      filterSessions: async () => [],
+    })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+
+    // 服务在装配之后才挂出：projections 每次经 ctx.get 现取，不缓存失效服务。
+    const getProjections = vi.fn(() => ({
+      asOfSeq: 1,
+      values: {
+        tokenUsage: {
+          uncachedInputTokens: 111,
+          cacheReadTokens: 22,
+          cacheWriteTokens: 3,
+          outputTokens: 44,
+        },
+      },
+    }))
+    stub.setService('sessionProjections', { getProjections })
+
+    const tool = registeredUsageTool(stub)
+    const fallback = await tool.execute({}, {})
+    expect(fallback.sessionId).toBe('sess-last')
+
+    stub.listeners[0]?.({ id: 'sess-live' }, assistantEvent(1))
+    const out = await tool.execute({}, {})
+    expect(out.sessionId).toBe('sess-live')
+    expect(out.buckets).toEqual({
+      uncachedInputTokens: 111,
+      cacheReadTokens: 22,
+      cacheWriteTokens: 3,
+      outputTokens: 44,
+    })
+    expect((out.coverage as { sources: string[] }).sources).toEqual(['projection'])
+    expect(getProjections).toHaveBeenCalled()
+    expect(readSession).toHaveBeenCalledWith('sess-live')
+
+    await stub.disposeAll()
+  })
+
+  it('装配执行：live 无 header 时经 filterSessions 按 id 取 header 并读缓存投影', async () => {
+    const stub = createCtx()
+    const coldHeader = { id: 'sess-cold', cwd: '/work' }
+    const filterSessions = vi.fn(async () => [{ header: coldHeader, live: false, persisted: true }])
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession: async () => ({ events: [assistantEvent(1)] }),
+      filterSessions,
+    })
+    const getProjectionsFromCache = vi.fn(() => ({
+      asOfSeq: 1,
+      values: {
+        tokenUsage: {
+          uncachedInputTokens: 7,
+          cacheReadTokens: 8,
+          cacheWriteTokens: 9,
+          outputTokens: 10,
+        },
+      },
+    }))
+    stub.setService('sessionProjections', { getProjectionsFromCache })
+
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+    stub.listeners[0]?.({ id: 'sess-cold' }, assistantEvent(1))
+
+    const out = await registeredUsageTool(stub).execute({ scope: 'session' }, {})
+    expect(filterSessions).toHaveBeenCalledWith([{ kind: 'id', values: ['sess-cold'] }])
+    expect(getProjectionsFromCache).toHaveBeenCalledWith(coldHeader, ['tokenUsage'])
+    expect(out.buckets).toEqual({
+      uncachedInputTokens: 7,
+      cacheReadTokens: 8,
+      cacheWriteTokens: 9,
+      outputTokens: 10,
+    })
+    expect((out.coverage as { sources: string[] }).sources).toEqual(['projection-cache'])
+
+    await stub.disposeAll()
+  })
+
+  it('装配执行：readSession 事件流路径输出通过真实 dsh-tools 输出 schema 校验', async () => {
+    const stub = createCtx()
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession: async (id: string) => ({ session: { id }, events: fullTurnEvents() }),
+      filterSessions: async () => [],
+    })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+    stub.listeners[0]?.({ id: 'sess-events' }, assistantEvent(1))
+
+    const tool = registeredUsageTool(stub)
+    const out = await tool.execute({ scope: 'session-with-subagents', mode: 'cumulative' }, {})
+    expect(out.seqFrom).toBe(0)
+    expect(out.seqTo).toBe(5)
+    expect(out.sessionId).toBe('sess-events')
+    expect(out.buckets).toMatchObject({
+      uncachedInputTokens: 10,
+      outputTokens: 10,
+      reasoningTokens: 3,
+    })
+    expect(out.routes).toEqual([{ provider: 'deepseek-official', model: 'deepseek-chat' }])
+    expect(out.coverage).toMatchObject({
+      complete: true,
+      sources: ['events'],
+      usageReports: 1,
+      reasoningReports: 1,
+      completeTurns: 1,
+      excludedTurns: 0,
+    })
+    expect(out.subagents).toMatchObject({ count: 0, coverage: { complete: true } })
+
+    const { validateJsonSchemaValue } = await import('@deepseek-ai/dsh-tools')
+    expect(validateJsonSchemaValue(tool.output.schema as Parameters<typeof validateJsonSchemaValue>[0], out)).toEqual(
+      [],
+    )
+
+    await stub.disposeAll()
+  })
+
+  it('装配执行：traceSession 抛错与畸形返回均 fail-open 为 descendants-incomplete 且不抛错', async () => {
+    const cases: Array<() => Promise<unknown>> = [
+      async () => {
+        throw new Error('trace failed')
+      },
+      async () => null,
+    ]
+    for (const traceSession of cases) {
+      const stub = createCtx()
+      stub.setService('sessionQuery', {
+        traceSession,
+        readSession: async () => ({ session: { id: 'sess-tree' }, events: [assistantEvent(1)] }),
+        filterSessions: async () => [],
+      })
+      const { apply } = await import('../../../src/host/index.ts')
+      await apply(stub.ctx, volatileOf())
+      stub.listeners[0]?.({ id: 'sess-tree' }, assistantEvent(1))
+
+      const out = await registeredUsageTool(stub).execute({ scope: 'session-with-subagents' }, {})
+      expect(out.subagents).toMatchObject({
+        count: 0,
+        coverage: { complete: false, gaps: ['descendants-incomplete'] },
+      })
+      expect((out.coverage as { complete: boolean; gaps: string[] }).complete).toBe(false)
+      expect((out.coverage as { gaps: string[] }).gaps).toContain('descendants-incomplete')
+      expect(stub.warns.some((line) => line.includes('traceSession'))).toBe(true)
+
+      await stub.disposeAll()
+    }
+  })
+
+  it('装配执行：traceSession complete:false 时透传 unresolvedParentId 并标 descendants-incomplete', async () => {
+    const stub = createCtx()
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({
+        complete: false,
+        unresolvedParentId: 'parent-missing',
+        target: { header: { id: 'sess-tree' } },
+        descendants: [],
+      }),
+      readSession: async () => ({ session: { id: 'sess-tree' }, events: [assistantEvent(1)] }),
+      filterSessions: async () => [],
+    })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+    stub.listeners[0]?.({ id: 'sess-tree' }, assistantEvent(1))
+
+    const out = await registeredUsageTool(stub).execute({ scope: 'session-with-subagents' }, {})
+    expect(out.subagents).toMatchObject({
+      count: 0,
+      coverage: { complete: false, unresolvedParentId: 'parent-missing', gaps: ['descendants-incomplete'] },
+    })
+
+    await stub.disposeAll()
+  })
+
+  it('装配执行：readSession/filterSessions 缺失或抛错降级为不可读，不向调用方抛错', async () => {
+    const missingStub = createCtx()
+    missingStub.setService('sessionQuery', { traceSession: async () => ({ complete: true }) })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(missingStub.ctx, volatileOf())
+    missingStub.listeners[0]?.({ id: 'sess-missing' }, assistantEvent(1))
+    const missing = await registeredUsageTool(missingStub).execute({}, {})
+    expect(missing).toMatchObject({
+      sessionId: 'sess-missing',
+      seqFrom: 0,
+      seqTo: -1,
+      coverage: { complete: false, sources: ['none'], gaps: ['unreadable-session'] },
+    })
+
+    const throwingStub = createCtx()
+    throwingStub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession: async () => {
+        throw new Error('read failed')
+      },
+      filterSessions: async () => {
+        throw new Error('filter failed')
+      },
+    })
+    await apply(throwingStub.ctx, volatileOf())
+    throwingStub.listeners[0]?.({ id: 'sess-throw' }, assistantEvent(1))
+    const thrown = await registeredUsageTool(throwingStub).execute({}, {})
+    expect(thrown).toMatchObject({
+      seqFrom: 0,
+      seqTo: -1,
+      coverage: { complete: false, sources: ['none'], gaps: ['unreadable-session'] },
+    })
+
+    await missingStub.disposeAll()
+    await throwingStub.disposeAll()
+  })
+})
+
+describe('降级 · sessions 与 sessionProjections 服务缺席', () => {
+  // degrade: cost-panel-sessions
+  it('sessions 服务缺席 → live 枚举为空，返回不可读读数且不抛错', async () => {
+    const stub = createCtx()
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession: async (id: string) => ({ session: { id }, events: [assistantEvent(1)] }),
+      filterSessions: async () => [],
+    })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+
+    const out = await registeredUsageTool(stub).execute({}, {})
+    expect(out).toMatchObject({
+      sessionId: '',
+      seqFrom: 0,
+      seqTo: -1,
+      turns: 0,
+      steps: 0,
+      buckets: { uncachedInputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+      coverage: { complete: false, sources: ['none'], gaps: ['unreadable-session'] },
+    })
+    expect(out).not.toHaveProperty('routes')
+    expect(out).not.toHaveProperty('reasoningRatio')
+
+    await stub.disposeAll()
+  })
+
+  // degrade: cost-panel-session-projections
+  it('sessionProjections 服务缺席 → 不抛错，回退事件折叠并标来源为 events', async () => {
+    const stub = createCtx()
+    const liveSession = { id: 'sess-no-projection', header: { id: 'sess-no-projection' } }
+    stub.setService('sessions', { list: () => [liveSession] })
+    stub.setService('sessionQuery', {
+      traceSession: async () => ({ complete: true }),
+      readSession: async (id: string) => ({ session: { id }, events: fullTurnEvents() }),
+      filterSessions: async () => [],
+    })
+    const { apply } = await import('../../../src/host/index.ts')
+    await apply(stub.ctx, volatileOf())
+    stub.listeners[0]?.({ id: 'sess-no-projection' }, assistantEvent(1))
+
+    const out = await registeredUsageTool(stub).execute({}, {})
+    expect(out.sessionId).toBe('sess-no-projection')
+    expect(out.buckets).toMatchObject({ uncachedInputTokens: 10, outputTokens: 10, reasoningTokens: 3 })
+    expect(out.routes).toEqual([{ provider: 'deepseek-official', model: 'deepseek-chat' }])
+    expect(out.coverage).toMatchObject({ complete: true, sources: ['events'], gaps: [] })
+
+    await stub.disposeAll()
   })
 })
 
@@ -758,7 +1080,25 @@ describe('M2 · session_usage 经真实 ToolRuntime.register 校验', () => {
 
     expect(() =>
       registerUsageTool(realCtx, {
-        read: async () => undefined,
+        read: async (): Promise<RollupReading> => ({
+          sessionId: 'sess-1',
+          asOf: 1_700_000_000_000,
+          seqFrom: 0,
+          seqTo: 2,
+          turns: 1,
+          steps: 1,
+          buckets: { uncachedInputTokens: 10, cacheReadTokens: 2, cacheWriteTokens: 1, outputTokens: 40 },
+          coverage: {
+            complete: true,
+            sources: ['events'],
+            gaps: [],
+            usageReports: 1,
+            reasoningReports: 0,
+            completeTurns: 1,
+            excludedTurns: 0,
+          },
+          routes: [{ provider: 'deepseek-official', model: 'deepseek-chat' }],
+        }),
         currentSessionId: () => 'sess-1',
       }),
     ).not.toThrow()

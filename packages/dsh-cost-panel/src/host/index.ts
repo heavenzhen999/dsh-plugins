@@ -38,8 +38,10 @@ import {
   type RawEntryConfig,
 } from './behaviors/storage-migration.ts'
 import { registerTools } from './tools/index.ts'
-import { installUsageIndex, type UsageHostContext } from './behaviors/install.ts'
-import type { SessionEventLike, SessionHandle } from './behaviors/usage-index.ts'
+import { installActiveSessionTracker, type ActiveSessionTrackerContext } from './behaviors/install.ts'
+import type { SessionEventLike } from './behaviors/event-source.ts'
+import { createUsageReader, type SessionEventLog, type SessionHandle } from './behaviors/usage-reader.ts'
+import type { SessionProjectionsLike } from './behaviors/usage-projection.ts'
 import { createRollup, type DescendantEnumerator } from './behaviors/rollup.ts'
 
 /** 服务依赖：装配期必需的服务都写进 `inject`（`webServer` 七条 REST 路由、`tools` 两个只读工具、`sessionQuery` 后代枚举）。
@@ -73,6 +75,16 @@ interface SessionLineageTraceLike {
 
 interface SessionQuerySource {
   traceSession(sessionId: string, signal?: AbortSignal): Promise<SessionLineageTraceLike>
+  /** 完整原始日志快照（宿主当前返回 `{ session, events }`，此处兼容 `header` 别名）。 */
+  readSession?(
+    sessionId: string,
+    signal?: AbortSignal,
+  ): Promise<{ session?: unknown; header?: unknown; events?: readonly SessionEventLike[] } | undefined>
+  /** 逻辑会话过滤：按 id 取首个记录（每条记录带 `header`）。 */
+  filterSessions?(
+    filters: readonly { kind: 'id'; values: readonly string[] }[],
+    signal?: AbortSignal,
+  ): Promise<readonly { header?: unknown }[]>
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -81,6 +93,9 @@ declare module '@deepseek-ai/cordis' {
     sessionQuery: SessionQuerySource
   }
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** 从 lineage trace 收集「本会话 + 全部后代」的 id（含 origin 为 fork 与 subagent 的后代）。祖先链**不计入**：归集只关心本会话与其后代。顺序 = target → 后代前序，与 `DescendantEnumerator` 契约（已去重、父→子）一致。 */
 function collectTraceIds(trace: SessionLineageTraceLike): string[] {
@@ -339,16 +354,10 @@ export async function apply(ctx: Context, config?: Config): Promise<void> {
       }
     }, 'cost-panel: credentials-reference-updated')
 
-    /** 最近活跃会话 id（见 {@link resolveCurrentSessionId}）：由 `session/event` 订阅持续更新，组合根重入（fiber 重载）时重置。 */
-    let activeSessionId: string | undefined
-
     /** `ctx.on` 的类型化出口：宿主 `session/event` 的 handler 形参是 `(session, event)`，且 cordis fiber 卸载时**自动解绑**——**不要**额外套 `ctx.effect`。 */
-    const hostOn = ctx.on as unknown as (
-      event: 'session/event',
-      handler: (session: SessionHandle, event: SessionEventLike) => void,
-    ) => unknown
+    const hostOn = ctx.on as unknown as ActiveSessionTrackerContext['on']
 
-    /** live 会话枚举：`ctx.sessions.list`（宿主 `SessionStore`）。服务未挂载 / 结构不符 → 空数组（触发「只从订阅起点计」的降级）。 */
+    /** live 会话枚举：`ctx.sessions.list`（宿主 `SessionStore`）。服务未挂载 / 结构不符 → 空数组。 */
     const readLiveSessions = (): SessionHandle[] => {
       try {
         const store = ctx.get('sessions') as { list?: () => SessionHandle[] } | undefined
@@ -359,26 +368,28 @@ export async function apply(ctx: Context, config?: Config): Promise<void> {
       }
     }
 
-    /** 当前会话 id（`deps.currentSessionId` 的取值来源）。工具调用发生在某个会话上下文里，而读数入口只接受一个 id，故组合根取 **最近活跃会话**：由 `session/event` 订阅持续更新；尚无事件时退回 live 列表末尾。两者都拿不到就返回空串 → 读数层按「不可读会话」给零值（不伪造数字）。 */
-    const resolveCurrentSessionId = (): string => {
-      if (activeSessionId !== undefined) return activeSessionId
-      const live = readLiveSessions()
-      const last = live[live.length - 1]
-      return typeof last?.id === 'string' ? last.id : ''
-    }
-
-    /** 后代身份枚举：真实实现包装 `ctx.sessionQuery.traceSession`。身份枚举走会话树，**用量数据仍只来自事件流读数层**（不得读盘取数）。 */
+    /** 后代身份枚举：真实实现包装 `ctx.sessionQuery.traceSession`；抛错/畸形 fail-open 为空枚举（logger.warn 一次，不抛出）。 */
     const descendantEnumerator: DescendantEnumerator = {
       async list(sessionId, signal) {
-        const trace = await ctx.sessionQuery.traceSession(sessionId, signal)
-        const ids = collectTraceIds(trace)
-        const unresolved = trace.unresolvedParentId
-        if (trace.complete === false) {
-          return typeof unresolved === 'string'
-            ? { ids, complete: false, unresolvedParentId: unresolved }
-            : { ids, complete: false }
+        try {
+          const trace: unknown = await ctx.sessionQuery.traceSession(sessionId, signal)
+          if (!isRecord(trace)) {
+            warn('cost-panel: traceSession 返回畸形结果，已按空枚举处理')
+            return { ids: [], complete: false }
+          }
+          const typed = trace as SessionLineageTraceLike
+          const ids = collectTraceIds(typed)
+          const unresolved = typed.unresolvedParentId
+          if (typed.complete === false) {
+            return typeof unresolved === 'string'
+              ? { ids, complete: false, unresolvedParentId: unresolved }
+              : { ids, complete: false }
+          }
+          return { ids, complete: true }
+        } catch (error) {
+          warn('cost-panel: traceSession 调用失败，已按空枚举处理', error)
+          return { ids: [], complete: false }
         }
-        return { ids, complete: true }
       },
     }
 
@@ -438,19 +449,77 @@ export async function apply(ctx: Context, config?: Config): Promise<void> {
         credentialRefOf: (id) => probe.credentialRefOf(id),
       })
 
-      /** 宿主适配：只要两个能力——订阅 `session/event` 与枚举 live 会话。订阅本体在 `installUsageIndex` 内，故 `ctx.on` 只被调用一次。 */
-      const usageHost: UsageHostContext = {
-        on: (event, handler) =>
-          hostOn(event, (session, sessionEvent) => {
-            // 顺带记录「最近活跃会话」：读数入口只按 id 取数（`deps`）。
-            if (typeof session?.id === 'string' && session.id.length > 0) activeSessionId = session.id
-            handler(session, sessionEvent)
-          }),
-        liveSessions: readLiveSessions,
-      }
-      const { index } = installUsageIndex(usageHost)
+      /** 活跃会话追踪：`session/event` 订阅的唯一消费方（读数层不再订阅事件流）。 */
+      const tracker = installActiveSessionTracker({ on: hostOn })
 
-      const rollup = createRollup({ index, enumerator: descendantEnumerator, logger: { warn } })
+      /** 当前会话 id（`deps.currentSessionId` 的取值来源）：活跃追踪器 → live 列表末尾 → 空串（读数层按不可读会话给零值，不伪造数字）。 */
+      const resolveCurrentSessionId = (): string => {
+        const active = tracker.activeSessionId()
+        if (active !== undefined) return active
+        const live = readLiveSessions()
+        const last = live[live.length - 1]
+        return typeof last?.id === 'string' ? last.id : ''
+      }
+
+      /** 宿主投影服务（`ctx.get` 惰性，每次现取，不缓存失效服务）。 */
+      const projectionsSeam = (): SessionProjectionsLike | undefined => {
+        try {
+          return (ctx.get('sessionProjections') as SessionProjectionsLike | undefined) ?? undefined
+        } catch {
+          return undefined
+        }
+      }
+
+      /** live 会话查找：单次调用内建立 id→Session 映射。 */
+      const liveSession = (sessionId: string): SessionHandle | undefined => {
+        const byId = new Map<string, SessionHandle>()
+        for (const session of readLiveSessions()) {
+          const id = session?.id
+          if (typeof id === 'string' && id.length > 0) byId.set(id, session)
+        }
+        return byId.get(sessionId)
+      }
+
+      /** 冷会话 header 解析：live `session.header`（存在且带 id）优先，否则 `filterSessions` 按 id 取首个 header；失败/不存在返回 undefined。 */
+      const resolveHeader = async (sessionId: string): Promise<unknown> => {
+        const liveHeader = liveSession(sessionId)?.header
+        if (isRecord(liveHeader) && typeof liveHeader.id === 'string' && liveHeader.id.length > 0) return liveHeader
+        try {
+          const query = ctx.sessionQuery
+          if (typeof query.filterSessions !== 'function') return undefined
+          const records = await query.filterSessions([{ kind: 'id', values: [sessionId] }])
+          const first = Array.isArray(records) ? records[0] : undefined
+          return isRecord(first) ? first.header : undefined
+        } catch {
+          return undefined
+        }
+      }
+
+      /** 完整事件日志：`sessionQuery.readSession(id)`（宿主返回 `{ session, events }`，归一为 `{ header, events }`）；失败/缺失返回 undefined。 */
+      const readLog = async (sessionId: string): Promise<SessionEventLog | undefined> => {
+        try {
+          const query = ctx.sessionQuery
+          if (typeof query.readSession !== 'function') return undefined
+          const raw: unknown = await query.readSession(sessionId)
+          if (!isRecord(raw) || !Array.isArray(raw.events)) return undefined
+          const header = raw.header !== undefined ? raw.header : raw.session
+          return {
+            ...(header === undefined ? {} : { header }),
+            events: raw.events as readonly SessionEventLike[],
+          }
+        } catch {
+          return undefined
+        }
+      }
+
+      const reader = createUsageReader({
+        now: () => Date.now(),
+        liveSession,
+        resolveHeader,
+        readLog,
+        projections: projectionsSeam,
+      })
+      const rollup = createRollup({ index: reader, enumerator: descendantEnumerator, logger: { warn } })
 
       // 生产组合根**确实**完成工具注册——注册本体 （`ctx.tools.register`）在各动作文件内部，返回值随 fiber 自动卸载。两个只读工具一次装配：面清单顺序 = `session_usage` → `cost_route_pick`。
       registerTools(ctx, {
@@ -524,7 +593,6 @@ export async function apply(ctx: Context, config?: Config): Promise<void> {
         // 闸门红线：摘钩子（卸载后解析链即便再被调用也不得补刷新）。
         readyRefreshArmed = false
         schedulerRef = undefined
-        activeSessionId = undefined
         offDomainReady()
         if (typeof offDomainChanged === 'function') offDomainChanged()
         migration.dispose()

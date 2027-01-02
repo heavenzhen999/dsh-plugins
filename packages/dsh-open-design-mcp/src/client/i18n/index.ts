@@ -46,6 +46,8 @@ export const KEY = {
 
   labelEnabled: 'labelEnabled',
   hintEnabled: 'hintEnabled',
+  /** 启用草稿为关时的就地说明：讲清未注册后果与打开保存的恢复动作。 */
+  hintEnabledOff: 'hintEnabledOff',
   /** 插件行关闭且启用字段为真时的就地提示：说明位换这句，控件同时禁用。 */
   hintPluginRowOff: 'hintPluginRowOff',
   fieldInvalid: 'fieldInvalid',
@@ -57,12 +59,13 @@ export const KEY = {
 
   testRunningTitle: 'testRunningTitle',
   testSuccessTitle: 'testSuccessTitle',
-  testFailedTitle: 'testFailedTitle',
+  /** 非超时失败的自包含描述句：`{stage}` / `{message}` 两个占位符，原因与下一步同句承载。 */
+  testFailedSentence: 'testFailedSentence',
+  /** 超时失败的自包含描述句：在阶段与原因之间带超时语。 */
+  testFailedTimeoutSentence: 'testFailedTimeoutSentence',
+  /** 失败阶段词，填进两条失败描述句的 `{stage}`。 */
   testStageConnect: 'testStageConnect',
   testStageList: 'testStageList',
-  testFailedBody: 'testFailedBody',
-  /** 失败支的超时标记（`ProbeOutcome.timedOut`；追加在阶段之后）。 */
-  testTimedOut: 'testTimedOut',
   /** 测试请求被服务端按「不可解析」拒绝（`400 draft-invalid`）时的描述句：不套失败尾注、不上屏原始 URL 与状态码。 */
   testDraftInvalid: 'testDraftInvalid',
 
@@ -106,6 +109,7 @@ export const zh = {
 
   [KEY.labelEnabled]: '启用',
   [KEY.hintEnabled]: '开启后把 Open Design 的 MCP 工具注册给模型；关掉即从工具列表移除。',
+  [KEY.hintEnabledOff]: '关闭后 Open Design 的 MCP 工具未注册给模型；打开启用字段并保存后恢复。',
   [KEY.hintPluginRowOff]: '插件行已关闭，请先在插件列表里启用该插件。',
   [KEY.fieldInvalid]: SHELL_TEXT_ZH[SHELL_KEY.invalidValue],
   [KEY.secretConfigured]: '已配置',
@@ -115,11 +119,10 @@ export const zh = {
 
   [KEY.testRunningTitle]: '测试进行中…',
   [KEY.testSuccessTitle]: '连接成功 · {count} 个工具 · {duration} s',
-  [KEY.testFailedTitle]: '测试失败 · {stage}',
+  [KEY.testFailedSentence]: '测试失败 · {stage} · {message} — 先启动 Open Design，再重试。',
+  [KEY.testFailedTimeoutSentence]: '测试失败 · {stage} · 等待超时 · {message} — 先启动 Open Design，再重试。',
   [KEY.testStageConnect]: '启动阶段（spawn）',
   [KEY.testStageList]: '读取工具阶段（list）',
-  [KEY.testFailedBody]: '{message} — 先启动 Open Design，再重试。',
-  [KEY.testTimedOut]: '等待超时',
   [KEY.testDraftInvalid]: '读取到的最新配置无法解析 · 先启动 Open Design，再点「测试」重新读取',
 
   [KEY.detectFailedNoInstall]: '读取失败：没有找到 Open Design 的安装信息 · 先启动 Open Design，再点「测试」重试',
@@ -162,6 +165,8 @@ export const en = {
   [KEY.labelEnabled]: 'Enable',
   [KEY.hintEnabled]:
     'Registers the Open Design MCP tools with the model; turn it off to remove them from the tool list.',
+  [KEY.hintEnabledOff]:
+    "When off, Open Design's MCP tools are not registered with the model; turn Enable on and save to restore them.",
   [KEY.hintPluginRowOff]: 'The plugin row is off; enable the plugin in the plugin list first.',
   [KEY.fieldInvalid]: SHELL_TEXT_EN[SHELL_KEY.invalidValue],
   [KEY.secretConfigured]: 'Configured',
@@ -171,11 +176,11 @@ export const en = {
 
   [KEY.testRunningTitle]: 'Test in progress…',
   [KEY.testSuccessTitle]: 'Connected · {count} tools · {duration} s',
-  [KEY.testFailedTitle]: 'Test failed · {stage}',
+  [KEY.testFailedSentence]: 'Test failed · {stage} · {message} — start Open Design first, then retry.',
+  [KEY.testFailedTimeoutSentence]:
+    'Test failed · {stage} · Timed out · {message} — start Open Design first, then retry.',
   [KEY.testStageConnect]: 'startup stage (spawn)',
   [KEY.testStageList]: 'tool listing stage (list)',
-  [KEY.testFailedBody]: '{message} — start Open Design first, then retry.',
-  [KEY.testTimedOut]: 'Timed out',
   [KEY.testDraftInvalid]:
     'The latest configuration just read cannot be parsed · start Open Design first, then click "Test" to read it again',
 

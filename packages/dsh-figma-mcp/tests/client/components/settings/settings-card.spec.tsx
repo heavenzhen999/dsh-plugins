@@ -6,7 +6,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act } from 'react'
+import { act, useState, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -228,6 +228,32 @@ async function renderCard(card: ConfigCardProps): Promise<void> {
   await flush()
 }
 
+/** 有状态草稿替身：编辑动作改写本地草稿并重渲染，模拟宿主在保存前把新草稿交回卡。 */
+function LiveDraftCard({ base }: { base: ConfigCardProps }): ReactElement {
+  const [draft, setDraft] = useState('true')
+  const state: ConfigCardState = {
+    ...base.state,
+    field: () => ({ text: draft, overridden: false, invalid: false }),
+  }
+  const actions: ConfigCardActions = {
+    ...base.actions,
+    edit: (field, value) => {
+      base.actions.edit(field, value)
+      setDraft(value === true ? 'true' : 'false')
+    },
+  }
+  return <SettingsCard state={state} actions={actions} t={base.t} />
+}
+
+async function renderLiveDraft(base: ConfigCardProps): Promise<void> {
+  mountSeq += 1
+  const mounted = ensureRoot()
+  act(() => {
+    mounted.render(<LiveDraftCard key={mountSeq} base={base} />)
+  })
+  await flush()
+}
+
 function cardRoot(): HTMLElement {
   const node = container.querySelector<HTMLElement>('[data-figma-settings-card]')
   expect(node, '找不到卡根节点').not.toBeNull()
@@ -407,7 +433,7 @@ describe('参数段：enabled 布尔行', () => {
     expect(harness.calls.saves).toBe(0)
   })
 
-  it('启用字段下方始终有一句 hintEnabled（enabled 为真）', async () => {
+  it('已保存为真、草稿为真时说明位是常态说明，位于开关下方且只在字段行内', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard({ enabled: true }).card)
     expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabled]])
@@ -420,18 +446,44 @@ describe('参数段：enabled 布尔行', () => {
     )
   })
 
-  it('enabled 为假时同一说明仍恰好出现一句', async () => {
+  it('已保存为假、草稿为假时说明位切到假态说明且只出现一句', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard({ enabled: false }).card)
-    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabled]])
-    const occurrences = (container.textContent ?? '').split(DICT_ZH[KEY.hintEnabled]!).length - 1
-    expect(occurrences).toBe(1)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabledOff]])
+    expect(occurrences(DICT_ZH[KEY.hintEnabledOff]!)).toBe(1)
+    expect(occurrences(DICT_ZH[KEY.hintEnabled]!)).toBe(0)
   })
 
-  it('草稿取值不影响说明位：已保存为真、草稿为假时仍出现一句', async () => {
+  it('已保存为真、草稿为假时按草稿显示假态说明（不等保存）', async () => {
     stubFetch({ statuses: [snapshot('ready')] })
     await renderCard(makeCard({ enabled: true, text: 'false' }).card)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabledOff]])
+  })
+
+  it('已保存为假、草稿为真时按草稿回到常态说明', async () => {
+    stubFetch({ statuses: [snapshot('ready')] })
+    await renderCard(makeCard({ enabled: false, text: 'true' }).card)
     expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabled]])
+  })
+
+  it('草稿去空白后为 false 才走假态说明：带空白的 false 仍算假，空串不算', async () => {
+    stubFetch({ statuses: [snapshot('ready'), snapshot('ready')] })
+    await renderCard(makeCard({ enabled: true, text: ' false ' }).card)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabledOff]])
+    await renderCard(makeCard({ enabled: false, text: '' }).card)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabled]])
+  })
+
+  it('拨到假后说明位在保存前即时切换，且不触发保存', async () => {
+    stubFetch({ statuses: [snapshot('ready')] })
+    const harness = makeCard({ enabled: true })
+    await renderLiveDraft(harness.card)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabled]])
+    await act(async () => {
+      switchNode().click()
+    })
+    expect(harness.calls.saves).toBe(0)
+    expect(hintTexts()).toEqual([DICT_ZH[KEY.hintEnabledOff]])
   })
 
   it('拨开关只把布尔草稿交回调用方，不触发保存', async () => {
@@ -646,7 +698,13 @@ describe('文案面', () => {
     expect(actionRowTitle().textContent).toBe(DICT_EN[KEY.verifyTitle])
     expect(actionRowDescription().textContent).toBe(DICT_EN[KEY.statusReady])
     expect(actionRowButton().textContent).toBe(DICT_EN[KEY.testButton])
-    expect(hintTexts()).toEqual([DICT_EN[KEY.hintEnabled]])
+    expect(hintTexts()).toEqual([DICT_EN[KEY.hintEnabledOff]])
     expect(container.querySelector('[data-guide]')).toBeNull()
+  })
+
+  it('en 侧草稿为真时取常态说明键', async () => {
+    stubFetch({ statuses: [snapshot('ready')] })
+    await renderCard(makeCard({ t: T_EN, enabled: true }).card)
+    expect(hintTexts()).toEqual([DICT_EN[KEY.hintEnabled]])
   })
 })

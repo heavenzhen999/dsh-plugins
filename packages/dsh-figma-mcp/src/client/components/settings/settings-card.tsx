@@ -14,7 +14,7 @@ import {
 import type { BridgeStatusSnapshot } from '../../../shared/protocol.ts'
 import { KEY } from '../../i18n/index.ts'
 import { createFigmaMcpCardApi, type FigmaMcpProbeResult } from './card-api.ts'
-import { ENABLED_FIELD } from './fields.ts'
+import { enabledFieldSpecFor } from './fields.ts'
 import { figmaConnectionViewOf } from './connection-view.ts'
 import css from './settings-card.module.css'
 
@@ -67,7 +67,8 @@ export function SettingsCard({ state, actions, t }: ConfigCardProps): ReactEleme
   }
 
   const enabledDraft = state.field('enabled')
-  const spec: ConfigFieldSpec = ENABLED_FIELD
+  // 说明位只按当前草稿选：拨开关到保存之间也立刻切到对应说明，不读已保存值。
+  const spec: ConfigFieldSpec = enabledFieldSpecFor(enabledDraft.text)
   // 行内文案只用复位键（宿主词典「恢复默认」）；布尔草稿只可能 'true' / 'false'，非法位不可达，按共享口径给空串。
   const labels = booleanOnlyFieldRowLabels(t(KEY.buttonReset), '')
   const controlsDisabled = !state.writable || state.saving

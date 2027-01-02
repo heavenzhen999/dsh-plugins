@@ -14,9 +14,9 @@
 
 | ID | 名称 | 稿子节点 | 需求覆盖 |
 | --- | --- | --- | --- |
-| SC-01 | figma-mcp · 配置页 | `01-figma-mcp.html#组件详情页` | 1、2、3、4、5、6、7、8、10、11 |
-| SC-06 | open-in-editor · 配置页 | `06-open-in-editor.html#组件详情页` | 1、2、3、4、5、6、7、9、11 |
-| SC-09 | git-worktree · 配置页 | `09-git-worktree.html#组件详情页` | 1、2、3、4、5、6、7、11 |
+| SC-01 | figma-mcp · 配置页 | `01-figma-mcp.html`（该锚点已失效：原二级页由 `20261211-config-page-basics` 撤回，替代真源 `.kiro/specs/20261211-config-page-basics/design.md`） | 1、2、3、4、5、6、7、8、10、11 |
+| SC-06 | open-in-editor · 配置页 | `06-open-in-editor.html`（该锚点已失效：原二级页由 `20261211-config-page-basics` 撤回，替代真源 `.kiro/specs/20261211-config-page-basics/design.md`） | 1、2、3、4、5、6、7、9、11 |
+| SC-09 | git-worktree · 配置页 | `09-git-worktree.html`（该锚点已失效：原二级页由 `20261211-config-page-basics` 撤回，替代真源 `.kiro/specs/20261211-config-page-basics/design.md`） | 1、2、3、4、5、6、7、11 |
 
 ## 屏明细
 

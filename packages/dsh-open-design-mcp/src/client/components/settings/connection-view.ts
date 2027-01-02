@@ -18,8 +18,6 @@ export interface ConnectionView {
   buttonDisabled: boolean
 }
 
-const MIDDLE_DOT = ' · '
-
 const STAGE_KEYS = { connect: KEY.testStageConnect, list: KEY.testStageList } as const
 
 function secondsOf(durationMs: number): string {
@@ -44,7 +42,7 @@ export function failureSentenceOf(failure: SaveFailure, t: ConfigPageTranslate):
   return fmt(t(KEY.readFailedTransport), { message })
 }
 
-/** 测试结果句与档：失败按阶段 / 超时 / 原因与下一步拼句；成功给读数。 */
+/** 测试结果句与档：失败按是否超时二选一取自包含模板，只填 `{stage}` / `{message}`；成功给读数。 */
 function probeSentenceOf(probe: ProbeOutcome, t: ConfigPageTranslate): { description: string; statusTier: StatusTier } {
   if (probe.ok) {
     return {
@@ -55,10 +53,9 @@ function probeSentenceOf(probe: ProbeOutcome, t: ConfigPageTranslate): { descrip
       statusTier: 'green',
     }
   }
-  const head = fmt(t(KEY.testFailedTitle), { stage: t(STAGE_KEYS[probe.stage]) })
-  const withTimeout = probe.timedOut ? `${head}${MIDDLE_DOT}${t(KEY.testTimedOut)}` : head
+  const key = probe.timedOut ? KEY.testFailedTimeoutSentence : KEY.testFailedSentence
   return {
-    description: `${withTimeout}${MIDDLE_DOT}${fmt(t(KEY.testFailedBody), { message: probe.message })}`,
+    description: fmt(t(key), { stage: t(STAGE_KEYS[probe.stage]), message: probe.message }),
     statusTier: 'red',
   }
 }

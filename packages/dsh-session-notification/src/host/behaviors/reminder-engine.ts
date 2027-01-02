@@ -1,7 +1,8 @@
 /**
  * 提醒引擎：完成候选、挂起请求重复与输出门禁。
  *
- * 按主会话根维护运行态与完成候选；按主会话挂起请求维护初始提醒与重复链，处理或替换即停止。
+ * 按主会话根维护运行态与完成候选，停稳时按该根最近一次回合结束原因决定完成提醒或静默。
+ * 按主会话挂起请求维护初始提醒与重复链，处理、替换或终态原因即停止。
  * 所有输出先过事件开关、系统提醒开关与静音时段门禁；配置变更通知现取新配置重算等待条件与重复计时。
  * 所有计时经注入的 `TimerPort`，运行态只驻宿主内存。
  *
@@ -17,6 +18,7 @@ import {
   type HostOrigin,
   type HostSignal,
   type ReminderDecision,
+  type TurnEndKind,
 } from '../../shared/reminder-types.ts'
 import type { EventKind } from '../../shared/sound.ts'
 import { isQuietAt, parseQuietHours } from '../../shared/quiet-hours.ts'
@@ -51,11 +53,12 @@ type CandidatePhase = 'idle' | 'settling' | 'waiting' | 'done'
 /** 稳定窗口来源：初始空闲窗口或等待条件清空后的后稳定期。 */
 type SettleOrigin = 'initial' | 'postWait'
 
-/** 会话记录：运行态与归属，`origin === 'main'` 的会话自身即主会话根。 */
+/** 会话记录：运行态、归属与最近一次回合结束原因，`origin === 'main'` 的会话自身即主会话根。 */
 interface SessionRecord {
   parentId?: string
   origin: HostOrigin
   running: boolean
+  lastTurnKind?: TurnEndKind
 }
 
 /** 单个主会话根的候选状态与计时句柄（`undefined` 表示该计时未挂起）。 */
@@ -154,7 +157,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
   }
 
   /** 统一出口：事件开关、系统提醒开关与静音门禁在此收口；被门禁拦下时本次不发出且不补发。 */
-  const emitDecision = (kind: EventKind, sessionId: string): boolean => {
+  const emitDecision = (kind: EventKind, sessionId: string, reason?: TurnEndKind): boolean => {
     const config = configOf()
     if (!eventEnabled(config, kind)) return false
     if (quietNow(config)) return false
@@ -165,6 +168,7 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
         sessionId,
         sound: true,
         system: flagOf(config.systemNotification, CONFIG_DEFAULTS.systemNotification),
+        ...(reason === undefined ? {} : { reason }),
       })
       return true
     } catch {
@@ -268,9 +272,18 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     retirePending(existing)
   }
 
-  /** 回合中止：此时可能没有对应的 `tool/result`，在该信号上显式失效该会话的挂起请求。 */
+  /** 终态原因：中止、出错与阻塞都收敛挂起请求，成功与其他原因不清。 */
+  const retiresPending = (reason: TurnEndKind): boolean =>
+    reason === 'aborted' || reason === 'error' || reason === 'blocked'
+
+  /**
+   * 回合结束：先记下该会话自身最近一次原因，再按终态原因失效其挂起请求。
+   * 会话未登记时只做挂起清理，不凭空建记录。
+   */
   const ingestTurnEnd = (signal: Extract<HostSignal, { type: 'turnEnd' }>): void => {
-    if (signal.reason !== 'aborted') return
+    const record = sessions.get(signal.sessionId)
+    if (record !== undefined) record.lastTurnKind = signal.reason
+    if (!retiresPending(signal.reason)) return
     const existing = pendings.get(signal.sessionId)
     if (existing !== undefined) retirePending(existing)
   }
@@ -329,11 +342,22 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
   const hasUntimedOutJobs = (rootId: string, state: RootState): boolean =>
     rootActiveJobIds(rootId).some((jobId) => !state.timedOutJobIds.has(jobId))
 
+  /** 取走根最近一次原因：读取即清除以免下一段复用，未读到按其他原因。 */
+  const takeTurnKind = (rootId: string): TurnEndKind => {
+    const record = sessions.get(rootId)
+    const reason = record?.lastTurnKind ?? 'unknown'
+    if (record !== undefined) record.lastTurnKind = undefined
+    return reason
+  }
+
+  /** 停稳判定：中止静默且不补发，其余原因在既有门禁下发出携带原因的完成提醒。 */
   const emitCompleted = (rootId: string, state: RootState): void => {
+    const reason = takeTurnKind(rootId)
     resetCandidate(state)
     state.phase = 'done'
     state.armed = false
-    emitDecision('completed', rootId)
+    if (reason === 'aborted') return
+    emitDecision('completed', rootId, reason)
   }
 
   const expireSettle = (rootId: string, state: RootState): void => {
@@ -488,6 +512,9 @@ export function createReminderEngine(options: ReminderEngineOptions): ReminderEn
     const wasRunning = state.rootRunning
     state.rootRunning = running
     if (running) {
+      // 新一段开始：上一段的结束原因不带入本段。
+      const record = sessions.get(rootId)
+      if (record !== undefined) record.lastTurnKind = undefined
       state.armed = true
       resetCandidate(state)
       return

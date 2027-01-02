@@ -298,6 +298,21 @@ function nativeFieldOf(
     label = labelElementOf(controlId, labelText, host.label)
   }
 
+  // 提示位只在最终文案非空时创建：无文案的节点仍占列向 `gap`，会多出一层本不存在的留白。
+  const hintText = invalid ? labels.invalid : hint
+  const hintNode =
+    hintText === ''
+      ? null
+      : createElement(
+          'p',
+          {
+            'data-settings-field-hint': '',
+            'data-invalid': String(invalid),
+            className: invalid ? (host.invalid ?? host.hint) : host.hint,
+          },
+          hintText,
+        )
+
   return {
     headLabel,
     shell: createElement(
@@ -310,15 +325,7 @@ function nativeFieldOf(
       // 布尔形态的标签已在头行，壳里只剩开关与说明（否则同一字段会出现两个标签）。
       ...(label === null ? [] : [label]),
       control,
-      createElement(
-        'p',
-        {
-          'data-settings-field-hint': '',
-          'data-invalid': String(invalid),
-          className: invalid ? (host.invalid ?? host.hint) : host.hint,
-        },
-        invalid ? labels.invalid : hint,
-      ),
+      ...(hintNode === null ? [] : [hintNode]),
     ),
   }
 }
