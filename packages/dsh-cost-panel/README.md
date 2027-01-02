@@ -75,8 +75,27 @@ dsh plugin --profile web remove @heavenzhen999/dsh-cost-panel
 
 ### 模型工具
 
-- `session_usage`：只读读取当前会话的四桶 token（不含缓存的输入 / 缓存读 / 缓存写 / 输出）、reasoning 累计与 `reasoning/output` 比例，并给出 `coverage` 覆盖度元数据说明该比例是否可信；读数**不含计价与金额**，不提供时间窗 / 轮次 / 模型筛选。
-  可选并入后代会话（`scope='session-with-subagents'`）或取自本会话上次调用以来的增量（`mode='delta'`）；只读、无副作用，不发网络请求、不落盘。
+- `session_usage`：只读读取当前会话的 token 用量读数，**不含计价与金额**；只读、无副作用：不发网络请求、不落盘、不修改会话或配置。参数只有两个可选字符串枚举：`scope` = `'session'`（缺省，仅目标会话）或 `'session-with-subagents'`（并入可读后代）；`mode` = `'cumulative'`（缺省，累计）或 `'delta'`（自本会话上次调用以来的增量）；不提供时间窗 / 轮次 / 模型筛选，非法值在 schema 层被拦截，不触达读数逻辑。
+- `session_usage` 输出字段：`scope` / `mode` / `sessionId` / `asOf`（epoch ms）恒出；`seqFrom` / `seqTo` 为目标会话本次实际覆盖的事件序号闭区间（含端点；累计从 0 起，空或未覆盖为 `0..-1`，delta 为上次 `seqTo+1..本次 seqTo`，空窗口 `seqFrom > seqTo`）；`turns` / `steps` 为覆盖窗口内带用量样本的去重轮数与 `(turn,step)` 数；`buckets` 恒出四桶 `uncachedInputTokens` / `cacheReadTokens` / `cacheWriteTokens` / `outputTokens`，`reasoningTokens` 条件出现（见下）；`coverage` 恒出；`reasoningRatio` / `routes` / `subagents` 条件出现，不存在的键不输出。
+- `session_usage` 来源与兜底：每次读取经宿主 `sessionQuery.readSession` 读事件日志，并按 live `tokenUsage` 投影（`projection`）→ 投影缓存（`projection-cache`，只认当前会话格式版本、不跨格式）→ 事件流 O(1) 四桶折叠（`events`）的顺序选源；投影或缓存只有在快照合法、无 `meta.error` 且水位 `asOfSeq >= 事件尾部 seq` 时才采用，否则回退下一种来源。投影不可用、缓存缺失或水位滞后时由事件折叠兜底；事件日志不可读但 live 或缓存投影可用时仍返回投影四桶，标 `gaps:['events-unavailable']`、`complete:false`、`sources` 为对应投影来源、`seqFrom:0`、`seqTo` 取投影水位 `asOfSeq`，`turns` / `steps` / 计数为 0，无 reasoning / routes / ratio。事件与投影都不可用时返回不可读读数：`seqFrom:0`、`seqTo:-1`、`sources:['none']`、`gaps:['unreadable-session']`、`complete:false`、四桶 0、无 reasoning / routes / ratio；这与真实空会话（可读、`complete:true`、`sources` 含实际来源、无 `unreadable-session`、`seqTo:-1`）可区分。冷会话与历史会话同样经投影缓存或事件日志读取。任何来源异常都转为缺口码或不可读读数，不向调用方抛错。
+- `session_usage` 的 `coverage`：`complete`、`sources`（`projection` / `projection-cache` / `events` / `none`，去重）、`gaps`（缺口码，去重）、`usageReports`（覆盖窗口内带合法 usage 样本的事件数）、`reasoningReports`（覆盖窗口内带可信 reasoning——有限且 `reasoningTokens <= outputTokens`——的样本数）、`completeTurns`（经宿主 `deriveTurnTokenUsage` 证明的完整轮数）、`excludedTurns`（未闭合、折叠失败或完整段之外带用量样本的轮数，按 turn 去重）；`subagents.coverage` 另可携带 `unresolvedParentId`。缺口码全表：`unreadable-session`（目标无可读来源）、`unreadable-descendant`（枚举到但不可读的后代，已排除出数值）、`events-unavailable`（事件日志不可读，无法证明轮次与统计）、`incomplete-turns`（缺 `turn/end` 的未闭合轮）、`unproven-turns`（边界看似完整但折叠证明失败，或完整段之外带用量样本的轮）、`descendants-incomplete`（后代枚举 `complete:false` 或枚举器 fail-open）。单会话 `complete` 仅在事件可读且 `excludedTurns === 0` 时为真；`session-with-subagents` 顶层 `complete` 还要求 `subagents.coverage.complete` 为真（存在不可读会话、覆盖缺口或被证明排除的轮次时为假）。
+- `session_usage` 的完整轮 reasoning / routes：`buckets.reasoningTokens` 与 `routes`（由 `{provider, model}` 组成的去重清单，保持首次出现顺序）只从生命周期完整且可证明的轮次归集，未结束、缺结束边界或无法证明的轮次不补算、不混入，按 turn 去重计入 `excludedTurns` 并加 `incomplete-turns` / `unproven-turns`。仅当至少有一个完整轮且全部完整轮都上报 reasoning 时才给出 `buckets.reasoningTokens`（明确上报的 0 保留为 0，否则整体省略、绝不填 0）；仅当至少有一个完整轮且全部完整轮都具备 provider/model 归因时才给出 `routes`（否则整体省略、不部分求和）。`reasoningRatio` 仅在累计模式、reasoning 可证、`coverage.complete===true` 且 `outputTokens>0` 时出现，值为 `reasoningTokens/outputTokens`；delta 与不完整读数省略。
+- `session_usage` 的 delta：每次 delta 先计算当前完整累计读数，并维护上限 256 项的 LRU 快照（每会话只存 `seqTo`、四桶、reasoning 状态与可选 reasoning 值）。首次 delta 以 0 为基线（`seqFrom:0`、窗口为全日志、四桶与计数取当前全量）；后续 `seqFrom = 上次 seqTo + 1`、`seqTo = 当前 seqTo`，四桶取差，`turns` / `steps` / `usageReports` / `reasoningReports` 对窗口内事件重新统计，`reasoningTokens` 仅在当前与基线均已上报（或基线为 `none`）时取差，否则省略；空窗口返回四桶 0、计数 0 且 `seqFrom > seqTo`；`complete` 沿用当前累计完整度判据。delta 省略 `routes` 与 `reasoningRatio`。仅 delta 读取更新快照，累计读取（`mode='cumulative'`）不消耗游标；超过 256 个会话被淘汰后，该会话下次 delta 重新以 0 为基线。后代读取始终累计，不消耗游标。
+- `session_usage` 的 `scope='session-with-subagents'`：经 `traceSession` 枚举后代并保持 fail-open（抛错或结果非法时返回空 ids、`complete:false`、`gaps` 含 `descendants-incomplete`，可透传 `unresolvedParentId`，只 `warn` 不抛错）。`subagents` 形如 `{count, buckets, coverage}`：`count` 只计可读的后代（不含目标自身与不可读后代）；不可读后代不计入 `count`、四桶与计数，并向顶层与 `subagents.coverage.gaps` 加 `unreadable-descendant`、`complete:false`。`subagents.buckets` 对可读后代四桶求和；`reasoningTokens` 仅在参与合并的后代中没有「未上报」且至少一个「已上报」时求和（没有尝试的 `none` 不计也不阻塞），否则省略；没有可读后代时为四桶 0 且无 reasoning。`subagents.coverage` 的计数为可读后代求和、`sources` / `gaps` 为去重并集、`complete` 要求枚举完整且所有枚举到的后代可读且各自完整；`unresolvedParentId` 只出现在 `subagents.coverage`。顶层 `coverage` 的计数与 `sources` / `gaps` 为目标与可读后代合并，`complete` 为目标完整且后代侧完整；顶层 `seqFrom` / `seqTo` / `turns` / `steps` / `routes` 只来自目标；顶层 `reasoningRatio` 在累计模式下按合并后的桶重算（条件同上）。delta 只作用于目标会话，后代始终累计且不消耗游标。
+- **`session_usage` 旧→新口径对照与迁移影响（破坏性变更）**：
+
+| 旧口径 | 新口径 | 迁移影响 |
+| --- | --- | --- |
+| `seqFrom` 为订阅起点 / 上次续读起点（无订阅时 0） | `seqFrom` / `seqTo` 为实际覆盖闭区间：累计从 0（日志开头）；delta 为上次 `seqTo+1`；空 / 未覆盖为 `0..-1` | 调用方按 `seqFrom..seqTo` 判断本次覆盖窗口，不再把 0 当「已覆盖全部」 |
+| `seqTo` 为最近处理事件 seq；不可读为 0 | 实际覆盖到的最高事件 seq；空 / 未覆盖为 `-1` | 不可读不再与真实零用量混淆，需结合 `complete` / `gaps` |
+| `coverage` 只有 `usageReports` / `reasoningReports` / `reasoningFromSeq?` | 新增 `complete` / `sources` / `gaps` / `completeTurns` / `excludedTurns`；保留 `usageReports` / `reasoningReports`；移除 `reasoningFromSeq` | 调用方改读 `coverage.complete` 与 `gaps` 判断可信度；`reasoningFromSeq` 不再存在，由完整轮覆盖与计数替代 |
+| 顶层无 `complete`，只有 `subagents.coverage.complete` | 顶层与 `subagents.coverage` 均有 `complete` | 顶层不完整现在显式可见 |
+| `routes[]` 为 `{provider, model, reports, buckets}` 逐事件累计 | `routes[]` 仅为 `{provider, model}` 去重路线清单，来自完整轮；省略旧 `reports` / `buckets` | 需要逐路由 token 拆分的调用方需另建数据源；本包不再提供未证明的逐路由桶 |
+| `reasoningRatio` 只要 reasoning 存在且 output>0（含部分覆盖） | 仅累计模式、reasoning 可证、`coverage.complete===true`、`outputTokens>0` 时出现 | 不完整读数不再给出可能失真的比例 |
+| `buckets.reasoningTokens` 逐事件按槽累积 | 仅完整轮聚合且全部完整轮上报时出现 | 未结束轮不补算；部分轮缺上报时整体省略 |
+| 不可读会话返回 `seqFrom:0` / `seqTo:0` 的全零读数 | 不可读：`seqFrom:0` / `seqTo:-1`、`sources:['none']`、`gaps:['unreadable-session']`、`complete:false` | 与真实空会话（`complete:true`、合法来源）可区分 |
+| `complete:false` 仅表示后代枚举下界 | 还区分轮次排除、事件不可读、不可读后代等缺口 | 调用方按 `gaps` 区分缺失类型 |
+
 - `cost_route_pick`：只读读取当前额度路由的判定结论（该用哪一档），按设置页优先级列表从高到低推荐一个条目，并说明其余条目未入选的原因；数据缺失与明确不可用分开表达。阈值档与不可用档按每个实例自身配置的限制模式判定；只读，不发网络请求、不落盘、不触发刷新、不重算结论。
 - 本包**无**任何写工具，也不注册斜杠命令。
 
@@ -150,5 +169,5 @@ settings 命名空间 = `dsh-cost-panel`。**插件配置里只剩升级期旧�
 
 ## 其他
 
-- 隐私边界：只读本机运行时数据，不读会话 JSONL、不上传任何数据。
+- 隐私边界：只读本机运行时数据——经宿主 `sessionQuery` 读取会话事件日志、经宿主投影服务读取用量投影，不直接读取会话 JSONL 文件、不上传任何数据。
 - 凭据一律自动发现，设置卡与实例卡不提供凭据输入控件；凭据明文不随设置快照进入浏览器。

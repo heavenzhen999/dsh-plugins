@@ -1,13 +1,11 @@
 /**
- * 会话树归集：把「本会话 + 全部后代」合成顶层合计，后代单列 `subagents`。
+ * 会话树归集：异步读取目标与后代会话读数，合并四桶与覆盖度并输出 `subagents`。
  *
  * @module dsh-cost-panel/host/behaviors/rollup
  */
 
-import type { BucketTotals, RouteTotal, SessionReading, UsageCoverage, UsageIndex } from './usage-index.ts'
-import { numberOrZero as finiteOrZero } from '../../shared/values.ts'
-
-// 注入缝契约（组合根提供真实实现）
+import type { BucketTotals } from './event-source.ts'
+import type { SessionReading, UsageCoverage, UsageGapCode, UsageReader, UsageSourceKind } from './usage-reader.ts'
 
 /** 会话树枚举器：真实实现由组合根包装 `ctx.sessionQuery.traceSession` 提供。 */
 export interface DescendantEnumerator {
@@ -23,38 +21,17 @@ export interface DescendantEnumerator {
   }>
 }
 
-/** 归集桶形状 = {@link BucketTotals}（直接复用，不重定义）。 */
-export type RollupBucketTotals = BucketTotals
-
-/** `scope='session-with-subagents'` 时的后代单列（只许 count / buckets / coverage 三键）。 */
+/** `scope='session-with-subagents'` 时的后代单列。 */
 export interface SubagentsSummary {
-  /** 枚举到的**且有读数**的后代会话数（**不是**「真实存在的后代数」）。 */
+  /** 可读的枚举后代数（不含目标自身，不含不可读后代）。 */
   count: number
-  buckets: RollupBucketTotals
-  /** 后代合计的覆盖度（usageReports / reasoningReports 求和；reasoningFromSeq 取后代最小值）。 */
-  coverage: UsageCoverage & {
-    /** false = 祖先链断裂，`count` 只是下界。 */
-    complete: boolean
-    unresolvedParentId?: string
-  }
+  buckets: BucketTotals
+  /** 可读后代合并后的覆盖度；枚举不完整或存在不可读后代时 `complete:false`。 */
+  coverage: UsageCoverage
 }
 
-/** 归集读数（`session_usage` 工具的直接数据源）。 */
-export interface RollupReading {
-  sessionId: string
-  /** epoch ms（定死为 number，不做单位换算）。 */
-  asOf: number
-  /** 本会话自身的 seq 范围（**不对后代求和**）。 */
-  seqFrom: number
-  seqTo: number
-  turns: number
-  steps: number
-  /** 顶层 = 本会话 + 全部后代。 */
-  buckets: RollupBucketTotals
-  reasoningRatio?: number
-  coverage: UsageCoverage
-  /** 无归因行时**键不存在**。 */
-  routes?: RouteTotal[]
+/** 归集读数（`session_usage` 工具的直接数据源）；不包含内部 `reasoningState`。 */
+export interface RollupReading extends Omit<SessionReading, 'reasoningState'> {
   /** 仅 `scope='session-with-subagents'` 时出现。 */
   subagents?: SubagentsSummary
 }
@@ -65,149 +42,232 @@ export interface RollupReadOptions {
   delta: boolean
 }
 
-/** 一轮汇总的读取入口：按会话 id 取读数，口径由读取选项给定。 */
+/** 归集读取入口：始终 resolve 为读数对象。 */
 export interface Rollup {
-  read(sessionId: string, opts: RollupReadOptions): Promise<RollupReading | undefined>
+  read(sessionId: string, opts: RollupReadOptions): Promise<RollupReading>
 }
 
-/** 施加一轮汇总所需的依赖面：usage 索引与后代会话枚举。 */
+/** 归集依赖：会话读数读取器、后代会话枚举器与可选诊断出口。 */
 export interface RollupDeps {
-  index: UsageIndex
+  index: UsageReader
   enumerator: DescendantEnumerator
-  /** 可选诊断出口：枚举失败只记一行 warn，不抛给模型。缺省即静默 fail-open——本模块**不**自行创建 logger，也不注册任何定时器。 */
+  /** 可选诊断出口：枚举失败只记一行 warn，不抛给模型。缺省即静默 fail-open。 */
   logger?: { warn(message: string, ...rest: unknown[]): void }
 }
 
-// 桶 / 覆盖度合并（任一方缺 reasoning → 顶层省略该键）
+const SOURCE_ORDER: readonly UsageSourceKind[] = ['projection', 'projection-cache', 'events', 'none']
 
-function combineBuckets(readings: readonly SessionReading[]): RollupBucketTotals {
-  const totals: RollupBucketTotals = {
-    uncachedInputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    outputTokens: 0,
+interface Enumeration {
+  ids: string[]
+  complete: boolean
+  unresolvedParentId?: string
+}
+
+function stripInternal(reading: SessionReading): RollupReading {
+  const output: RollupReading = {
+    sessionId: reading.sessionId,
+    asOf: reading.asOf,
+    seqFrom: reading.seqFrom,
+    seqTo: reading.seqTo,
+    turns: reading.turns,
+    steps: reading.steps,
+    buckets: reading.buckets,
+    coverage: reading.coverage,
   }
-  let reasoning = 0
-  let everyHasReasoning = readings.length > 0
+  if (reading.reasoningRatio !== undefined) output.reasoningRatio = reading.reasoningRatio
+  if (reading.routes !== undefined) output.routes = reading.routes
+  return output
+}
+
+function isReadable(reading: SessionReading): boolean {
+  return reading.coverage.sources.some(
+    (source) => source === 'projection' || source === 'projection-cache' || source === 'events',
+  )
+}
+
+function mergeSources(readings: readonly SessionReading[]): UsageSourceKind[] {
+  const present = new Set<UsageSourceKind>()
+  for (const reading of readings) {
+    for (const source of reading.coverage.sources) present.add(source)
+  }
+  return SOURCE_ORDER.filter((source) => present.has(source))
+}
+
+function mergeGaps(gaps: readonly UsageGapCode[]): UsageGapCode[] {
+  const seen = new Set<UsageGapCode>()
+  const merged: UsageGapCode[] = []
+  for (const gap of gaps) {
+    if (seen.has(gap)) continue
+    seen.add(gap)
+    merged.push(gap)
+  }
+  return merged
+}
+
+function gapsOf(readings: readonly SessionReading[]): UsageGapCode[] {
+  const gaps: UsageGapCode[] = []
+  for (const reading of readings) gaps.push(...reading.coverage.gaps)
+  return gaps
+}
+
+function sumCounts(
+  readings: readonly SessionReading[],
+): Pick<UsageCoverage, 'usageReports' | 'reasoningReports' | 'completeTurns' | 'excludedTurns'> {
+  let usageReports = 0
+  let reasoningReports = 0
+  let completeTurns = 0
+  let excludedTurns = 0
+  for (const reading of readings) {
+    usageReports += reading.coverage.usageReports
+    reasoningReports += reading.coverage.reasoningReports
+    completeTurns += reading.coverage.completeTurns
+    excludedTurns += reading.coverage.excludedTurns
+  }
+  return { usageReports, reasoningReports, completeTurns, excludedTurns }
+}
+
+function combineBuckets(readings: readonly SessionReading[]): BucketTotals {
+  let uncachedInputTokens = 0
+  let cacheReadTokens = 0
+  let cacheWriteTokens = 0
+  let outputTokens = 0
+  let anyReported = false
+  let blocked = false
+  let reasoningTokens = 0
   for (const reading of readings) {
     const buckets = reading.buckets
-    totals.uncachedInputTokens += finiteOrZero(buckets.uncachedInputTokens)
-    totals.cacheReadTokens += finiteOrZero(buckets.cacheReadTokens)
-    totals.cacheWriteTokens += finiteOrZero(buckets.cacheWriteTokens)
-    totals.outputTokens += finiteOrZero(buckets.outputTokens)
-    if (typeof buckets.reasoningTokens === 'number' && Number.isFinite(buckets.reasoningTokens)) {
-      reasoning += buckets.reasoningTokens
-    } else {
-      everyHasReasoning = false
+    uncachedInputTokens += buckets.uncachedInputTokens
+    cacheReadTokens += buckets.cacheReadTokens
+    cacheWriteTokens += buckets.cacheWriteTokens
+    outputTokens += buckets.outputTokens
+    if (reading.reasoningState === 'unreported') {
+      blocked = true
+    } else if (reading.reasoningState === 'reported') {
+      const value = buckets.reasoningTokens
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        anyReported = true
+        reasoningTokens += value
+      } else {
+        blocked = true
+      }
     }
   }
-  if (everyHasReasoning) totals.reasoningTokens = reasoning
+  const totals: BucketTotals = {
+    uncachedInputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    outputTokens,
+  }
+  if (!blocked && anyReported) totals.reasoningTokens = reasoningTokens
   return totals
 }
 
-function combineCoverage(readings: readonly SessionReading[]): UsageCoverage {
-  let usageReports = 0
-  let reasoningReports = 0
-  let reasoningFromSeq: number | undefined
-  for (const reading of readings) {
-    usageReports += finiteOrZero(reading.coverage.usageReports)
-    reasoningReports += finiteOrZero(reading.coverage.reasoningReports)
-    const from = reading.coverage.reasoningFromSeq
-    if (
-      typeof from === 'number' &&
-      Number.isFinite(from) &&
-      (reasoningFromSeq === undefined || from < reasoningFromSeq)
-    ) {
-      reasoningFromSeq = from
-    }
+function parseEnumeration(value: unknown): Enumeration | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as { ids?: unknown; complete?: unknown; unresolvedParentId?: unknown }
+  if (!Array.isArray(record.ids)) return undefined
+  const ids = record.ids.filter((id): id is string => typeof id === 'string' && id.length > 0)
+  return {
+    ids,
+    complete: record.complete === true,
+    ...(typeof record.unresolvedParentId === 'string' ? { unresolvedParentId: record.unresolvedParentId } : {}),
   }
-  return reasoningFromSeq === undefined
-    ? { usageReports, reasoningReports }
-    : { usageReports, reasoningReports, reasoningFromSeq }
-}
-
-function ratioOf(buckets: RollupBucketTotals): number | undefined {
-  const reasoning = buckets.reasoningTokens
-  if (typeof reasoning !== 'number' || !Number.isFinite(reasoning)) return undefined
-  if (!(finiteOrZero(buckets.outputTokens) > 0)) return undefined
-  return reasoning / buckets.outputTokens
 }
 
 /** 创建归集器。 */
 export function createRollup(deps: RollupDeps): Rollup {
-  const warn = deps.logger?.warn
-
-  const enumerate = async (
-    sessionId: string,
-  ): Promise<{ ids: string[]; complete: boolean; unresolvedParentId?: string }> => {
+  const warnFailOpen = (reason: unknown): void => {
     try {
-      const result = await deps.enumerator.list(sessionId)
-      if (result === null || typeof result !== 'object' || !Array.isArray(result.ids)) {
+      deps.logger?.warn('cost-panel: descendant enumeration failed: %s', reason)
+    } catch {
+      // 诊断出口不得反过来影响归集。
+    }
+  }
+
+  const enumerate = async (sessionId: string): Promise<Enumeration> => {
+    try {
+      const raw: unknown = await deps.enumerator.list(sessionId)
+      const parsed = parseEnumeration(raw)
+      if (parsed === undefined) {
+        warnFailOpen('invalid enumeration result')
         return { ids: [], complete: false }
       }
-      return result.unresolvedParentId === undefined
-        ? { ids: result.ids, complete: result.complete === true }
-        : { ids: result.ids, complete: result.complete === true, unresolvedParentId: result.unresolvedParentId }
+      return parsed
     } catch (err) {
-      // fail-open：错误不抛给模型，只记一行。
-      try {
-        warn?.('cost-panel: descendant enumeration failed: %s', err)
-      } catch {
-        // 诊断出口不得反过来影响归集。
-      }
+      warnFailOpen(err)
       return { ids: [], complete: false }
     }
   }
 
   return {
-    async read(sessionId: string, opts: RollupReadOptions): Promise<RollupReading | undefined> {
-      // 1) 本会话读数；delta 时游标已在 index 内前移（同步完成）。
-      const base = deps.index.read(sessionId, { delta: opts.delta === true })
-      if (base === undefined) return undefined
-      // 2) scope='session' → 直通，`subagents` 键**不存在**。
-      if (opts.scope !== 'session-with-subagents') return base
+    async read(sessionId: string, opts: RollupReadOptions): Promise<RollupReading> {
+      const delta = opts.delta === true
+      const base = await deps.index.read(sessionId, { delta })
+      if (opts.scope !== 'session-with-subagents') return stripInternal(base)
 
-      // 3) 后代枚举（身份；用量数据仍只来自事件流的读数层）。
       const enumeration = await enumerate(sessionId)
       const seen = new Set<string>([sessionId])
       const descendants: SessionReading[] = []
+      let hasUnreadable = false
       for (const id of enumeration.ids) {
-        if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue
+        if (seen.has(id)) continue
         seen.add(id)
-        // 后代一律读**累计**，绝不消耗其 delta 游标。
-        const reading = deps.index.read(id, { delta: false })
-        // 冷会话 / 从未订阅 → 不计入 count，也不伪造数字。
-        if (reading === undefined) continue
+        let reading: SessionReading | undefined
+        try {
+          reading = await deps.index.read(id, { delta: false })
+        } catch {
+          reading = undefined
+        }
+        if (reading === undefined || !isReadable(reading)) {
+          hasUnreadable = true
+          continue
+        }
         descendants.push(reading)
+      }
+
+      const enumerationComplete = enumeration.complete
+      const subagentsComplete =
+        enumerationComplete && !hasUnreadable && descendants.every((reading) => reading.coverage.complete === true)
+      const subagentsCoverage: UsageCoverage = {
+        complete: subagentsComplete,
+        sources: mergeSources(descendants),
+        gaps: mergeGaps([
+          ...gapsOf(descendants),
+          ...(hasUnreadable ? (['unreadable-descendant'] as const) : []),
+          ...(enumerationComplete ? [] : (['descendants-incomplete'] as const)),
+        ]),
+        ...sumCounts(descendants),
+        ...(enumeration.unresolvedParentId === undefined ? {} : { unresolvedParentId: enumeration.unresolvedParentId }),
+      }
+      const subagents: SubagentsSummary = {
+        count: descendants.length,
+        buckets: combineBuckets(descendants),
+        coverage: subagentsCoverage,
       }
 
       const participants: SessionReading[] = [base, ...descendants]
       const buckets = combineBuckets(participants)
+      const coverage: UsageCoverage = {
+        complete: base.coverage.complete === true && subagentsComplete,
+        sources: mergeSources(participants),
+        gaps: mergeGaps([...base.coverage.gaps, ...subagentsCoverage.gaps]),
+        ...sumCounts(participants),
+      }
       const reading: RollupReading = {
         sessionId: base.sessionId,
         asOf: base.asOf,
-        // 顶层计数/seq 始终只反映本会话。
         seqFrom: base.seqFrom,
         seqTo: base.seqTo,
         turns: base.turns,
         steps: base.steps,
         buckets,
-        coverage: combineCoverage(participants),
-        subagents: {
-          count: descendants.length,
-          buckets: combineBuckets(descendants),
-          coverage: {
-            ...combineCoverage(descendants),
-            complete: enumeration.complete,
-            ...(enumeration.unresolvedParentId === undefined
-              ? {}
-              : { unresolvedParentId: enumeration.unresolvedParentId }),
-          },
-        },
+        coverage,
+        subagents,
       }
-      const ratio = ratioOf(buckets)
-      if (ratio !== undefined) reading.reasoningRatio = ratio
-      if (base.routes !== undefined) reading.routes = base.routes
+      if (!delta && typeof buckets.reasoningTokens === 'number' && coverage.complete && buckets.outputTokens > 0) {
+        reading.reasoningRatio = buckets.reasoningTokens / buckets.outputTokens
+      }
+      if (!delta && base.routes !== undefined) reading.routes = base.routes
       return reading
     },
   }
